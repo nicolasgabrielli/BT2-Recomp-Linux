@@ -100,4 +100,16 @@ private:
     std::vector<Sample> samples_;
     std::atomic<bool> stop_{false};std::thread sampler_;
 };
+#else
+#include <stdexcept>
+#include <string>
+
+// Linux has no such sampler: the system's profiler covers it (`perf record -g` on the runtime program, then
+// `perf report`). Asking for one stops the run with that advice instead of running without it.
+class SampleProfiler {
+public:
+    explicit SampleProfiler(const std::string&) {
+        throw std::runtime_error("BT2_SAMPLE_PROFILE is not available on Linux: profile the run with perf record -g instead");
+    }
+};
 #endif

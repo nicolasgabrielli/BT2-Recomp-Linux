@@ -1,6 +1,7 @@
 """Run the current bounded native startup checkpoint using ignored local inputs."""
 import argparse,json,subprocess,os
 from pathlib import Path
+EXE = '.exe' if os.name == 'nt' else ''  # Programs' file names: .exe on Windows only.
 ROOT=Path(__file__).resolve().parents[2]
 # Default controller input for the measured checkpoint (logical IOP fields): with no memory card the
 # game asks "Continue anyway?" (shown by field 373); select Yes and confirm. Repeatable by construction.
@@ -9,7 +10,7 @@ REPORT=1 # The stop report's place in command().
 def command(root,disc,config='Debug'):
     # The runtime's command line: the stop report and the disc image (it makes the game's memory from the disc and
     # sets the console's starting state itself: runtime/ee/guest_image.h, EeRuntime::bootState).
-    folder=root/'work/bt2-generation';binary=root/'build/probe'/config/'bt2-entry-probe.exe'
+    folder=root/'work/bt2-generation';binary=root/'build/probe'/config/f'bt2-entry-probe{EXE}'
     missing=[str(p) for p in (binary,disc) if not p.is_file()]
     if missing:raise ValueError('Missing: '+', '.join(missing))
     return [str(binary),str(folder/'entry-stop.json'),str(disc)]

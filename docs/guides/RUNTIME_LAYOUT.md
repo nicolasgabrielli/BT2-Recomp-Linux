@@ -14,7 +14,7 @@ Generated code is never stored in `runtime/`. It stays in the ignored `game/gene
 | [`vu/`](#vu-the-3d-pipeline) | The 3D pipeline: VIF1 and the VU1 vector unit, which turn the game's models into drawing commands. |
 | [`gs/`](#gs-graphics) | The graphics chip (the GS): checking its commands and drawing them on the GPU with paraLLEl-GS. |
 | [`services/`](#services-the-native-iop-services) | The native services that answer the game's IOP requests: disc, files, memory card, controller, sound. |
-| [`host/`](#host-the-pc-side) | Everything on the PC side: window, sound output, controllers, timing, the launcher and menus, online battles. |
+| [`host/`](#host-the-pc-side) | Everything on the PC side: window, sound output, controllers, timing, the launcher and menus, online battles. Its Linux versions are in `host/linux/`. |
 | [`game/`](#game-the-players-programs) | The player's programs `bt2-game` and `bt2-launcher`. |
 | [`probe/`](#probe-the-runtime-program-and-test-tools) | The runtime program itself (`bt2-entry-probe`) and its test-only tools. |
 | [`tests/`](#tests) | Unit and subsystem tests. |
@@ -163,11 +163,11 @@ services answer the game's requests directly ([native services plan](../plans/io
 
 - `display_frame.h`: a picture in host colour order, and saving it as a PPM file.
 - `viewer_window.*` and `window_presenter.h`: the game's window.
-- `audio_device.*`: sound output through waveOut. `wav_writer.*`: saving the sound as a WAV file.
+- `audio_device.*`: sound output (Windows: waveOut). `wav_writer.*`: saving the sound as a WAV file.
 
 **Controllers.**
 
-- `host_input.h` reads the keyboard, Xbox controllers (XInput) and HID gamepads (`hid_gamepads.h`).
+- `host_input.h` reads the keyboard, Xbox controllers (XInput) and HID gamepads (`hid_gamepads.h`) on Windows.
 - `playstation_report.h` decodes DualSense and DualShock 4 reports; `generic_gamepad.h` handles other HID gamepads.
 - `gamepad.h` is the common gamepad state, and `input_mapping.h` maps it to the game's controller.
 - `press_latch.*` keeps short taps until the game has seen them (in a fight it reads the controller every other
@@ -178,7 +178,8 @@ services answer the game's requests directly ([native services plan](../plans/io
 - `frame_pacer.h`: holds the game at the PS2's speed.
 - `early_picture.h`: "Low input lag", which shows each picture as soon as it is drawn.
 - `loading_skip.*`: "Fast loading", which runs silent loading waits at full speed.
-- `power_throttling.h`, `thread_priority.h`: keep Windows from slowing the game's threads.
+- `power_throttling.h`, `thread_priority.h`: keep the system from slowing the game's threads (on Linux the optional
+  threads run at a lower priority; there is no power throttling to turn off).
 - `thread_time.h`: a thread's processor time, to tell its work from its waits.
 - `sample_profiler.h`: the sampling profiler.
 
@@ -196,11 +197,26 @@ services answer the game's requests directly ([native services plan](../plans/io
 port), `upnp_port.*` (opening the router's port by UPnP), `connection_code.h` (the codes players swap) and
 `online_screens.h` (the screens while connecting).
 
+**Linux (`host/linux/`).** A host header written for Windows ends by including its Linux version from here, with the
+same class and interface ([Linux port plan](../plans/linux/LINUX_PORT_PLAN.md)):
+
+- `sdl_host.h`: starts the SDL3 subsystems the others use.
+- `viewer_window.h`: the game's and the launcher's window (SDL3; a Vulkan surface for the GPU presenter, the window's
+  own surface for pictures drawn by the processor).
+- `host_input.h` and `virtual_keys.h`: the keyboard by Windows' virtual-key codes (the settings file's format) and
+  every gamepad SDL3 knows.
+- `audio_device.h`: sound output to the default playback device.
+- `logo_image.h`: the launcher's logo.
+- `font_rasterizer.h` and `gdi_drawing.h`: the menus' text (FreeType and fontconfig) and the GDI drawing calls of
+  `menu_renderer.h`, done in software, so the renderer's source is the same on both systems.
+
+`program_path.h` (the running program's own file) serves both systems.
+
 ## game: the player's programs
 
 `game_main.cpp` builds the two programs the player starts, `bt2-game` and `bt2-launcher`: they read the settings, show
-the launcher when needed, and then start the runtime program as a child process. They contain no game code.
-`bt2_game.rc` and `bt2_launcher.rc` add the icons.
+the launcher when needed, and then start the runtime program as a child process (Windows: `CreateProcess`; Linux:
+`posix_spawn`). They contain no game code. `bt2_game.rc` and `bt2_launcher.rc` add the icons on Windows.
 
 ## probe: the runtime program and test tools
 

@@ -6,6 +6,8 @@ This page is for people who want to build the programs themselves or work on the
 
 > **Honest status:** the project is developed on one PC whose generated code and function map have grown over many passes. Nobody has yet tested a complete build from a fresh clone. The steps below are the right order, but expect to need the [developer tools guide](TOOLS.md) if a step stops. Reports are welcome.
 
+**On Linux?** The steps are the same; [Building on Linux](#building-on-linux) at the end lists what differs.
+
 ## 1. Install the tools
 
 - Windows 10 or 11, 64-bit.
@@ -117,6 +119,33 @@ python tools/build/package.py
 ```
 
 This makes `dist/BT2-Recomp-<version>/` and a zip of it: the programs, their runtime files and the player guides. It refuses to include anything from the game.
+
+## Building on Linux
+
+The port also builds and runs natively on Linux x86-64 ([Linux port plan](../plans/linux/LINUX_PORT_PLAN.md)). What
+differs from the steps above:
+
+- **Tools:** GCC or Clang with C++20 (tested with GCC 16 and Clang 23), CMake 3.21 or newer, Ninja, Git, Python 3.10
+  or newer, and the development files of **SDL3** (3.4 or newer), **FreeType**, **fontconfig** and the **Vulkan**
+  loader and headers. For example, on Arch-based systems:
+  `sudo pacman -S base-devel cmake ninja sdl3 freetype2 fontconfig vulkan-icd-loader vulkan-headers`; on Debian and
+  Ubuntu: `build-essential cmake ninja-build libsdl3-dev libfreetype-dev libfontconfig-dev libvulkan-dev`.
+  The audio comparison tool needs `scipy` (`pip install scipy`). Ghidra runs with a Linux JDK.
+- **Commands:** use `python3`. `tools/build/msvc.py` runs its command unchanged on Linux, so every command above
+  works as written; you can also call `cmake` directly. Configure with Ninja's multi-configuration generator, which
+  keeps the `build/probe/<config>` layout the tools expect:
+
+  ```bash
+  cmake -S . -B build/probe -G "Ninja Multi-Config" -DBT2_GPU_GS=ON
+  cmake --build build/probe --config Release
+  ```
+
+- **Programs:** they have no `.exe`: `build/probe/Release/bt2-launcher`, `bt2-game` and `bt2-entry-probe`. Put your
+  `.iso` into `data` next to them and start `bt2-launcher`.
+- **Not on Linux yet:** opening the router's port by UPnP for online battles (forward it by hand if the other player
+  cannot connect), the release package, and online battles between a Linux and a Windows PC.
+- **Without the game's code:** before the game's code is generated, a plain configure builds the runtime, its unit
+  tests and the player's programs, so `ctest --test-dir build/probe -C Release` checks the Linux build on its own.
 
 ## Where to go next
 

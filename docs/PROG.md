@@ -1,8 +1,8 @@
 # Current progress
 
-BT2 Recomp is a port of *Dragon Ball Z: Budokai Tenkaichi 2* (USA version, SLUS-21441) to Windows. The game's own
-code is translated into C++ and runs as an ordinary PC program, on a small layer that stands in for the PS2. It is
-not an emulator. The [implementation plan](project/IMPLEMENTATION_PLAN.md) explains the approach.
+BT2 Recomp is a port of *Dragon Ball Z: Budokai Tenkaichi 2* (USA version, SLUS-21441) to Windows, and in this fork
+to Linux. The game's own code is translated into C++ and runs as an ordinary PC program, on a small layer that stands
+in for the PS2. It is not an emulator. The [implementation plan](project/IMPLEMENTATION_PLAN.md) explains the approach.
 
 <!-- progress-summary:start -->
 ![BT2 port status](progress/dashboard.svg?v=fc124425)
@@ -71,6 +71,11 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-04: the port builds and runs its tests on Linux.** The runtime, the GPU renderer, the launcher and the
+  in-game menu now build with GCC or Clang on Linux, with SDL3 for the window, input and sound and FreeType for the
+  menus' text; Windows builds as before. All 27 unit tests pass on Linux (GCC and Clang, a Radeon RX 9070 XT), the
+  launcher runs on Wayland and X11, and the recompiler builds there too. The game itself has not run on Linux yet:
+  its files were not on the Linux PC ([Linux port plan](plans/linux/LINUX_PORT_PLAN.md)).
 - **2026-11-28: the game starts without a sound device.** A player's game closed at once with code 1
   ([issue 5](https://github.com/oric212/BT2-Recomp/issues/5)). Windows reported no playback device, and the game
   refused to start without one. It now runs without sound and writes "Sound off" and the reason in its log. The same
@@ -87,7 +92,7 @@ film decoder's rounding.
   **Quick start**, which goes straight to the main menu with your save loaded.
 - **2026-11-12 and 13: the fight compared with PCSX2.** The fight's logic and graphics match. Four translation
   faults were fixed, and after three fixes the services' answers match from boot to the title demo.
-- Older entries: [November](progress/2026-11.md), [October](progress/2026-10.md).
+- Older entries: [December](progress/2026-12.md), [November](progress/2026-11.md), [October](progress/2026-10.md).
 
 ## Open reports
 
@@ -137,11 +142,13 @@ For developers: the PS2's parts, and how the port handles each one.
 
 ## Next
 
-1. **The open reports** above, as players give more detail.
-2. **Picture and speed:** an edge filter, less processor and graphics load at 60 fps, and shorter input lag.
+1. **Linux:** generate and build the game's code on Linux, pass the gate there (the same comparisons and battle
+   result as on Windows), then play it ([Linux port plan](plans/linux/LINUX_PORT_PLAN.md), "Next").
+2. **The open reports** above, as players give more detail.
+3. **Picture and speed:** an edge filter, less processor and graphics load at 60 fps, and shorter input lag.
    These wait for the go-ahead.
-3. **Later:** HD versions of the textures the HD pack lacks, upscaled by the port
+4. **Later:** HD versions of the textures the HD pack lacks, upscaled by the port
    ([plan](plans/graphics/TEXTURE_UPSCALING_PLAN.md)), and an automated run of every fighter on every stage.
-4. **Decisions for the project owner:** a matchmaking server and rollback for online play.
+5. **Decisions for the project owner:** a matchmaking server and rollback for online play.
 
 [Active handoff](progress/ACTIVE_PASS.md) · [Validation record](progress/VALIDATION.md) · [components.json](progress/components.json) · [Reference architecture](reference/REFERENCE_ARCHITECTURE.md) · [Runtime layout](guides/RUNTIME_LAYOUT.md) · [Tools](guides/TOOLS.md)

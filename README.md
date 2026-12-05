@@ -3,7 +3,7 @@
 </p>
 
 <h1 align="center">BT2 Recomp</h1>
-<p align="center">Dragon Ball Z: Budokai Tenkaichi 2 · Native Windows x64 recompilation</p>
+<p align="center">Dragon Ball Z: Budokai Tenkaichi 2 · Native Windows x64 and Linux x86-64 recompilation</p>
 <p align="center"><strong>SLUS-21441</strong> &nbsp;·&nbsp; <strong>C++20</strong> &nbsp;·&nbsp; <strong>MSVC / CMake</strong> &nbsp;·&nbsp; <strong>Early development</strong></p>
 
 <p align="center">
@@ -16,6 +16,8 @@
 </p>
 
 BT2 Recomp lets you play the PS2 game *Dragon Ball Z: Budokai Tenkaichi 2* (USA version, **SLUS-21441**) as a normal Windows program. It is not an emulator: the game's own code is translated into C++ with PS2Recomp, and a small layer stands in for the parts of the PS2 the game uses.
+
+**This fork ports it to Linux.** The runtime, the GPU renderer, the launcher and the tests build and pass on Linux with GCC or Clang; the game itself has not been run on Linux yet. See the [Linux port plan](docs/plans/linux/LINUX_PORT_PLAN.md) for what works and what is next.
 
 Every mode can be played. Versus battles run at the original speed, story mode and the other modes play through, saves are identical to the original game's, and two players can fight each other online.
 
@@ -91,7 +93,7 @@ These are estimates. They were measured on one PC (Core i9-10900K, with a Radeon
 
 ## Building
 
-You need Windows 10 or 11 (64-bit), Visual Studio 2022 with its C++ tools, and CMake. The [build guide](docs/guides/BUILDING.md) takes you through it: it prepares the game files from your disc image, turns the game's code into C++ and builds the programs.
+You need Windows 10 or 11 (64-bit), Visual Studio 2022 with its C++ tools, and CMake. The [build guide](docs/guides/BUILDING.md) takes you through it: it prepares the game files from your disc image, turns the game's code into C++ and builds the programs. On Linux you need GCC or Clang, CMake, Ninja, SDL3, FreeType and fontconfig instead; the guide's [Linux section](docs/guides/BUILDING.md#building-on-linux) lists the differences.
 
 When the build is done, put your `.iso` into the `data` folder next to `bt2-game.exe` and start `bt2-launcher.exe`. Your memory cards are kept in the `saves` folder beside it; the [saves guide](docs/guides/release/SAVES.md) explains backups, moving saves and bringing them over from PCSX2.
 

@@ -17,6 +17,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <span>
+#include <vector>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -109,9 +110,24 @@ void GpuGsBackend::init(unsigned super_sampling) {
     // window presenter's thread (gpu_window_presenter.h); 3: the HD textures' loader (hd_texture_pack.h).
     state->context->set_num_thread_indices(4);
     // The surface extensions let the window presenter make a swapchain on this device.
-    const char* instance_extensions[]{"VK_KHR_surface","VK_KHR_win32_surface"};
+#ifdef _WIN32
+    std::vector<const char*> instance_extensions{"VK_KHR_surface","VK_KHR_win32_surface"};
+#else
+    // Linux: the window's desktop is Wayland or X11, whichever SDL3 chose (host/linux/viewer_window.h); every one of
+    // their surface extensions the system has is asked for.
+    std::vector<const char*> instance_extensions{"VK_KHR_surface"};
+    {
+        std::uint32_t count=0;
+        vkEnumerateInstanceExtensionProperties(nullptr,&count,nullptr);
+        std::vector<VkExtensionProperties> available(count);
+        vkEnumerateInstanceExtensionProperties(nullptr,&count,available.data());
+        for(const char* surface:{"VK_KHR_wayland_surface","VK_KHR_xlib_surface","VK_KHR_xcb_surface"})
+            if(std::any_of(available.begin(),available.end(),[surface](const VkExtensionProperties& e){return std::strcmp(e.extensionName,surface)==0;}))
+                instance_extensions.push_back(surface);
+    }
+#endif
     const char* device_extensions[]{"VK_KHR_swapchain"};
-    if(!state->context->init_instance_and_device(instance_extensions,2,device_extensions,1,Vulkan::CONTEXT_CREATION_ENABLE_PUSH_DESCRIPTOR_BIT))
+    if(!state->context->init_instance_and_device(instance_extensions.data(),unsigned(instance_extensions.size()),device_extensions,1,Vulkan::CONTEXT_CREATION_ENABLE_PUSH_DESCRIPTOR_BIT))
         throw std::runtime_error("GPU GS: no usable Vulkan device");
     state->device->set_context(*state->context);
     state->device->init_frame_contexts(frame_contexts);

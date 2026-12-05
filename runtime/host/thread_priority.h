@@ -13,6 +13,13 @@
 #include <windows.h>
 
 inline void giveWayToTheGame() {SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_BELOW_NORMAL);}
+#elif defined(__linux__)
+#include <sys/resource.h>
+#include <unistd.h>
+
+// Linux shares the processor by weight rather than by priority: a nice value of 10 gives the thread about a tenth of
+// a game thread's share while both want the processor, and all of it while the game's threads wait.
+inline void giveWayToTheGame() {setpriority(PRIO_PROCESS,id_t(gettid()),10);}
 #else
 inline void giveWayToTheGame() {}
 #endif

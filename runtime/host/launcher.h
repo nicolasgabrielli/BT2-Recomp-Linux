@@ -4,7 +4,6 @@
 // (host/game_folders.h); there is no file or folder dialog. The lists are read again while they are
 // shown, so a file moved into a folder appears without leaving the screen.
 #pragma once
-#ifdef _WIN32
 #include "host/game_folders.h"
 #include "host/menu_host.h"
 #include <algorithm>
@@ -246,4 +245,3 @@ inline LauncherResult runLauncher(Settings& settings,const std::string& settings
     if(!host.run("BT2 Recomp - launcher"))return LauncherResult::Quit;
     return launcher.result;
 }
-#endif

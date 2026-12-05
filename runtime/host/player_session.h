@@ -3,7 +3,6 @@
 // (runtime/game/game_main.cpp) starts the runtime with BT2_PLAYER_SETTINGS set to the settings file;
 // automated runs never set it.
 #pragma once
-#ifdef _WIN32
 #include "host/frame_pacer.h"
 #include "host/overlay.h"
 #include "host/press_latch.h"
@@ -12,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <thread>
 
 class PlayerSession {
 public:
@@ -122,7 +122,7 @@ public:
     // An online battle's line beside the frame rate (the connection, or a wait for the other player); `now`: shown at
     // once over the last picture, for a game that stands still meanwhile.
     // Keeps the window answering while the game stands still (the online session's end).
-    void pumpWindow() {window_.pump();Sleep(10);}
+    void pumpWindow() {window_.pump();std::this_thread::sleep_for(std::chrono::milliseconds(10));}
     void onlineStatus(std::string text,bool now) {
         if(text==online_status_ && !now)return;
         online_status_=std::move(text);
@@ -156,4 +156,3 @@ private:
         return pad;
     }
 };
-#endif

@@ -277,4 +277,6 @@ private:
         }
     }
 };
+#else
+#include "host/linux/viewer_window.h"
 #endif

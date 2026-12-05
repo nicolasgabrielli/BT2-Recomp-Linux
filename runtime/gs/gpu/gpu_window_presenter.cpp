@@ -1,3 +1,4 @@
+#ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -5,11 +6,19 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#endif
 #include "gs/gpu/gpu_window_presenter.h"
 #include "gs/gpu/native/shaders/present_scale_spv.h"
 #include "thread_id.hpp"
 #include "wsi.hpp"
+#ifdef _WIN32
 #include <vulkan/vulkan_win32.h>
+#else
+// Linux: the viewer's window is an SDL3 window (host/linux/viewer_window.h), whose surface SDL makes.
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>
+#include <immintrin.h>
+#endif
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -20,9 +29,15 @@
 
 namespace {
 // Granite's WSI asks its platform for the surface and its size; here that is the viewer's window.
+#ifdef _WIN32
+using NativeWindow=HWND;
+#else
+using NativeWindow=SDL_Window*;
+#endif
 class WindowPlatform final : public Vulkan::WSIPlatform {
 public:
-    explicit WindowPlatform(HWND window):window_(window) {}
+    explicit WindowPlatform(NativeWindow window):window_(window) {}
+#ifdef _WIN32
     VkSurfaceKHR create_surface(VkInstance instance,VkPhysicalDevice) override {
         const auto create=reinterpret_cast<PFN_vkCreateWin32SurfaceKHR>(vkGetInstanceProcAddr(instance,"vkCreateWin32SurfaceKHR"));
         if(!create)return VK_NULL_HANDLE;
@@ -32,6 +47,17 @@ public:
         return create(instance,&info,nullptr,&surface)==VK_SUCCESS?surface:VK_NULL_HANDLE;
     }
     std::vector<const char*> get_instance_extensions() override {return {"VK_KHR_surface","VK_KHR_win32_surface"};}
+#else
+    VkSurfaceKHR create_surface(VkInstance instance,VkPhysicalDevice) override {
+        VkSurfaceKHR surface=VK_NULL_HANDLE;
+        return SDL_Vulkan_CreateSurface(window_,instance,nullptr,&surface)?surface:VK_NULL_HANDLE;
+    }
+    std::vector<const char*> get_instance_extensions() override {
+        Uint32 count=0;
+        const char* const* names=SDL_Vulkan_GetInstanceExtensions(&count);
+        return names?std::vector<const char*>(names,names+count):std::vector<const char*>{};
+    }
+#endif
     uint32_t get_surface_width() override {return width_;}
     uint32_t get_surface_height() override {return height_;}
     bool alive(Vulkan::WSI&) override {return true;}
@@ -44,7 +70,7 @@ public:
         width_=width;height_=height;resize=true;
     }
 private:
-    HWND window_;unsigned width_=1,height_=1;
+    NativeWindow window_;unsigned width_=1,height_=1;
 };
 
 VkOffset3D corner(int x,int y) {return {x,y,0};}
@@ -92,7 +118,7 @@ void scaleSharp(Vulkan::Device& device,Vulkan::CommandBuffer& cmd,const Vulkan::
 }
 
 struct GpuWindowPresenter::State {
-    HWND window=nullptr;
+    NativeWindow window=nullptr;
     std::unique_ptr<WindowPlatform> platform;
     std::unique_ptr<Vulkan::WSI> wsi;
     Vulkan::ImageHandle enlarged; // The picture at whole multiples of its size, kept while the size stays.
@@ -194,7 +220,11 @@ void GpuWindowPresenter::run() {
                 while(!stop_ && std::chrono::steady_clock::now()<early)changed_.wait_until(guard,early);
                 if(stop_)return;
             }
+#ifdef _WIN32
             while(std::chrono::steady_clock::now()<at)YieldProcessor();
+#else
+            while(std::chrono::steady_clock::now()<at)_mm_pause(); // What YieldProcessor is on x64.
+#endif
             last_present_=std::chrono::steady_clock::now();
             if(!state_->wsi->end_frame())throw std::runtime_error("GPU presenter: presenting failed");
             logPresent(request.queued_us,done);
@@ -218,6 +248,7 @@ void GpuWindowPresenter::logPresent(long long queued_us,std::chrono::steady_cloc
     std::uint64_t last=0,shown=0;std::int64_t shown_qpc=0;
     if(!state_->wsi->get_dxgi_frame_statistics(last,shown,shown_qpc))return;
     log<<"present,"<<last<<','<<queued_us<<','<<now_us<<','<<std::chrono::duration_cast<std::chrono::microseconds>(done.time_since_epoch()).count()<<'\n';
+#ifdef _WIN32 // Other systems have no DXGI statistics: the return above.
     static std::uint64_t logged_shown=0;
     if(shown!=logged_shown) {
         // The steady clock counts QueryPerformanceCounter's ticks on Windows: the same time base.
@@ -225,6 +256,9 @@ void GpuWindowPresenter::logPresent(long long queued_us,std::chrono::steady_cloc
         log<<"shown,"<<shown<<','<<static_cast<long long>(static_cast<double>(shown_qpc)*1e6/static_cast<double>(frequency))<<'\n';
         logged_shown=shown;
     }
+#else
+    (void)shown;(void)shown_qpc;
+#endif
 }
 
 bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
@@ -236,10 +270,14 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
     // A minimized window has no area to present to (its swapchain cannot be made at its size): the picture is skipped,
     // and the game goes on; the next picture after the window is restored is shown. The "waiting for the other player"
     // line of an online battle repeats the last picture at its old size, which once stalled a minimized game.
+#ifdef _WIN32
     if(IsIconic(static_cast<HWND>(window)))return false;
-    if(s.window!=static_cast<HWND>(window)) { // The first picture (or a new window): its swapchain.
+#else
+    if(SDL_GetWindowFlags(static_cast<SDL_Window*>(window))&SDL_WINDOW_MINIMIZED)return false;
+#endif
+    if(s.window!=static_cast<NativeWindow>(window)) { // The first picture (or a new window): its swapchain.
         s.wsi.reset();
-        s.window=static_cast<HWND>(window);
+        s.window=static_cast<NativeWindow>(window);
         s.platform=std::make_unique<WindowPlatform>(s.window);
         s.platform->size(client_width,client_height);
         s.wsi=std::make_unique<Vulkan::WSI>();
@@ -261,6 +299,12 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
         // HIGH_FRAME_RATE_PLAN.md, the user's report of 2026-11-03).
         static const bool variable_refresh=std::getenv("BT2_VARIABLE_REFRESH") && std::string_view(std::getenv("BT2_VARIABLE_REFRESH"))=="1";
         if(s.wsi->uses_dxgi() && !variable_refresh)s.wsi->set_present_mode(Vulkan::PresentMode::SyncToVBlank);
+#ifndef _WIN32
+        // Linux: the compositor shows the newest picture at its next refresh (MAILBOX), which neither tears nor holds
+        // the device, as Windows' flip model does; with "Variable refresh rate" a picture may go out at once (IMMEDIATE
+        // where the driver has it), the display following the pictures.
+        s.wsi->set_present_mode(variable_refresh?Vulkan::PresentMode::UnlockedMaybeTear:Vulkan::PresentMode::UnlockedNoTearing);
+#endif
     }
     s.platform->size(client_width,client_height);
     auto& device=*device_;
