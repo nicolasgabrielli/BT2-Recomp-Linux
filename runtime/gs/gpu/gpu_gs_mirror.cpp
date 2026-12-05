@@ -82,6 +82,7 @@ std::pair<unsigned,unsigned> GpuGsMirror::vsync(const std::array<std::uint64_t,1
 GpuGsMirror::~GpuGsMirror() {
     try {drain();} catch(const std::exception& e) {std::cerr<<"GPU GS: "<<e.what()<<std::endl;}
     if(primary_)std::erase(primary_->followers_,this);
+    if(!gpu_.ready())return; // The renderer never started (no Vulkan driver, no device): nothing of it to close.
     gpu_.closeWindowPresenter(); // Its thread pauses the GS thread.
     thread_.reset();
     if(const auto hd=gpu_.hdTextureSummary();!hd.empty())std::cerr<<hd<<std::endl;

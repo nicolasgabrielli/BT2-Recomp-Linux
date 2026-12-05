@@ -25,6 +25,8 @@ public:
     // `super_sampling` (1, 2, 4, 8 or 16 samples per pixel): with 4 or more the scanout is at twice the
     // resolution, built from the samples (docs/plans/graphics/IMAGE_QUALITY_PLAN.md).
     void init(unsigned super_sampling=1);
+    // Whether init (or initShared) finished: a device and a GS to draw with.
+    bool ready() const {return state_!=nullptr;}
     // A second renderer on `primary`'s device (the in-between pictures of 60 fps battles), with its own
     // GS state; its pictures can be shown in `primary`'s window (showPictureOf).
     void initShared(GpuGsBackend& primary,unsigned super_sampling=1);
