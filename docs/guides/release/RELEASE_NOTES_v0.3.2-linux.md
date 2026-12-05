@@ -14,7 +14,8 @@ v0.3 is installed: unpack `BT2-Recomp-v0.3.2-linux-x64.tar.gz` and run `./instal
 - **Battle frame rate: 30, 60, 120 or 240.** Fights still run at 30 frames a second, as on the PS2; 60, 120 and 240
   draw pictures between them, so motion is smoother while the fight itself is unchanged. 120 and 240 need a display
   that fast and a strong PC: a picture that is not ready in time is left out, and the game never slows down for them.
-  The frame rate limit caps them (a 144 limit gives 120).
+  The frame rate limit caps them (a 144 limit gives 120). The pictures between frames need the next frame, so a button
+  shows about 27 ms later than at 30 with Low input lag; for the quickest response keep 30.
 - **Aspect ratio "Screen":** exactly your screen's shape, ultrawide included (3440 x 1440, 2560 x 1080 and others),
   besides 4:3, 16:9, 16:10, 21:9 and 32:9.
 - **HUD in proportion (beta, off by default):** at a wider shape the fight's gauges, portraits and radar keep their
@@ -22,6 +23,9 @@ v0.3 is installed: unpack `BT2-Recomp-v0.3.2-linux-x64.tar.gz` and run `./instal
   it is off until it is made sure.
 - **Menus at 4:3** (on): at a wider shape, menus, films and loading screens are shown at the game's own shape with bars
   at the sides instead of stretched.
+- **Settings as tabs**, like the Tenkaichi 3 port's: Video, Effects, Audio, Controls, UI and Misc; L1 and R1 (Q and E,
+  Page Up and Page Down) move between them, in the launcher and over the game. "Skip the intro" (Misc) starts at the
+  main menu with your save loaded.
 - **Picture settings take effect at once** in the in-game menu (Escape, or the PS button), even in the middle of a
   fight: resolution, aspect ratio, battle frame rate, frame rate limit, VSync and variable refresh. In v0.3 they waited
   for the next start.

@@ -4,7 +4,17 @@ Updated: 2026-12-04. Finished work: [December history](2026-12.md).
 
 ## State
 
-A pass is open (2026-12-05, the user's request: real ultrawide, more than 60 fps, higher resolutions). Done in it: **fights at 120 and 240 pictures a second** (the setting "Battle frame rate"; [release plan](../plans/launcher/LINUX_RELEASE_PLAN.md), "2b"): measured in scripted fights, the battle run `aeff76be1011da3b`, 35/35 tests in Debug and Release (`net-lockstep` failed once of four full runs at 6 parallel jobs, passing alone: timing). Then **the aspect ratio "Screen"** (the display's own shape; the user's is 3440 x 1440 at 175 Hz). Then **the fight's HUD in proportion** (plan, "2c"): checked by pictures, 60 fps check mode, the menu untouched, tests, the battle run. Then **menus at 4:3** (frames without a 3D scene at the game's shape with side bars). Built as **v0.3.2-linux** (tag local on `1807341`, `dist/BT2-Recomp-v0.3.2-linux-x64.tar.gz` and its signature; container tests 36/36, battle run `aeff76be1011da3b`, installed and run from a clean folder; [notes](../guides/release/RELEASE_NOTES_v0.3.2-linux.md); v0.3.1-linux superseded, never published). Publishing and pushing wait for the user's word; then their play; higher resolutions are bounded by paraLLEl-GS's 16 samples (4x). Not seen by the user in play yet.
+No pass is open. Last done (2026-12-05, late night, the user's requests after their play): fights at 120 and 240, the
+aspect ratio "Screen", menus at 4:3, saves in one place on Linux (`~/.local/share/bt2-recomp/saves`, other copies'
+cards brought in once), "HUD in proportion" made an opt-in beta (it tore story text apart), the settings as tabs like
+Tenkaichi3Decomp's (Video, Effects, Audio, Controls, UI, Misc; L1/R1), input lag measured (smooth motion adds about 27 ms,
+inherent), smooth textures tried and removed (it broke cel shading). History: [December](2026-12.md). Gate: 36/36 tests
+in Debug and Release, the battle run `aeff76be1011da3b` (the 31 PCSX2 comparisons need the original developer's
+captures: not run on Linux).
+
+**Next:** [the plan beyond 4x](../plans/graphics/QUALITY_BEYOND_4X_PLAN.md), item 1 (jittered replays: 8x horizontally
+for wide shapes), then the outlines' dashed pieces, 2D upscaling, the HUD from the game's code. Publishing v0.3.2-linux
+(built from the latest commit; the release notes in `docs/guides/release/`) waits for the user's word.
 
 Before it (2026-12-04, night): **picture settings applied while the game runs**, after the user's report on v0.3-linux (21:9, a higher resolution and 60 fps changed in the in-game menu did nothing): resolution (dynamic super-sampling), aspect ratio, 60 fps battles (the second renderer made mid-game: a hang fixed), frame rate limit, VSync and variable refresh change at once ([release plan](../plans/launcher/LINUX_RELEASE_PLAN.md), "Applied while the game runs"). Checked in two scripted fights (`BT2_SETTINGS_CHANGE`), 35/35 tests in Debug and Release, battle run `aeff76be1011da3b`. Built as **v0.3.1-linux** (2026-12-05; tag local, `dist/BT2-Recomp-v0.3.1-linux-x64.tar.gz` and its signature; container tests 35/35, battle run `aeff76be1011da3b`, installed and run from a clean folder; [notes](../guides/release/RELEASE_NOTES_v0.3.1-linux.md)); publishing and pushing wait for the user's word. Next, at the user's request (2026-12-05): real ultrawide (the HUD and menus not stretched), more than 60 fps in fights (the plan's 2b), higher resolutions.
 

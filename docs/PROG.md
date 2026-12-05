@@ -71,6 +71,9 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-05: settings as tabs, saves in one place.** The settings window has tabs like Tenkaichi3Decomp's (Video,
+  Effects, Audio, Controls, UI, Misc, L1/R1); on Linux every copy of the game keeps its memory cards in one folder; the
+  larger picture work left is [planned](plans/graphics/QUALITY_BEYOND_4X_PLAN.md).
 - **2026-12-05: real ultrawide.** The aspect ratio "Screen" takes the display's own shape (such as 3440 x 1440), and the
   fight's HUD can keep its proportions at the screen's edges ("HUD in proportion", a beta, off by default); menus, films and
   loading screens are shown at 4:3 with side bars ([release plan](plans/launcher/LINUX_RELEASE_PLAN.md), "2c"). Built
