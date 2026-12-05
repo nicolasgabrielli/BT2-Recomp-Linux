@@ -26,6 +26,7 @@ recompiled code on paraLLEl-GS. Features are taken over by what they do for the 
 | Clashes counted by Square | "Beam struggles by buttons" | done before |
 | PCSX2 texture packs | "HD textures" | done before |
 | The settings over the game (F1, START + SELECT), applied at once | The in-game menu (Escape, the PS button, both sticks or Start + Select); the picture settings apply at once | 2, done |
+| The settings window's tabs (Video, Effects, Audio, Controls, UI, Online, Mods, Tech, Misc, Cheats), L1/R1 | Settings as tabs Video, Effects, Audio, Controls, UI, Misc, L1/R1 (Q/E, Page Up/Down), in the launcher and over the game | 2d, done |
 | An updater: checks GitHub, downloads, checks the signature, restarts into the new version | The same (Linux releases): `host/updater.h`, "Update" on the launcher's first screen | 3, done |
 | Stages and songs from outside the disc | To do | 4 |
 | Lua script mods drawing over the picture | To do | 4 |

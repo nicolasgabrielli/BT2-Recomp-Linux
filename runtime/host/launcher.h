@@ -147,11 +147,11 @@ private:
         main.entries.back().available=[this]{return discReady();};
         const std::function<void()> apply=[this]{changed();};
         main.entries.push_back(menuAction("Settings",[this,apply] {
-            host_.menu.open(menu_screens::settingsHub(host_,settings_,apply,true,[this]()->std::optional<std::string> {
+            host_.menu.open(menu_screens::settings(host_,settings_,apply,[this]()->std::optional<std::string> {
                 const auto pack=folders_.texturePack();
                 return pack.empty()?std::string():utf8(std::filesystem::relative(pack,folders_.textures));
             },[this]{return fileEntries();}));
-        },"Graphics, controls, sound, the game disc and the memory card."));
+        },"Video, effects, audio, controls, the HUD and menus, the game disc and the memory card."));
         main.entries.push_back(menuAction("Quit",[this]{result=LauncherResult::Quit;host_.finished=true;}));
         return main;
     }

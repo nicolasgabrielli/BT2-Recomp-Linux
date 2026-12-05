@@ -246,13 +246,39 @@ private:
             y+=row;
         }
     }
+    // The tabs of a settings window (MenuScreen::tabs) in a row under the heading: the chosen one lit in a box with cut
+    // corners, the others grey, "L1" and "R1" at the row's ends (Q and E on the keyboard). Returns where the rows start.
+    int tabBar(const MenuScreen& screen,int y,double seconds) {
+        const int w=int(width_),h=int(height_),unit=h/24,gap=unit*3/2,pad=unit/2;
+        HFONT font=listFont(unit*4/5);
+        int total=0;
+        for(const auto& name:screen.tabs)total+=extent(name,font)+gap;
+        total-=gap;
+        const double pulse=0.5+0.5*std::sin(seconds*3.0);
+        int x=w/2-total/2;
+        const int ty=y-unit/6;
+        for(unsigned n=0;n<screen.tabs.size();++n) {
+            const auto& name=screen.tabs[n];
+            const int width=extent(name,font);
+            if(n==screen.tab) {
+                cutFill(x-pad,y-unit/3,x+width+pad,y+unit,unit/4,0x0060A8F0u,0.20+0.06*pulse);
+                cutFill(x-pad,y+unit-unit/8,x+width+pad,y+unit,0,0x0060C8FFu,0.9);
+                text(name,x,ty,font,RGB(BYTE(150+30*pulse),BYTE(220+20*pulse),255));
+            } else text(name,x,ty,font,RGB(150,150,160));
+            x+=width+gap;
+        }
+        text("L1",w/2-total/2-gap*2,ty,hint_,RGB(226,226,232));
+        text("R1",w/2+total/2+gap*2-extent("R1",hint_),ty,hint_,RGB(226,226,232));
+        return y+unit*2;
+    }
     // A dark page of rows (every launcher page that is not the first screen, a list or cards; the connect screens; the
     // in-game menu over the game, without the logo).
     DisplayFrame rows(const MenuScreen& screen,double seconds,const std::string& prompt,const std::string& heading,bool with_logo) {
         std::copy(haze_[0].begin(),haze_[0].end(),bits_);
         SetBkMode(dc_,TRANSPARENT);
         const int w=int(width_);
-        const int y=darkHeader(heading,with_logo);
+        int y=darkHeader(heading,with_logo);
+        if(!screen.tabs.empty())y=tabBar(screen,y,seconds);
         std::vector<unsigned> all(screen.entries.size());
         for(unsigned n=0;n<all.size();++n)all[n]=n;
         rowList(screen,all,y,seconds,w*27/100,w*73/100);

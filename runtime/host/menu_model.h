@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-enum class MenuKey {Up,Down,Left,Right,Confirm,Back};
+enum class MenuKey {Up,Down,Left,Right,Confirm,Back,TabLeft,TabRight}; // TabLeft, TabRight: L1, R1.
 // What an entry of a browser screen is drawn as.
 enum class MenuIcon {None,Disc,NoDisc,Card,CardImage,NewCard};
 
@@ -42,6 +42,10 @@ struct MenuScreen {
     // Drawn in the first screen's look (black, the ring, the logo, the list beside it) though not the first screen, with
     // Back (the user, 2026-11-12: the online pages as the launcher's first screen, not a panel of another style).
     bool first_look=false;
+    // A window of tabs (the settings, after Tenkaichi3Decomp's): their names, which one this screen is, and how to build
+    // another; L1 and R1 replace the screen with the tab beside it, around the ends.
+    std::vector<std::string> tabs;unsigned tab=0;
+    std::function<MenuScreen(unsigned)> tab_screen;
 };
 
 class Menu {
@@ -97,6 +101,14 @@ public:
             break;
         }
         case MenuKey::Back: close();break;
+        case MenuKey::TabLeft: case MenuKey::TabRight: {
+            if(s.tabs.size()<2 || !s.tab_screen)break;
+            const auto count=unsigned(s.tabs.size());
+            const unsigned next=(s.tab+(key==MenuKey::TabRight?1:count-1))%count;
+            auto screen=s.tab_screen(next); // Built before the old one goes: its callback is in it.
+            stack_.pop_back();open(std::move(screen));
+            break;
+        }
         }
     }
 
