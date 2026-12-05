@@ -12,6 +12,8 @@
 #include "gs/gpu/native/shaders/ink_edges_spv.h"
 #include <algorithm>
 #include <climits>
+#include <cstdlib>
+#include <string_view>
 
 namespace {
 using namespace ParallelGS;
@@ -172,6 +174,10 @@ bool inkEdges(const NativeRenderPass& pass,NativeContext& context) {
     uniforms.buffers[0]=frame.FBP*32u;uniforms.buffers[1]=frame.FBW;uniforms.buffers[2]=tex0.TBP0;uniforms.buffers[3]=tex0.TBW;
     uniforms.texture[0]=std::uint32_t(tex_w-1);uniforms.texture[1]=std::uint32_t(tex_h-1);uniforms.texture[2]=tex0.CBP;uniforms.texture[3]=count;
     uniforms.memory[0]=plane_words;uniforms.memory[1]=samples;uniforms.memory[2]=reference;
+    // BT2_INK_OUTLINE=game (the setting "HD outline: As the game"): edges between neighbours across only, as the game
+    // finds them; by default also those up and down above 1x, so the outline is continuous (shaders/ink_edges.comp).
+    static const bool continuous=!(std::getenv("BT2_INK_OUTLINE") && std::string_view(std::getenv("BT2_INK_OUTLINE"))=="game");
+    uniforms.memory[3]=continuous?1u:0u;
     const ResolvePush push{{std::uint32_t(area.x0),std::uint32_t(area.y0)},{width,height},frame.FBP*32u,frame.FBW,
                            plane_words*2u,samples,reference};
 

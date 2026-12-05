@@ -47,11 +47,22 @@ is outside this project's rules (AGENTS.md). What can be taken is the result for
    frame: about 4.5 ms of processor and its GPU time on the developer's PC); with 120/240 only the flip's own pictures.
    Check: 60 fps check mode's comparison generalised (the jittered replay against a reference made of the main
    renderer's samples where they coincide).
-2. **paraLLEl-GS beyond 16 samples** (32 as 8 x 4 for wide shapes, 64 as 8 x 8): GS memory slices (2 + samples), the
-   sample layout in the shaders, the phase tables, the scanout's shift; its shaders are embedded SPIR-V
-   (`slangmosh.hpp`), so their compiler must run on Linux first. Larger than 1, and in the renderer's core.
-3. **The outline's dashed pieces:** find which edges the game's ink pass draws that `ink-edges` leaves at 1x (a
-   `BT2_GIF_DUMP` of flip 480, the pass's draws against the frame), then extend the pass.
+2. **paraLLEl-GS beyond 16 samples.** Read and tried on 2026-12-05. 8 x 4 does not fit: the sample grid is taken from
+   the vertical count (`SAMPLING_RATE_DIM_LOG2 = NUM_SAMPLES_Y_LOG2`), so more samples across than down breaks its
+   layouts. 8 x 8 (64 samples, "8x", 5120 x 3584) looks designed for: the ubershader lays 64 lanes out as one pixel's 8 x 8
+   samples, the counts are specialization constants, and this project already rebuilds a paraLLEl-GS shader with
+   `glslc` (the scanout, `sample_circuit_scanout.hpp`). Needs subgroups of 64 lanes (AMD; not NVIDIA's 32). Tried with
+   the C++ side only (`SuperSampling::X64`, the 8 x 8 pattern bits, `MaxSamples` 64): the fighters drew, but the stage
+   went dark with scattered bright samples and the hair dotted; with per-sample textures off it was worse (the fighters'
+   shading broke too). Found: the phase table packs each sample's texture layer in 4 bits (`bitfieldExtract(lut.x, 0,
+   4)` in the ubershader: 16 layers at most); the rest of the fault is deeper in the core (binning, triangle setup, or
+   the lanes the pipelines get). Reverted. Doing it means changing and rebuilding the ubershader (its variants with
+   `glslc`, overriding the bank's words as the scanout's are), the phase table's format (RGBA32 to hold 6-bit layers
+   and offsets), then the remaining 16-sample assumptions one by one, each with 60 fps check mode and pictures.
+3. **The outline's dashed pieces — done 2026-12-05:** the game finds edges only between neighbours across (its "half a
+   pixel up" draw reads the same texel); the pass now also compares up and down above 1x ("HD outline: Continuous",
+   the default; [hybrid rendering plan](HYBRID_RENDERING_PLAN.md), step 2). Goku's shoulder and hair at flip 480:
+   unbroken lines where there were dashes.
 4. **2D textures upscaled on upload:** for sprite textures (fonts, the HUD, menus; not the cel ramps or anything read
    by 3D draws), an edge-directed 2x or 4x scale written for the port, through the texture replacement hook that HD packs
    use. Atlases need their edges kept.

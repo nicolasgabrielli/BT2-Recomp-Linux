@@ -294,7 +294,14 @@ inline MenuScreen effects(Settings& s,std::function<void()> changed,std::functio
         else hd.note="No pack in data/textures: put the pack's folder there (the folder that holds \"replacements\").";
     }
     screen.entries.push_back(hd);
-    MenuEntry outline=toggle("HD outline",s.hd_outline,changed,"Above 1x: the fighters' ink outline drawn at the full resolution, smooth instead of in the game's pixel steps. From the next start.");
+    // Continuous, as the game (its edges across only: dashes on near-level edges), or off (the game's own, in pixel steps).
+    MenuEntry outline;outline.label="HD outline";
+    outline.value=[&s]{return std::string(!s.hd_outline?"Off":s.outline_as_game?"As the game":"Continuous");};
+    outline.adjust=[&s,changed](int direction) {
+        const unsigned state=!s.hd_outline?2u:s.outline_as_game?1u:0u,next=(state+(direction>0?1u:2u))%3u;
+        s.hd_outline=next!=2u;s.outline_as_game=next==1u;changed();
+    };
+    outline.note="Above 1x: the fighters' ink outline at the full resolution. Continuous: on every edge. As the game: across edges only (dashes on near-level ones). Off: the game's own, in pixel steps. From the next start.";
     outline.available=[&s]{return s.super_sampling>1;};
     screen.entries.push_back(outline);
     screen.entries.push_back(toggle("Light depth of field",s.light_depth_of_field,changed,"The fights' distance blurred at a quarter of the game's strength, so distant detail shows. Off: the game's own blur. From the next start."));
