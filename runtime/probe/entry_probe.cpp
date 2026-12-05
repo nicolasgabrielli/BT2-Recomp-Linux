@@ -41,6 +41,7 @@
 #include <iostream>
 #include <memory>
 #include <thread>
+#include <immintrin.h>
 #if defined(_WIN32) && defined(_DEBUG)
 #include <crtdbg.h>
 #endif
@@ -52,6 +53,14 @@ void yieldThread() {
     Sleep(0);
 #else
     std::this_thread::yield();
+#endif
+}
+// One step of a spinning wait, keeping the core (Windows' YieldProcessor, x64's PAUSE).
+void spinPause() {
+#ifdef _WIN32
+    YieldProcessor();
+#else
+    _mm_pause();
 #endif
 }
 }
@@ -864,7 +873,7 @@ int main(int argc, char** argv) {
                     sixty_fps::main_flipped = t0;
                     const auto partner = t0 + sixty_fps::partnerReadyAfterFlip() - pacer->period();
                     pacer->waitToShow(std::max(Clock::now(), partner));
-                    while (Clock::now() < partner) YieldProcessor(); // A millisecond or two at most.
+                    while (Clock::now() < partner) spinPause(); // A millisecond or two at most.
                 } else if (ahead) pacer->waitToShow(); else if (pacer) pacer->wait();
                 const auto t_shown = Clock::now();
                 // The flip's own picture with 60 fps ahead: a field after the in-between picture.

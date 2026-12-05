@@ -50,21 +50,29 @@ SDL 3.4.22.
 - **Python suites of the gate:** pass, but `audio`, which needs `scipy` installed.
 - **The launcher:** runs on Wayland, on X11 (XWayland) and headless; its screens drawn on Linux are in
   `work/frames/linux-menus/` (the menu tests' pictures, `BT2_MENU_PICTURES`).
-- **Not yet run, because the game's files are not on this PC:** anything with the game: the generated code built by
-  GCC, the probe, the gate's comparisons and battle hash, sound, gamepads in play, online battles.
+- **The game on Linux (2026-12-04, the same evening):** generated from a fresh checkout on Linux (Ghidra 12.1.4 with
+  the R5900 extension, PS2Recomp built here; 11,137 functions in the main program, 494 in `DBZP.BIN`, nothing left
+  uncovered) and built by GCC (about 11,700 steps; 14 warnings, all unused labels in generated code).
+  - **The gate's battle run equals Windows':** 5,100 flips from the boot through the menus into the scripted fight,
+    VU1 hash `aeff76be1011da3b`, 2,140,194 VU1 starts (the baseline), 3,724 functions entered, every native VU1
+    program verified against the interpreter (1,638,740 runs). The game's 3D output and the fight's course are the
+    same as with MSVC on Windows.
+  - **Quick start check:** passes (the save created, the progress structure equal to Continue by hand).
+  - **Unit tests with the generated code:** 33 of 33 in Debug and in Release.
+  - **In a window with sound:** 1,799 fields in 30 seconds (the PS2's 59.94 per second), the sound device never ran
+    dry; pictures of the memory card question and the logos in `work/frames/linux-first-run/`.
+- **Not run on Linux:** the gate's 31 comparisons with the original, which read PCSX2 captures that exist only on the
+  original developer's PC (game-derived, never committed); playing with a keyboard or gamepad, the launcher's way into
+  the game, HD textures, 60 fps battles, online battles.
 
 ## Next, in order
 
-1. **The game's files on the Linux PC:** `rom/` with the disc image, `SLUS_214.41` and `SYSTEM.CNF`; Ghidra with a JDK
-   and the R5900 extension ([`config/ghidra.lock.json`](../../../config/ghidra.lock.json)).
-2. **The pipeline on Linux:** `build_tools.py` (PS2Recomp builds with Ninja here), the Ghidra analysis, `run_pipeline.py`,
-   `generate_interpreter.py`, `discovery_loop.py --map-all`. Expected trouble: GCC on the 11,000 generated units
-   (warnings, build time, the link) and anything in them only MSVC accepts.
-3. **The gate on Linux:** the 31 comparisons with the original and the battle hash (`aeff76be1011da3b`) must equal
-   Windows'. A difference points first at floating point (contraction, rounding mode, a library function).
-4. **Play:** the window and the GPU presenter, sound, gamepads (Xbox, DualSense), fast forward, the in-game menu, quick
-   start, 60 fps battles, HD textures; the user's look and listen.
-5. **Online:** Linux with Linux. Linux with Windows does not connect today: both sides hash their program and refuse a
+1. **Play (the user):** the launcher's way into the game, the keyboard and gamepads (Xbox, DualSense), fast forward,
+   the in-game menu, quick start, 60 fps battles, HD textures; the user's look and listen.
+2. **The gate on Linux:** `run_gate.py` runs the battle, the quick start check, the builds and the tests here, but its
+   31 comparisons need the original developer's PCSX2 captures; the gate needs a way to run without them (or the
+   captures made again with PCSX2 on this PC, `tools/pcsx2_compare/`).
+3. **Online:** Linux with Linux. Linux with Windows does not connect today: both sides hash their program and refuse a
    different build (`probe/online_session.cpp`), and a Linux build always differs from a Windows one.
-6. **UPnP on Linux** (an SSDP and SOAP client of the router's IGD service), the window's icon, and a release package
+4. **UPnP on Linux** (an SSDP and SOAP client of the router's IGD service), the window's icon, and a release package
    for Linux (`tools/build/package.py` packages the Windows programs only).

@@ -52,20 +52,47 @@ python tools/graphics/gpu/fetch_parallel_gs.py      # the GPU renderer (paraLLEl
 
 ## 5. Turn the game's code into C++
 
+These steps were last run from a fresh checkout on 2026-12-04 (on Linux; the commands are the same on Windows).
+
 1. **Analyse the game** with Ghidra (once):
 
    ```powershell
    python tools/ghidra/analyze_game.py --ghidra-home "C:\path\to\ghidra" --java-home "C:\path\to\jdk"
    ```
 
-2. **Generate and build** the first version:
+2. **Map and generate** the main program:
 
    ```powershell
-   python tools/ps2recomp/run_pipeline.py
-   python tools/ps2recomp/generate_interpreter.py
+   python tools/ps2recomp/prepare_map.py
+   python tools/ps2recomp/generate_game.py --candidate-map work/bt2-generation/candidates.csv
    ```
 
-3. **Map the rest of the game.** The discovery loop finds every function the game uses, regenerates the C++ and rebuilds:
+3. **The overlay** (`DBZP.BIN`, a second program the game loads): take it from the disc, analyse, map and generate it:
+
+   ```powershell
+   python tools/ps2recomp/overlay_programs.py --extract rom/BT2-USA.iso
+   python tools/ghidra/analyze_game.py --program dbzp --ghidra-home "C:\path\to\ghidra" --java-home "C:\path\to\jdk"
+   python tools/ps2recomp/prepare_map.py --program dbzp
+   python tools/ps2recomp/generate_game.py --program dbzp --candidate-map work/bt2-generation/dbzp/candidates.csv
+   ```
+
+4. **The interpreter and the kernel code.** The interpreter runs code the map does not hold yet; the two pieces of
+   code the game copies into the PS2's kernel are generated from the executable:
+
+   ```powershell
+   python tools/ps2recomp/generate_interpreter.py
+   python tools/ps2recomp/generate_kernel.py
+   python tools/ps2recomp/generate_kernel.py --payload startup
+   ```
+
+5. **Configure the build** with the generated code, the kernel code and the GPU renderer:
+
+   ```powershell
+   python tools/build/msvc.py cmake -S . -B build/probe -G "Ninja Multi-Config" -DBT2_BUILD_GENERATED_PROBE=ON -DBT2_BUILD_KERNEL_PAYLOAD=ON -DBT2_BUILD_STARTUP_KERNEL_PAYLOAD=ON -DBT2_GPU_GS=ON
+   ```
+
+6. **Map the rest of the game.** The discovery loop maps every function the programs name, regenerates the C++ and
+   builds the game's runtime:
 
    ```powershell
    python tools/ps2recomp/discovery_loop.py --map-all
@@ -75,10 +102,9 @@ Everything this makes stays in ignored folders (`game/generated/`, `work/`, `bui
 
 ## 6. Build the programs
 
-Switch on the GPU renderer, which draws the game's picture, then build Release:
+Build Release (the build was configured in step 5, with the GPU renderer that draws the game's picture):
 
 ```powershell
-python tools/build/msvc.py cmake -S . -B build/probe -DBT2_GPU_GS=ON
 python tools/build/msvc.py cmake --build build/probe --config Release
 ```
 
@@ -136,7 +162,7 @@ differs from the steps above:
   keeps the `build/probe/<config>` layout the tools expect:
 
   ```bash
-  cmake -S . -B build/probe -G "Ninja Multi-Config" -DBT2_GPU_GS=ON
+  cmake -S . -B build/probe -G "Ninja Multi-Config" -DBT2_BUILD_GENERATED_PROBE=ON -DBT2_BUILD_KERNEL_PAYLOAD=ON -DBT2_BUILD_STARTUP_KERNEL_PAYLOAD=ON -DBT2_GPU_GS=ON
   cmake --build build/probe --config Release
   ```
 
@@ -144,8 +170,12 @@ differs from the steps above:
   `.iso` into `data` next to them and start `bt2-launcher`.
 - **Not on Linux yet:** opening the router's port by UPnP for online battles (forward it by hand if the other player
   cannot connect), the release package, and online battles between a Linux and a Windows PC.
-- **Without the game's code:** before the game's code is generated, a plain configure builds the runtime, its unit
-  tests and the player's programs, so `ctest --test-dir build/probe -C Release` checks the Linux build on its own.
+- **Without the game's code:** before the game's code is generated, a configure with only `-DBT2_GPU_GS=ON` builds the
+  runtime, its unit tests and the player's programs, so `ctest --test-dir build/probe -C Release` checks the Linux
+  build on its own.
+- **Ghidra on Linux:** the Linux archive of Ghidra 12.1.4 and a Linux JDK 25 (for example Eclipse Temurin's); build the
+  R5900 extension with `gradle -PGHIDRA_INSTALL_DIR=<ghidra> buildExtension` in its pinned checkout and unzip it into
+  `<ghidra>/Ghidra/Extensions/`.
 
 ## Where to go next
 

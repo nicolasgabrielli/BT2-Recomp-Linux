@@ -71,11 +71,12 @@ film decoder's rounding.
 
 ## Latest
 
-- **2026-12-04: the port builds and runs its tests on Linux.** The runtime, the GPU renderer, the launcher and the
-  in-game menu now build with GCC or Clang on Linux, with SDL3 for the window, input and sound and FreeType for the
-  menus' text; Windows builds as before. All 27 unit tests pass on Linux (GCC and Clang, a Radeon RX 9070 XT), the
-  launcher runs on Wayland and X11, and the recompiler builds there too. The game itself has not run on Linux yet:
-  its files were not on the Linux PC ([Linux port plan](plans/linux/LINUX_PORT_PLAN.md)).
+- **2026-12-04: the game runs on Linux.** The runtime, the GPU renderer, the launcher and the in-game menu build with
+  GCC or Clang, with SDL3 for the window, input and sound and FreeType for the menus' text; Windows builds as before.
+  The game's code was generated and built on Linux from a fresh checkout, and the gate's scripted battle gives exactly
+  the Windows result (VU1 hash `aeff76be1011da3b`). The tests pass (33 of 33), quick start works, and the game runs in a
+  window with sound at the PS2's speed. Not yet tried on Linux: playing by hand, HD textures, 60 fps, online
+  ([Linux port plan](plans/linux/LINUX_PORT_PLAN.md)).
 - **2026-11-28: the game starts without a sound device.** A player's game closed at once with code 1
   ([issue 5](https://github.com/oric212/BT2-Recomp/issues/5)). Windows reported no playback device, and the game
   refused to start without one. It now runs without sound and writes "Sound off" and the reason in its log. The same
@@ -142,8 +143,8 @@ For developers: the PS2's parts, and how the port handles each one.
 
 ## Next
 
-1. **Linux:** generate and build the game's code on Linux, pass the gate there (the same comparisons and battle
-   result as on Windows), then play it ([Linux port plan](plans/linux/LINUX_PORT_PLAN.md), "Next").
+1. **Linux:** play it on Linux (the launcher, controllers, the enhancements), a gate that runs without the original
+   developer's PCSX2 captures, then online and a release package ([Linux port plan](plans/linux/LINUX_PORT_PLAN.md), "Next").
 2. **The open reports** above, as players give more detail.
 3. **Picture and speed:** an edge filter, less processor and graphics load at 60 fps, and shorter input lag.
    These wait for the go-ahead.

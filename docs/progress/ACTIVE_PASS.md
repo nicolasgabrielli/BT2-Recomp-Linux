@@ -4,9 +4,11 @@ Updated: 2026-12-04. Finished work: [December history](2026-12.md).
 
 ## State
 
-No pass is open. Last done (2026-12-04): **the port builds and runs its tests on Linux** ([Linux port plan](../plans/linux/LINUX_PORT_PLAN.md), [December history](2026-12.md)): GCC 16 and Clang 23 build every target with paraLLEl-GS; 27 of 27 unit tests pass with both; the launcher runs on Wayland and X11; PS2Recomp builds on Linux. Not run: the game on Linux (its files are not on the Linux PC), so not the gate; the Windows build of the shared changes (no Windows PC in this pass).
+No pass is open. Last done (2026-12-04, evening): **the game runs on Linux** ([Linux port plan](../plans/linux/LINUX_PORT_PLAN.md), [December history](2026-12.md)): generated and built by GCC from a fresh checkout; the gate's battle run equals the Windows baseline (`aeff76be1011da3b`); quick start check passes; 33 of 33 tests in Debug and Release; a window run with sound at 59.94 fields a second. Earlier the same day: the runtime, renderer, launcher and tests ported (GCC 16, Clang 23). Not run: the gate's 31 comparisons (they need the original developer's PCSX2 captures), the Windows build of the shared changes (no Windows PC).
 
-**Next for Linux:** the plan's "Next": the game's files and Ghidra on the Linux PC, the pipeline and the discovery loop there, then the gate (the 31 comparisons and the battle hash `aeff76be1011da3b` must equal Windows'), then play.
+**On this Linux PC:** the disc in `rom/BT2-USA.iso` (hard-linked into `build/probe/Release/data`); Ghidra, JDK 25 and Gradle in `work/dependencies/` (`--ghidra-home work/dependencies/ghidra_12.1.4_PUBLIC --java-home work/dependencies/jdk-25`); the build configured with the generated code, both kernel payloads and the GPU renderer.
+
+**Next for Linux:** the user's play (the launcher, controllers, enhancements); a gate that runs without the PCSX2 captures; then the plan's "Next".
 
 Before it (2026-11-28): **the game starts without a sound device** ([issue 5](https://github.com/oric212/BT2-Recomp/issues/5): with no playback device the run goes on in silence and logs "Sound off"; the HD textures named in the report were not the cause) ([November history](2026-11.md)). Gate: passed (31/31, battle hash `aeff76be1011da3b`).
 

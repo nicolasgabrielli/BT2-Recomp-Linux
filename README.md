@@ -17,7 +17,7 @@
 
 BT2 Recomp lets you play the PS2 game *Dragon Ball Z: Budokai Tenkaichi 2* (USA version, **SLUS-21441**) as a normal Windows program. It is not an emulator: the game's own code is translated into C++ with PS2Recomp, and a small layer stands in for the parts of the PS2 the game uses.
 
-**This fork ports it to Linux.** The runtime, the GPU renderer, the launcher and the tests build and pass on Linux with GCC or Clang; the game itself has not been run on Linux yet. See the [Linux port plan](docs/plans/linux/LINUX_PORT_PLAN.md) for what works and what is next.
+**This fork ports it to Linux.** The game builds and runs natively on Linux with GCC or Clang: its scripted test battle gives exactly the same result as the Windows build, and it runs in a window with sound at the original speed. Playing by hand and the enhancements are still to be tried on Linux. See the [Linux port plan](docs/plans/linux/LINUX_PORT_PLAN.md) for what works and what is next.
 
 Every mode can be played. Versus battles run at the original speed, story mode and the other modes play through, saves are identical to the original game's, and two players can fight each other online.
 

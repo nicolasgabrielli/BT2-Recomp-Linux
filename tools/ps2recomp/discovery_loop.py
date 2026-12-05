@@ -107,7 +107,12 @@ class Loop:
             select=['--program',program] if program else []
             self.run(self.tool('ps2recomp/generate_game.py',*select,'--candidate-map',str(folder/'candidates.csv')))
             path=FOLDER/('overlays.json' if program else 'extra-startup.json')
-            whole=json.loads(path.read_text(encoding='utf-8'));receipt=whole['programs'][program] if program else whole
+            # A first generation (a fresh checkout) has no selection to keep in step yet: expand_startup.py --all,
+            # below, makes the receipts.
+            if not path.exists():continue
+            whole=json.loads(path.read_text(encoding='utf-8'))
+            if program and program not in whole.get('programs',{}):continue
+            receipt=whole['programs'][program] if program else whole
             manifest=json.loads((folder/'generation.manifest.json').read_text(encoding='utf-8'))
             previous=max(folder.glob('previous-output-*'),key=os.path.getmtime,default=None)
             lines=lambda source:lambda name:(source/name).read_text(encoding='utf-8').splitlines()

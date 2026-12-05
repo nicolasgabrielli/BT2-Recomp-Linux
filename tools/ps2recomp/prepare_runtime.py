@@ -338,17 +338,23 @@ def main():
     for program,functions in verify_overlays().items():
         files=overlay_programs.paths(program);files['runtime'].mkdir(parents=True,exist_ok=True)
         selected+=[(row['start'],files['output']/f"FUN_{row['start']:08X}_0x{row['start']:x}.cpp",files['runtime']) for row in functions]
+    patch_sites=0 # Patchable instructions inside the prepared functions (their address comments).
     for address,source,prepared in selected:
-        text,counts=prepare_text(source.read_text(encoding='utf-8'),address)
+        original_text=source.read_text(encoding='utf-8')
+        patch_sites+=sum(f'// 0x{word:x}: ' in original_text for word in patchable_code())
+        text,counts=prepare_text(original_text,address)
         if address in (0x32F4B0,0x32F5F0) and (counts['indexed_cache_hooks'],counts['taglo_hooks'])!=(4,2):
             raise ValueError('Reached indexed cache helper shape/count differs')
         destination=prepared/source.name
         write_prepared(destination,text)
         prepared_sources.append({'source':source.name,'source_sha256':hashlib.sha256(source.read_bytes()).hexdigest(),
                                  'prepared_sha256':hashlib.sha256(destination.read_bytes()).hexdigest(),**counts})
-    # Every instruction an optional patch changes is in a prepared function, and only once.
+    # Every instruction an optional patch changes that lies in a prepared function reads its word from guest memory,
+    # and none twice. One not prepared yet (a fresh map, before the discovery loop selected its function) is run by
+    # the interpreter, which reads the patched word from memory itself.
     patchable=sum(row.get('patchable_immediates',0) for row in prepared_sources)
-    if patchable!=len(patchable_code()):raise ValueError(f'{patchable} of {len(patchable_code())} patchable instructions found in the prepared functions')
+    if patchable!=patch_sites or patchable>len(patchable_code()):
+        raise ValueError(f'{patchable} of {patch_sites} patchable instructions in the prepared functions rewritten ({len(patchable_code())} in all)')
     source = ROOT / 'game/generated/bt2/FUN_00331F38_0x331f38.cpp'
     text, count = route_data_cache(source.read_text(encoding='utf-8'))
     if count != 9 or 'CACHE instruction (ignored)' in text:
