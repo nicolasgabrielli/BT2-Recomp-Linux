@@ -71,6 +71,9 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-04: the first Linux release, v0.3-linux, is built.** A package for Linux with glibc 2.35 or newer, an
+  installer, the disc chosen at the first start, updates checked and signed, aspect ratios up to 32:9, a frame rate
+  limit and VSync ([release notes](guides/release/RELEASE_NOTES_v0.3-linux.md)). Not published yet.
 - **2026-12-04: the game runs on Linux.** The runtime, the GPU renderer, the launcher and the in-game menu build with
   GCC or Clang, with SDL3 for the window, input and sound and FreeType for the menus' text; Windows builds as before.
   The game's code was generated and built on Linux from a fresh checkout, and the gate's scripted battle gives exactly

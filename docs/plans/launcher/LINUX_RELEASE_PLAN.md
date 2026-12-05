@@ -48,6 +48,15 @@ recompiled code on paraLLEl-GS. Features are taken over by what they do for the 
   the image checked by size and hash (`ee/guest_image.h`), the image hard-linked into `data` (a symbolic link when it is
   on another drive). A wrong image is refused, saying why.
 - **Publishing** (a GitHub release of this fork) is the user's word, as upstream's were.
+- **Built (2026-12-04):** `v0.3-linux` (tag, local), `dist/BT2-Recomp-v0.3-linux-x64.tar.gz` (24 MB, 27 files) and its
+  signature, by the user's key (`release_key.py --create`; the public half committed). In the container: GCC 12 built
+  everything in about 4 minutes, 35 of 35 tests passed (the GPU test skipped: no GPU there). On this PC with the
+  container's programs: the battle run's hash `aeff76be1011da3b`, the baseline. The package from a clean folder:
+  `install.sh` into a throwaway home (menu entry, icon, command; SDL3 from `lib/`, no system C++ library needed), the
+  runtime to its 600-flip budget and the launcher from the installed folder; in Ubuntu 22.04 (glibc 2.35) the libraries
+  resolve, the launcher runs and makes its folders, and without a Vulkan driver the runtime stops with the reason.
+  Found and fixed on the way: a renderer that never started crashed the runtime at exit (`GpuGsBackend::ready`).
+  Release notes: [RELEASE_NOTES_v0.3-linux.md](../../guides/release/RELEASE_NOTES_v0.3-linux.md).
 
 ## Phase 2: picture options (2026-12-04)
 
