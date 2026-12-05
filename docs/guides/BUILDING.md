@@ -48,6 +48,7 @@ These download pinned versions into the ignored `work/dependencies/` folder:
 python tools/ps2recomp/build_tools.py               # the recompiler (PS2Recomp)
 python tools/graphics/textures/fetch_xxhash.py      # texture names for HD packs
 python tools/graphics/gpu/fetch_parallel_gs.py      # the GPU renderer (paraLLEl-GS)
+python tools/build/fetch_monocypher.py              # the updater's signature check (Monocypher)
 ```
 
 ## 5. Turn the game's code into C++
@@ -168,6 +169,10 @@ differs from the steps above:
 
 - **Programs:** they have no `.exe`: `build/probe/Release/bt2-launcher`, `bt2-game` and `bt2-entry-probe`. Put your
   `.iso` into `data` next to them and start `bt2-launcher`.
+- **A release package** for other Linux PCs: `python3 tools/build/release_linux.py --disc <iso>`, from a tagged commit,
+  with Podman installed (it builds in an Ubuntu 22.04 container, so the programs run on glibc 2.35 and newer). Make the
+  signing key once with `python3 tools/build/release_key.py --create` (and commit `runtime/host/release_key.h`), so the
+  updater of each release can install the next ([release plan](../plans/launcher/LINUX_RELEASE_PLAN.md)).
 - **Not on Linux yet:** opening the router's port by UPnP for online battles (forward it by hand if the other player
   cannot connect), the release package, and online battles between a Linux and a Windows PC.
 - **Without the game's code:** before the game's code is generated, a configure with only `-DBT2_GPU_GS=ON` builds the
