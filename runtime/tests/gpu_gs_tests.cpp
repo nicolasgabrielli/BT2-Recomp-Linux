@@ -387,6 +387,50 @@ void presentScale(GpuGsBackend& gpu) {
     for(const auto p:larger.bgra)if((p&0xFFFFFFu)!=0x806040u)throw std::runtime_error("Window scaling: a flat colour enlarged changed");
 }
 
+// The 2D art upscaled as it is cached (gs/gpu/texture_upscale.h): a 16 x 16 palette texture (PSMT8) split by a stepped
+// diagonal, white above it and black below, drawn by a sprite four times as large with 16 samples. As 2D art (no depth
+// test) it is drawn from the texture made four times as large with its diagonal smoothed, so pixels along the diagonal
+// come out grey while the flat areas keep their colours exactly; drawn with a depth test (as 3D is) it is the original
+// texture, every pixel black or white.
+void textureUpscaling(GpuGsBackend& gpu) {
+    auto require=[](bool ok,const std::string& what){if(!ok)throw std::runtime_error("2D upscaling: "+what);};
+    const auto draw=[&](GpuGsBackend& renderer,std::uint64_t test) {
+        const auto image=[&](unsigned block,unsigned psm,unsigned width,unsigned height,std::span<const std::uint8_t> data) {
+            auto bytes=packet({{0x50,(std::uint64_t(block)<<32)|(1ull<<48)|(std::uint64_t(psm)<<56)},{0x51,0},
+                               {0x52,width|(std::uint64_t(height)<<32)},{0x53,0}});
+            const std::uint64_t tag[2]={(data.size()/16)|(1ULL<<15)|(2ULL<<58),0};
+            bytes.insert(bytes.end(),reinterpret_cast<const std::uint8_t*>(tag),reinterpret_cast<const std::uint8_t*>(tag)+16);
+            bytes.insert(bytes.end(),data.begin(),data.end());
+            renderer.transfer(bytes);
+        };
+        std::vector<std::uint8_t> texels(16*16);
+        for(unsigned y=0;y<16;++y)for(unsigned x=0;x<16;++x)texels[y*16+x]=x>y?1:0;
+        image(0x100,0x13,16,16,texels); // PSMT8 at block 0x100.
+        std::vector<std::uint8_t> palette(16*16*4,0);
+        const std::uint32_t black=0x80000000u,white=0x80FFFFFFu;
+        std::memcpy(&palette[0],&black,4);std::memcpy(&palette[4],&white,4);
+        image(0x140,0x00,16,16,palette); // The palette, PSMCT32, entries 0 and 1.
+        const std::uint64_t tex0=0x100|(1ull<<14)|(0x13ull<<20)|(4ull<<26)|(4ull<<30)|(1ull<<34)|(1ull<<35)|(0x140ull<<37)|(1ull<<61);
+        const auto uv=[](unsigned u,unsigned v){return std::uint64_t(u*16)|(std::uint64_t(v*16)<<16);};
+        renderer.transfer(packet({{0x1A,1},{0x3F,0},{0x4C,1ull<<16},{0x4E,0x0000000101000020ULL},{0x18,0},{0x40,0x003F0000003F0000ULL},
+            {0x47,test},{0x06,tex0},{0x14,0},{0x08,0x5},{0x00,6|(1u<<4)|(1u<<8)},{0x01,0x80808080},
+            {0x03,uv(0,0)},{0x05,uv(0,0)},{0x03,uv(16,16)},{0x05,uv(64,64)}}));
+        return renderer.readVram();
+    };
+    const auto grey=[](std::uint32_t p){const unsigned r=p&0xFF;return r>8 && r<247;};
+    GpuGsBackend flat;flat.initShared(gpu,16);
+    const auto up=draw(flat,0x30000); // ZTE, ZTST always: 2D.
+    unsigned greys=0;
+    for(unsigned y=0;y<64;++y)for(unsigned x=0;x<64;++x)greys+=grey(pixel(up,x,y));
+    require(greys>=32,"the diagonal smoothed ("+std::to_string(greys)+" grey pixels)");
+    require((pixel(up,60,2)&0xFFFFFFu)==0xFFFFFFu && (pixel(up,2,60)&0xFFFFFFu)==0,"the flat areas kept");
+    GpuGsBackend deep;deep.initShared(gpu,16);
+    const auto original=draw(deep,0x50000); // ZTE, ZTST greater or equal: as 3D.
+    unsigned original_greys=0;
+    for(unsigned y=0;y<64;++y)for(unsigned x=0;x<64;++x)original_greys+=grey(pixel(original,x,y));
+    require(original_greys==0,"a depth-tested draw keeps the original ("+std::to_string(original_greys)+" grey pixels)");
+}
+
 int main() try {
     hdTexturePackFiles();
     GpuGsBackend gpu;
@@ -429,6 +473,7 @@ int main() try {
     GsCommandSink validator;validator.transfer(sprite);
     if(validator.transfers!=1)throw std::runtime_error("The sink lost the transfer");
     presentScale(gpu);
+    textureUpscaling(gpu);
     secondRenderer(gpu);
     nativeAlphaFill(gpu);
     nativeInkEdges(gpu);
@@ -451,7 +496,7 @@ int main() try {
         if(narrow.setSuperSampling(64)!=16)throw std::runtime_error("8x asked of GS memory made for 16: 16 drawn");
     }
     hdTexturePackLoading(gpu); // Last: the pack stays on the renderer.
-    std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; "
+    std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows; 2D art is upscaled with its diagonals smoothed and 3D is not; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; "
              <<(eight?"at 8x the glow and underwater passes too, and 8x and 4x change places; ":"8x not drawn by this card (4x in its place); ")
              <<"HD textures load on their thread\n";
     return 0;

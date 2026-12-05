@@ -2,6 +2,7 @@
 #include "gs/gpu/hd_texture_image.h"
 #include "gs/gpu/gpu_window_presenter.h"
 #include "gs/gpu/present_scale.h"
+#include "gs/gpu/texture_upscale.h"
 #include "gs/gpu/native/native_passes.h"
 #include "gs/textures/gs_texture_names.h"
 #include "host/display_frame.h"
@@ -108,6 +109,15 @@ void checkSuperSampling(unsigned super_sampling) {
     if(super_sampling!=1 && super_sampling!=2 && super_sampling!=4 && super_sampling!=8 && super_sampling!=16 && super_sampling!=64)
         throw std::runtime_error("GPU GS: super-sampling must be 1, 2, 4, 8, 16 or 64");
 }
+// The game's 2D art upscaled as the renderer caches it (texture_upscale.h), on both renderers alike (the in-between
+// pictures must equal the main ones).
+template<typename State> void upscaleTextures(State& state) {
+    if(!textureUpscalingEnabled())return;
+    state.gs.texture_upscale=textureUpscale;
+    state.gs.set_texture_upscale_record([device=state.device.get()](Vulkan::CommandBuffer& cmd,const Vulkan::Image& source,const Vulkan::Image& target) {
+        recordTextureUpscale(*device,cmd,source,target);
+    });
+}
 // The samples paraLLEl-GS draws for `asked`: no more than the device can (64 needs subgroups of 64 lanes: AMD's) and GS
 // memory holds (64 only when the renderer was made at 64, init). Said in the log when fewer.
 unsigned drawnSamples(const ParallelGS::GSInterface& gs,unsigned asked) {
@@ -157,6 +167,7 @@ void GpuGsBackend::init(unsigned super_sampling) {
     options.dynamic_super_sampling_limit=super_sampling==64?ParallelGS::SuperSampling::X64:ParallelGS::SuperSampling::X16;
     if(!state->gs.init(state->device.get(),options))throw std::runtime_error("GPU GS: paraLLEl-GS initialization failed");
     state->samples=drawnSamples(state->gs,super_sampling);state->high_resolution=state->samples>=4;
+    upscaleTextures(*state);
     // Its flushes only submit: the device changes its frame at a flip, a readback or a picture shown
     // (flush, readback, the window presenter), never in the middle of a frame on the GS thread, where it
     // would wait for the second renderer's open work and for the GPU while holding the device.
@@ -223,6 +234,7 @@ void GpuGsBackend::initShared(GpuGsBackend& primary,unsigned super_sampling,bool
     if(options.compute_queue)state->queue=Vulkan::CommandBuffer::Type::AsyncCompute;
     if(!state->gs.init(state->device.get(),options))throw std::runtime_error("GPU GS: paraLLEl-GS initialization failed (second renderer)");
     state->samples=drawnSamples(state->gs,super_sampling);state->high_resolution=state->samples>=4;
+    upscaleTextures(*state);
     // Its flushes only submit: the primary moves the shared device to its next frame context, so this
     // renderer can flush while the primary's frame is open.
     state->gs.set_frame_boundaries(false);

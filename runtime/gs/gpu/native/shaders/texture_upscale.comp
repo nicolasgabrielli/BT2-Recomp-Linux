@@ -1,0 +1,73 @@
+#version 450
+// A texture of the game's 2D art made twice as large (gs/gpu/texture_upscale.cpp; run twice for four times), as
+// paraLLEl-GS caches it (tools/graphics/gpu/parallel_gs_texture_upscale.patch). Each texel becomes 2 x 2; a corner of
+// the four is changed only where an edge runs diagonally past it: the colours along the two diagonals through the
+// corner are compared (the corner's diagonal neighbour I against the texel E, the side neighbours F and H against each
+// other, and the texels beyond, weighted as xBR's rule weighs them), and where the colours agree better along the line
+// through F and H than across it, the corner takes half of the nearer of F and H. Straight edges and flat areas stay
+// as they were (a texel's four copies), so lettering keeps its strokes and diagonal strokes lose their steps. Colours
+// are blended premultiplied by alpha (the GS's 0x80 is opaque), so a letter's edge against transparent texels keeps
+// its colour. Built into texture_upscale_spv.h by tools/graphics/gpu/build_native_shaders.py.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D source;
+layout(set = 0, binding = 1, rgba8) uniform writeonly image2D target;
+
+layout(push_constant) uniform Pass
+{
+	ivec2 size; // The source's texels.
+} pass;
+
+vec4 texel(ivec2 p)
+{
+	return texelFetch(source, clamp(p, ivec2(0), pass.size - 1), 0);
+}
+
+// Colour premultiplied by alpha (0x80 and above opaque), with that alpha in w.
+vec4 premultiplied(vec4 c)
+{
+	float a = min(c.a * (255.0 / 128.0), 1.0);
+	return vec4(c.rgb * a, a);
+}
+
+// How different two texels look: luma weighs most, then the two chroma axes and the alpha (premultiplied colours).
+float distance_of(vec4 a, vec4 b)
+{
+	vec4 pa = premultiplied(a), pb = premultiplied(b);
+	vec3 d = pa.rgb - pb.rgb;
+	float y = dot(d, vec3(0.299, 0.587, 0.114));
+	float u = dot(d, vec3(-0.169, -0.331, 0.5));
+	float v = dot(d, vec3(0.5, -0.419, -0.081));
+	return 48.0 * abs(y) + 7.0 * abs(u) + 6.0 * abs(v) + 32.0 * abs(pa.a - pb.a);
+}
+
+void main()
+{
+	ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(o, pass.size * 2)))
+		return;
+	ivec2 c = o >> 1;
+	// The corner's direction: the neighbourhood is mirrored so that the corner is the texel's bottom right.
+	ivec2 s = ivec2((o.x & 1) != 0 ? 1 : -1, (o.y & 1) != 0 ? 1 : -1);
+	vec4 E = texel(c);
+	vec4 B = texel(c + ivec2(0, -s.y)), D = texel(c + ivec2(-s.x, 0));
+	vec4 F = texel(c + ivec2(s.x, 0)), H = texel(c + ivec2(0, s.y)), I = texel(c + s);
+	vec4 C = texel(c + ivec2(s.x, -s.y)), G = texel(c + ivec2(-s.x, s.y));
+	vec4 F4 = texel(c + ivec2(2 * s.x, 0)), I4 = texel(c + ivec2(2 * s.x, s.y));
+	vec4 H5 = texel(c + ivec2(0, 2 * s.y)), I5 = texel(c + ivec2(s.x, 2 * s.y));
+
+	// Agreement along the line through F and H (small: they agree), and across it.
+	float along = distance_of(E, C) + distance_of(E, G) + distance_of(I, F4) + distance_of(I, H5) + 4.0 * distance_of(H, F);
+	float across = distance_of(H, D) + distance_of(H, I5) + distance_of(F, I4) + distance_of(F, B) + 4.0 * distance_of(E, I);
+	const float same = 0.5; // Below this two texels count as one colour.
+	vec4 result = E;
+	if (along < across && distance_of(E, F) > same && distance_of(E, H) > same)
+	{
+		vec4 nearer = distance_of(E, F) <= distance_of(E, H) ? F : H;
+		vec4 pe = premultiplied(E), pn = premultiplied(nearer);
+		vec4 mixed = mix(pe, pn, 0.5);
+		vec3 rgb = mixed.a > 0.0 ? mixed.rgb / mixed.a : mix(E.rgb, nearer.rgb, 0.5);
+		result = vec4(clamp(rgb, 0.0, 1.0), mix(E.a, nearer.a, 0.5));
+	}
+	imageStore(target, o, result);
+}

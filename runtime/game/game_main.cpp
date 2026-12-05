@@ -202,6 +202,7 @@ int runGame(const fs::path& root,const fs::path& settings_path,const Settings& s
     setSwitch("BT2_BATTLE_FPS",smooth?std::to_string(settings.battle_fps).c_str():nullptr);
     setSwitch("BT2_NATIVE_PASSES",settings.hd_outline?nullptr:"-ink-edges"); // gs/gpu/native/native_passes.h
     setSwitch("BT2_INK_OUTLINE",settings.outline_as_game?"game":nullptr); // gs/gpu/native/ink_edges.cpp
+    setSwitch("BT2_UPSCALE_2D",settings.smooth_2d?nullptr:"0"); // gs/gpu/texture_upscale.h
     setSwitch("BT2_DOF_STRENGTH",settings.light_depth_of_field?"25":nullptr); // gs/gpu/native/dof_weight.cpp
     setSwitch("BT2_FAST_LOADING",settings.fast_loading?"1":nullptr); // host/loading_skip.h
     // Quick start (probe/quick_start.h): not for an online battle; the return to the title (BT2_QUICK_TITLE) keeps the title.

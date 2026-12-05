@@ -89,12 +89,15 @@ the game plays.
 
 - HD textures: put a PCSX2 texture pack for this game in its own folder
   inside "data/textures" (data\textures on Windows). Then switch on HD
-  textures in Settings > Graphics.
+  textures in Settings > Effects.
 - Resolution: 1x (640 x 448), 2x (1280 x 896), 4x (2560 x 1792, in
   fullscreen or a window taller than 896 pixels) or 8x (5120 x 3584, for
   ultrawide and 4K screens; AMD graphics cards only, others draw 4x; about
   five times 4x's work, so play fights at 30 with it). Chosen while playing,
   8x waits for the next start.
+- Smooth 2D art (Effects, on by default): above 1x, the game's text, HUD,
+  menus and portraits are drawn from their pictures made four times as large,
+  with diagonal edges smoothed instead of in pixel steps.
 - Battle frame rate: 30 (the original), 60, 120 or 240 pictures a second in
   fights, drawn between the game's own frames; the fight is unchanged.
 - The picture settings (resolution, aspect ratio, battle frame rate, frame rate
@@ -103,13 +106,13 @@ the game plays.
 - Aspect ratio: 4:3 (the original), 16:9, 16:10, 21:9, 32:9 or Screen (your
   screen's exact shape, ultrawide included). The fight is
   shown wider, not stretched; the fight's gauges and radar keep their shape
-  at the screen's edges with "HUD in proportion (beta)" under More (off by
+  at the screen's edges with "HUD in proportion (beta)" in the UI tab (off by
   default: story text can move with it); menus, films and
   loading screens are shown at 4:3 with bars at the sides (Menus at 4:3).
 - Frame rate limit (30 to 240 pictures a second, or none) and VSync (Auto,
-  On, Off) under Settings > Graphics and More. The game always keeps its
+  On, Off) under Settings > Video. The game always keeps its
   own speed.
-- Quick start: skips the logos, the opening film and the title screen, and
+- Skip the intro (Misc): skips the logos, the opening film and the title screen, and
   goes straight to the main menu with your save loaded.
 - Online battles against a friend on another PC: read ONLINE-SETUP.txt.
 

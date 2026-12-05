@@ -5,7 +5,7 @@ to Linux. The game's own code is translated into C++ and runs as an ordinary PC 
 in for the PS2. It is not an emulator. The [implementation plan](project/IMPLEMENTATION_PLAN.md) explains the approach.
 
 <!-- progress-summary:start -->
-![BT2 port status](progress/dashboard.svg?v=cf85796d)
+![BT2 port status](progress/dashboard.svg?v=ffa735c3)
 
 | Part of the game | Status | What this means |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ in for the PS2. It is not an emulator. The [implementation plan](project/IMPLEME
 | Story mode | 🟢 Tested | Partly played. All 200 story parts and 73 towns have been run. |
 | Sound | 🟢 Tested | Music, voices and effects are mixed the way the game's own sound driver mixes them. Checked by listening. |
 | Saves | ✅ Matches the original | Save files are identical, byte for byte, to the ones the original game writes. |
-| Enhancements | 🟢 Tested | HD textures, super-sampling up to 16x (64x on AMD cards, new), widescreen, 60 fps battles, fast loading and quick start. |
+| Enhancements | 🟢 Tested | HD textures, super-sampling up to 16x (64x on AMD cards, new), smooth 2D art (new), widescreen, 60 fps battles, fast loading and quick start. |
 | Online battle | 🟢 Tested | Two players on different PCs fight over the internet, joined by a code. Played between two homes. |
 
 **Code:** all 11,139 functions of the game's main program, and the 494 in its `DBZP.BIN` file, are compiled to
@@ -71,6 +71,11 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-05 (evening): smooth 2D art.** Above 1x the game's text, HUD, menus and portraits are drawn from their
+  pictures made four times as large on the graphics card, with diagonal edges smoothed instead of in pixel steps
+  ("Smooth 2D art", on by default; the fight's gauges and the menus' portraits show it most). Done as the renderer
+  caches each texture, so nothing pops in and it costs no measurable time
+  ([plan beyond 4x](plans/graphics/QUALITY_BEYOND_4X_PLAN.md), item 4). Not yet seen by the user.
 - **2026-12-05 (evening): 8x resolution.** The renderer draws 64 samples per pixel on AMD graphics cards: the setting
   "Resolution" has 8x (5120 x 3584) for ultrawide and 4K screens, sharper edges than 4x where the picture is wide. The
   renderer's core summed only 16 of a pixel's samples (the first try drew the stage dark); fixed in a paraLLEl-GS patch,

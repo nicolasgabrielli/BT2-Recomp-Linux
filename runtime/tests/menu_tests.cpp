@@ -45,10 +45,11 @@ int main() {
         s.disc="a disc = image.iso";s.integer_scaling=false;s.fullscreen=true;s.window_scale=3;s.show_frame_rate=true;
         s.master_volume=80;s.music_volume=0;s.voice_volume=35;s.effects_volume=55;s.fast_forward_key='F';s.fast_forward_button=GamepadState::RightTrigger;
         s.fast_forward_toggle=true;s.fast_loading=false;s.quick_start=true;s.struggle_buttons=false;s.overlay_start_select=true;s.memory_card="Card 1";s.mapping.keys[14]='K';s.mapping.buttons[14]=GamepadState::East;
-        s.mapping.stick_sensitivity=150;s.window_scale=9;s.hd_textures=true;s.super_sampling=16;s.aspect=3;s.frame_limit=144;s.vsync=2;s.battle_fps=120;s.hd_outline=false;s.outline_as_game=true;s.light_depth_of_field=true;s.variable_refresh=true;s.low_input_lag=false;s.second_controller=true;
+        s.mapping.stick_sensitivity=150;s.window_scale=9;s.hd_textures=true;s.super_sampling=16;s.aspect=3;s.frame_limit=144;s.vsync=2;s.battle_fps=120;s.hd_outline=false;s.outline_as_game=true;s.smooth_2d=false;s.light_depth_of_field=true;s.variable_refresh=true;s.low_input_lag=false;s.second_controller=true;
         s.online_port=65000;s.online_address="my-host.example.net";s.online_delay=4;s.online_upnp=false;
         check(Settings::parse(s.text())==s,"changed settings read back");
         check(Settings{}.hd_outline && Settings::parse("disc =\n").hd_outline,"the HD outline is on by default, also in older files");
+        check(Settings{}.smooth_2d && Settings::parse("disc =\n").smooth_2d,"smooth 2D art on by default, also in older files");
         check(!Settings{}.light_depth_of_field && !Settings::parse("disc =\n").light_depth_of_field,"the game's own depth of field by default");
         check(Settings{}.fast_loading && Settings::parse("disc =\n").fast_loading,"fast loading is on by default, also in older files");
         check(!Settings{}.quick_start && !Settings::parse("disc =\n").quick_start,"quick start off by default, also in older files");
@@ -79,7 +80,7 @@ int main() {
                 resolution.adjust(-1);check(e.super_sampling==16 && resolution.value()=="4x (2560 x 1792)","4x before 8x");
                 e.super_sampling=1;
             }
-            check(labels(tab(1))==std::vector<std::string>{"HD textures","HD outline","Light depth of field","Button art"},"effects");
+            check(labels(tab(1))==std::vector<std::string>{"HD textures","HD outline","Smooth 2D art","Light depth of field","Button art"},"effects");
             check(labels(tab(2))==std::vector<std::string>{"Master volume","Music","Voices","Effects"},"audio");
             const auto controls=labels(tab(3));
             check(std::find(controls.begin(),controls.end(),"Beam struggles by buttons")!=controls.end(),"beam struggles by buttons among the controls");

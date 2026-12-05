@@ -311,6 +311,9 @@ inline MenuScreen effects(Settings& s,std::function<void()> changed,std::functio
     outline.note="Above 1x: the fighters' ink outline at the full resolution. Continuous: on every edge. As the game: across edges only (dashes on near-level ones). Off: the game's own, in pixel steps. From the next start.";
     outline.available=[&s]{return s.super_sampling>1;};
     screen.entries.push_back(outline);
+    MenuEntry smooth=toggle("Smooth 2D art",s.smooth_2d,changed,"Above 1x: the game's text, HUD, menus and portraits drawn from their pictures made four times as large, with diagonal edges smoothed instead of in pixel steps. Off: the game's own pixels. From the next start.");
+    smooth.available=[&s]{return s.super_sampling>1;};
+    screen.entries.push_back(smooth);
     screen.entries.push_back(toggle("Light depth of field",s.light_depth_of_field,changed,"The fights' distance blurred at a quarter of the game's strength, so distant detail shows. Off: the game's own blur. From the next start."));
     MenuEntry buttons;buttons.label="Button art";
     buttons.value=[&s]{return std::string(s.playstation_buttons?"PlayStation":"Xbox");};

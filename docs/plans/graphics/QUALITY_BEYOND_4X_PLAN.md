@@ -73,15 +73,26 @@ is outside this project's rules (AGENTS.md). What can be taken is the result for
    pixel up" draw reads the same texel); the pass now also compares up and down above 1x ("HD outline: Continuous",
    the default; [hybrid rendering plan](HYBRID_RENDERING_PLAN.md), step 2). Goku's shoulder and hair at flip 480:
    unbroken lines where there were dashes.
-4. **2D textures upscaled on upload:** for sprite textures (fonts, the HUD, menus; not the cel ramps or anything read
-   by 3D draws), an edge-directed 2x or 4x scale written for the port, through the texture replacement hook that HD packs
-   use. Atlases need their edges kept. Read on 2026-12-05: the hook (`texture_replacement`, called when paraLLEl-GS
-   caches a texture from GS memory) receives the texture's descriptor and must return a block-compressed image (the
-   format marks a replacement: sampled over the texture's whole rectangle); the pack finds files by the texture's name
-   only. So the scaler needs the texels on the processor (the texture names follow every upload and palette, and can
-   decode a texture), a scale (an edge-directed 4x of the port's own), and a fast BC7 or BC3 encoding (or a patch letting
-   an uncompressed image be a replacement), made on the pack's loader thread like a file's, cached by name. Which
-   textures: the ones drawn by sprites without a depth test (the 2D), decided at the hook from the draw's state.
+4. **2D textures upscaled — built 2026-12-05, on the GPU** (setting "Smooth 2D art", on by default). The design read
+   first (the texture replacement hook, texels on the processor, a BC7 or BC3 encoder, the loader thread) was set aside
+   for a simpler one inside the renderer: `tools/graphics/gpu/parallel_gs_texture_upscale.patch` asks the port, when a
+   draw caches a texture from VRAM with super-sampling (no replacement, not read from what is being rendered, cached
+   long-term), for a scale; an upscaled texture is decoded whole, made larger right after the uploads into an image of
+   its own, cached apart from the same texture not upscaled, and drawn as a replacement is (the whole texture at its own
+   size; a 2D primitive's samples take their own coordinates, so the detail shows). Nothing waits for the processor,
+   nothing pops in, and both renderers upscale alike. The port's rule (`runtime/gs/gpu/texture_upscale.cpp`): palette
+   textures (PSMT8, PSMT4: the game's uploaded art; never T8H ids or rendered buffers) drawn by sprites or UV triangles
+   without a depth test (the HUD is UV triangle strips with T8 textures and no depth test; the story's text sprites of a
+   512 x 128 T4 font; 3D draws are STQ with a depth test), not drawn to since their upload: four times up to 256 x 256,
+   twice up to 512 x 512. The scale (`shaders/texture_upscale.comp`, twice in two steps for four times): a texel's corner
+   takes half the nearer side colour where xBR's rule finds a diagonal edge past it, premultiplied by alpha; straight
+   edges and flat areas stay. Checked: the fight's HUD (gauge frames, the stock number, the portrait without steps), the
+   Dueling menu's portrait and title, the story's dragon balls; the text changes little (its font is nearly all straight
+   strokes); 60 fps check mode exact at flips 1700 and 1800 with the HUD; GPU time per frame 5.00 against 4.99 ms over
+   1,900 flips of the scripted fight; the GPU test draws a stepped diagonal as 2D (grey along it, flat areas exact) and
+   with a depth test (the original). Atlas pieces are clamped to their own texels by the replacement path, but the scale
+   reads across their edges: a fringe a quarter texel wide could show where pieces touch (none seen). Waiting for the
+   user's look in play.
 5. **The HUD in proportion, done soundly:** find the game's HUD drawing functions (the gauges, portraits, timer,
    radar) and narrow only what they write (their packets' address ranges, or their screen X computation), instead of
    guessing from the draws (2c's rule moved story text and map labels).

@@ -1,0 +1,275 @@
+BT2 Recomp patch: textures upscaled on the GPU as they are cached, for the port's 2D art (texture_upscale,
+set_texture_upscale_record). With super-sampling, when a draw caches a texture from VRAM that has no replacement, is not
+read from what is being rendered and is cached long-term, texture_upscale is asked for a scale (log2; 0: none) with what
+the draw is (a sprite, UV or STQ coordinates, a depth test, whether the texture's first page was drawn to since its
+upload). An upscaled texture is decoded whole (2^TW x 2^TH, never only where sampled), made larger by
+texture_upscale_record after the uploads (from the decoded texture into an image of its own, then shader-readable), cached
+apart from the same texture not upscaled (TextureDescriptor::upscale), and drawn as a texture replacement is (the whole
+texture at its own resolution; a 2D primitive's samples take their own texture coordinates, so the detail shows).
+Replacements are now marked by TEX_INFO_REPLACEMENT instead of their compressed format.
+(docs/plans/graphics/QUALITY_BEYOND_4X_PLAN.md, item 4.)
+
+--- a/gs/gs_interface.cpp
++++ b/gs/gs_interface.cpp
+@@ -1650,6 +1650,28 @@
+ 		desc.samples = 1u << (sampling_rate_x_log2 + sampling_rate_y_log2);
+ 	}
+ 
++	// BT2 Recomp patch: a texture the port upscales (texture_upscale) is decoded whole.
++	if (texture_upscale && renderer.texture_upscale_record && sampling_rate_y_log2 != 0 && desc.samples == 1 &&
++	    desc.rect.levels == 1 && feedback_mode == FBFeedbackMode::None && !render_pass.is_potential_feedback &&
++	    long_term_cache_texture)
++	{
++		TextureUpscaleDraw draw = {};
++		draw.sprite = PRIMType(prim.desc.PRIM) == PRIMType::Sprite;
++		draw.fst = prim.desc.FST;
++		draw.depth_tested = ctx.test.desc.ZTE && ctx.test.desc.has_z_test();
++		draw.rendered = tracker.texture_may_super_sample(state_tracker.tex.page_rects[0]);
++		desc.upscale = texture_upscale(desc, draw);
++		if (desc.upscale)
++		{
++			desc.rect.x = 0;
++			desc.rect.y = 0;
++			desc.rect.width = width;
++			desc.rect.height = height;
++			state_tracker.tex.rect = desc.rect;
++			update_texture_page_rects();
++		}
++	}
++
+ 	Util::Hasher hasher;
+ 	hasher.u64(desc.tex0.bits);
+ 	hasher.u64(desc.tex1.bits);
+@@ -1664,6 +1686,7 @@
+ 	// live as long as we can maintain the render pass.
+ 	hasher.u64(desc.palette_bank);
+ 	hasher.u32(desc.samples);
++	hasher.u32(desc.upscale); // BT2 Recomp patch.
+ 	auto *cached_index = render_pass.texture_map.find(hasher.get());
+ 
+ 	// For explicit feedback, we have to be super careful, and we skip these checks.
+@@ -1725,7 +1748,8 @@
+ 		else if (!long_term_cache_texture || skip_hazard_checks)
+ 			texture_page_rects_read_full();
+ 
+-		if (!debug_mode.disable_sampler_feedback && long_term_cache_texture)
++		// BT2 Recomp patch: an upscaled texture is decoded whole, never only where it is sampled.
++		if (!debug_mode.disable_sampler_feedback && long_term_cache_texture && desc.upscale == 0)
+ 		{
+ 			// Framebuffer textures should be analyzed properly.
+ 			// It's very unlikely that these textures will persist across multiple render passes anyway.
+@@ -1772,6 +1796,9 @@
+ 			TRACE("CACHE IMAGE", desc);
+ 			desc.hash = hasher.get();
+ 			image = renderer.create_cached_texture(desc);
++			// BT2 Recomp patch: upscaled from the texture as decoded (texture_upscale).
++			if (desc.upscale)
++				image = renderer.create_upscaled_texture(std::move(image), desc.upscale);
+ 
+ 			// Long-term references can persist across render passes, and intended for normal resource textures.
+ 			// They will generally be invalidated when it's overwritten by a copy or FB write.
+@@ -1807,7 +1834,8 @@
+ 
+ 			renderer.commit_cached_texture(render_pass.tex_infos.size(),
+ 			                               desc.rect.levels == 1 && !long_term_cache_texture &&
+-			                               !debug_mode.disable_sampler_feedback);
++			                               !debug_mode.disable_sampler_feedback &&
++			                               desc.upscale == 0); // BT2 Recomp patch: decoded whole.
+ 		}
+ 
+ 		texture_index = render_pass.tex_infos.size();
+@@ -1828,7 +1856,8 @@
+ 		info.view = &image->get_view();
+ 		// BT2 Recomp patch: a replacement covers the whole texture at its own resolution; it is addressed
+ 		// as the whole texture at the original size.
+-		const bool replacement = Vulkan::format_compression_type(image->get_format()) != Vulkan::FormatCompressionType::Uncompressed;
++		const bool replacement = Vulkan::format_compression_type(image->get_format()) != Vulkan::FormatCompressionType::Uncompressed ||
++		                         desc.upscale != 0;
+ 		const float view_width = replacement ? float(width) : float(info.view->get_view_width());
+ 		const float view_height = replacement ? float(height) : float(info.view->get_view_height());
+ 		info.info.sizes = vec4(float(width), float(height), 1.0f / view_width, 1.0f / view_height);
+@@ -1860,6 +1889,8 @@
+ 
+ 		info.info.arrayed = int(desc.samples > 1);
+ 		info.info.flags = long_term_cache_texture ? TEX_INFO_LONG_TERM_REFERENCE : 0;
++		if (replacement)
++			info.info.flags |= TEX_INFO_REPLACEMENT; // BT2 Recomp patch.
+ 		if (info.info.arrayed)
+ 			render_pass.tex_infos_has_super_samples = true;
+ 
+@@ -2900,11 +2931,11 @@
+ 	prim_attr.alpha = (ctx.alpha.desc.FIX << ALPHA_AFIX_OFFSET) |
+ 	                  (ctx.test.desc.AREF << ALPHA_AREF_OFFSET);
+ 
+-	// BT2 Recomp patch: whether the primitive is drawn with a texture replacement (block-compressed).
++	// BT2 Recomp patch: whether the primitive is drawn with a texture replacement (block-compressed) or an upscaled
++	// texture.
+ 	const uint32_t tex_index = (prim_attr.tex >> TEX_TEXTURE_INDEX_OFFSET) & ((1u << TEX_TEXTURE_INDEX_BITS) - 1u);
+ 	const bool replacement = prim.desc.TME && sampling_rate_y_log2 != 0 && tex_index < render_pass.tex_infos.size() &&
+-	                         Vulkan::format_compression_type(render_pass.tex_infos[tex_index].view->get_format()) !=
+-	                         Vulkan::FormatCompressionType::Uncompressed;
++	                         (render_pass.tex_infos[tex_index].info.flags & TEX_INFO_REPLACEMENT) != 0;
+ 
+ 	if (quad)
+ 	{
+@@ -4707,6 +4738,12 @@
+ 	return vram_size;
+ }
+ 
++void GSInterface::set_texture_upscale_record(
++		std::function<void (Vulkan::CommandBuffer &, const Vulkan::Image &, const Vulkan::Image &)> record)
++{
++	renderer.texture_upscale_record = std::move(record);
++}
++
+ uint32_t GSInterface::get_super_sampling_capacity() const
+ {
+ 	return renderer.get_super_sampling_capacity();
+@@ -4811,10 +4848,9 @@
+ 
+ 			promoted_tex_index = tex_index;
+ 
+-			// Ignore if mipmapped (or a replacement: BT2 Recomp patch).
++			// Ignore if mipmapped (or a replacement or upscaled: BT2 Recomp patch).
+ 			if (rp.textures[tex_index].view->get_image().get_create_info().levels > 1 ||
+-			    Vulkan::format_compression_type(rp.textures[tex_index].view->get_image().get_format()) !=
+-			    Vulkan::FormatCompressionType::Uncompressed)
++			    (rp.textures[tex_index].info.flags & TEX_INFO_REPLACEMENT) != 0)
+ 			{
+ 				is_valid_blit = false;
+ 				break;
+--- a/gs/gs_interface.hpp
++++ b/gs/gs_interface.hpp
+@@ -343,6 +343,22 @@
+ 	// still loading; the original is then cached only for the render pass, so it is asked for again.
+ 	bool texture_replacement_pending = false;
+ 
++	// BT2 Recomp patch: textures upscaled on the GPU as they are cached (the port's 2D art). With super-sampling, a
++	// texture from VRAM without a replacement, not read back from what was rendered, is offered when a draw caches it:
++	// texture_upscale returns log2 of the scale (0: none). An upscaled texture is decoded whole (2^TW x 2^TH), made
++	// larger by texture_upscale_record after the uploads (from the decoded texture, read-only, into the larger image,
++	// in GENERAL), and drawn as a replacement (the whole texture at its own resolution; a 2D primitive's samples take
++	// their own texture coordinates). Cached apart from the same texture not upscaled.
++	struct TextureUpscaleDraw
++	{
++		bool sprite;       // The draw is a sprite.
++		bool fst;          // Its texture coordinates are UV (texels), not STQ.
++		bool depth_tested; // ZTE with GEQUAL or GREATER.
++		bool rendered;     // The texture's first page was drawn to by the GS since its last upload.
++	};
++	std::function<uint32_t (const TextureDescriptor &, const TextureUpscaleDraw &)> texture_upscale;
++	void set_texture_upscale_record(std::function<void (Vulkan::CommandBuffer &, const Vulkan::Image &, const Vulkan::Image &)> record);
++
+ 	// BT2 Recomp patch: native passes. Called with each render pass before it is drawn, with its primitives as the
+ 	// renderer takes them; when it returns true it has recorded the pass's work itself (record_native_work) and the
+ 	// renderer does not draw it. GS state, page tracking and texture caching are as for a drawn pass.
+--- a/gs/gs_renderer.cpp
++++ b/gs/gs_renderer.cpp
+@@ -1477,6 +1477,24 @@
+ 	return img;
+ }
+ 
++Vulkan::ImageHandle GSRenderer::create_upscaled_texture(Vulkan::ImageHandle source, uint32_t scale_log2)
++{
++	// BT2 Recomp patch: made as cached textures are (an ordinary image a slab may hold later).
++	const uint32_t width = source->get_width() << scale_log2, height = source->get_height() << scale_log2;
++	Vulkan::ImageHandle img = pull_image_handle_from_slab(width, height, 1, 1);
++	if (!img)
++	{
++		Vulkan::ImageCreateInfo info = Vulkan::ImageCreateInfo::immutable_2d_image(width, height, VK_FORMAT_R8G8B8A8_UNORM);
++		info.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
++		info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
++		info.misc |= Vulkan::IMAGE_MISC_CREATE_PER_MIP_LEVEL_VIEWS_BIT;
++		stats.allocated_image_memory += info.width * info.height * sizeof(uint32_t);
++		img = device->create_image(info);
++	}
++	texture_upscales.push_back({ std::move(source), img });
++	return img;
++}
++
+ void GSRenderer::allocate_upload_indirection(TextureAnalysis &analysis, TextureUpload &upload)
+ {
+ 	uint32_t horiz_blocks = (upload.desc.rect.width + 7) / 8;
+@@ -4033,6 +4051,29 @@
+ 	dep.pImageMemoryBarriers = post_image_barriers.data();
+ 	cmd.barrier(dep);
+ 
++	// BT2 Recomp patch: textures upscaled from their uploads (create_upscaled_texture), read as the uploads leave them.
++	if (!texture_upscales.empty())
++	{
++		cmd.begin_region("texture-upscale");
++		for (auto &upscale : texture_upscales)
++			cmd.image_barrier(*upscale.target, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
++			                  VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
++			                  VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
++		Vulkan::CommandBufferSavedState saved = {};
++		cmd.save_state(Vulkan::COMMAND_BUFFER_SAVED_BINDINGS_0_BIT | Vulkan::COMMAND_BUFFER_SAVED_BINDINGS_1_BIT |
++		               Vulkan::COMMAND_BUFFER_SAVED_BINDINGS_2_BIT | Vulkan::COMMAND_BUFFER_SAVED_BINDINGS_3_BIT |
++		               Vulkan::COMMAND_BUFFER_SAVED_PUSH_CONSTANT_BIT, saved);
++		for (auto &upscale : texture_upscales)
++			texture_upscale_record(cmd, *upscale.source, *upscale.target);
++		cmd.restore_state(saved);
++		for (auto &upscale : texture_upscales)
++			cmd.image_barrier(*upscale.target, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL,
++			                  VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
++			                  VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
++		cmd.end_region();
++		texture_upscales.clear();
++	}
++
+ 	texture_uploads.clear();
+ 	pre_image_barriers.clear();
+ 	post_image_barriers.clear();
+--- a/gs/gs_renderer.hpp
++++ b/gs/gs_renderer.hpp
+@@ -99,6 +99,8 @@
+ 	uint32_t palette_bank;
+ 	uint32_t samples;
+ 	uint32_t latest_palette_bank; // Purely for debug, so we can observe CLUT memoization.
++	// BT2 Recomp patch: log2 of the scale the texture is upscaled by (GSInterface::texture_upscale), 0 for none.
++	uint32_t upscale = 0;
+ 	Util::Hash hash; // Purely for debug.
+ 
+ 	// This information is purely implied from the desc, so don't compare or hash it.
+@@ -113,7 +115,8 @@
+ 		       texa.bits == other.texa.bits &&
+ 		       clamp.bits == other.clamp.bits &&
+ 		       palette_bank == other.palette_bank &&
+-		       samples == other.samples;
++		       samples == other.samples &&
++		       upscale == other.upscale;
+ 	}
+ 
+ 	inline bool operator!=(const TextureDescriptor &other) const
+@@ -337,6 +340,10 @@
+ 
+ 	void set_field_aware_super_sampling(bool enable);
+ 	void set_frame_boundaries(bool enable);
++	// BT2 Recomp patch: an image 2^scale_log2 times as large as a cached texture just created (create_cached_texture),
++	// filled by texture_upscale_record from it after the uploads (flush_cache_upload).
++	Vulkan::ImageHandle create_upscaled_texture(Vulkan::ImageHandle source, uint32_t scale_log2);
++	std::function<void (Vulkan::CommandBuffer &, const Vulkan::Image &source, const Vulkan::Image &target)> texture_upscale_record;
+ 	// The buffers that hold GS memory (with its super-samples) and the CLUT.
+ 	const Vulkan::Buffer &get_vram_buffer() const { return *buffers.gpu; }
+ 	const Vulkan::Buffer &get_clut_buffer() const { return *buffers.clut; }
+@@ -422,6 +429,9 @@
+ 	static_assert(sizeof(TextureAnalysis) * MaxTextures <= Vulkan::VULKAN_MAX_UBO_SIZE, "Too large analysis struct.");
+ 
+ 	std::vector<TextureUpload> texture_uploads;
++	// BT2 Recomp patch: upscales recorded after the uploads (create_upscaled_texture).
++	struct TextureUpscale { Vulkan::ImageHandle source, target; };
++	std::vector<TextureUpscale> texture_upscales;
+ 	std::vector<TextureAnalysis> texture_analysis;
+ 
+ 	struct
+--- a/gs/shaders/data_structures.h
++++ b/gs/shaders/data_structures.h
+@@ -106,6 +106,8 @@
+ 
+ CONSTEXPR int TEX_INFO_FORCE_SAMPLE_MAPPING = 0x1;
+ CONSTEXPR int TEX_INFO_LONG_TERM_REFERENCE = 0x2;
++// BT2 Recomp patch: a texture replacement or an upscaled texture: the whole texture at its own resolution.
++CONSTEXPR int TEX_INFO_REPLACEMENT = 0x4;
+ 
+ CONSTEXPR int PGS_FB_SWIZZLE_WIDTH_LOG2 = 3;
+ CONSTEXPR int PGS_FB_SWIZZLE_HEIGHT_LOG2 = 3;

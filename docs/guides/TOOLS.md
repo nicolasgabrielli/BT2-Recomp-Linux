@@ -509,6 +509,12 @@ Each of these is also a player setting in the launcher.
   prints how many draws were replaced, how many replacements were loaded and the most video memory they used
   ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md)). This needs the project's paraLLEl-GS patch, which
   `fetch_parallel_gs.py` applies.
+- **`BT2_UPSCALE_2D=0`** (the setting "Smooth 2D art" off) draws the game's 2D art from its own textures. By default,
+  with super-sampling, palette textures (PSMT8, PSMT4) drawn by sprites or UV triangles without a depth test and not
+  drawn to since their upload are upscaled on the GPU as paraLLEl-GS caches them, four times up to 256 × 256 and twice up
+  to 512 × 512, by an edge-directed scale (`runtime/gs/gpu/texture_upscale.*`,
+  `tools/graphics/gpu/parallel_gs_texture_upscale.patch`; [plan beyond 4x](../plans/graphics/QUALITY_BEYOND_4X_PLAN.md),
+  item 4).
 - **`BT2_NATIVE_PASSES=<name>[,<name>...]`** or `none` chooses the native passes inside paraLLEl-GS; without it, the
   default ones run. A name written `-name` removes that pass from the defaults. At the end the run prints how many
   render passes each one drew ([hybrid rendering plan](../plans/graphics/HYBRID_RENDERING_PLAN.md)). The passes:
