@@ -517,6 +517,8 @@ Each of these is also a player setting in the launcher.
   `frame_limit`, `vsync`, `variable_refresh`; the settings file's names), each change over the one before. For
   checking the live changes in a test run ([release plan](../plans/launcher/LINUX_RELEASE_PLAN.md), "Applied while
   the game runs").
+- **`BT2_HUD_STRETCHED=1`** (the setting "HUD in proportion" off) leaves the fight's HUD stretched with a wider picture;
+  by default it is drawn at its own proportions at the screen's edges (`runtime/gs/cpu/hud_layout.*`).
 - **`BT2_GAME_PATCHES=<name>[,<name>]`** applies optional patches to the game after it is loaded
   (`runtime/ee/game_patches.cpp`): `widescreen` (16:9) and `aspect-16:10`, `aspect-21:9`, `aspect-32:9`, or
   `aspect-<width>:<height>` for any shape from 1:1 to 4:1 (`aspect-screen`: the display's). Each patched word's

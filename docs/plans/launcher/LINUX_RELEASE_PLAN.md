@@ -18,7 +18,7 @@ recompiled code on paraLLEl-GS. Features are taken over by what they do for the 
 | A setup window: choose the disc image, it is checked, Play | The launcher's Play asks for the disc image the first time (the desktop's file dialog), checks it is SLUS-21441 and links it into `data`; `install.sh` puts the game in the applications menu | 1 |
 | Internal resolution 1x to 8x | "Resolution": 1x (640 x 448), 2x (1280 x 896), 4x (2560 x 1792), each also with smoother edges; changed while the game runs | 2, done |
 | 4:3, 16:9, 21:9 and wider, the fight not stretched | 4:3, 16:9, 16:10, 21:9, 32:9 and "Screen" (the display's own shape, 3440 x 1440 say): the fight and the story map wider, menus and the HUD stretched | 2, done |
-| Menus at their true shape (Widescreen, beta) or 4:3 with side bars | To do: the HUD and menus not stretched | 2c |
+| Menus at their true shape (Widescreen, beta) or 4:3 with side bars | The fight's HUD in proportion at the screen's edges ("HUD in proportion", on); menus still stretched | 2c, HUD done |
 | Frame rate meter | The setting "Frame rate display" | done before |
 | (FPS limit) | "Frame rate limit": 30, 60, 120, 144 or 240 pictures a second at most, or none; "VSync": auto, on, off | 2, done |
 | Smooth motion: 60, 120 or 240 pictures a second in fights | "Battle frame rate": 30, 60, 120 or 240 (1, 3 or 7 pictures between two frames), changed while the game runs | 2b, done |
@@ -136,13 +136,30 @@ for (the table's shapes matched by ratio, others named `aspect-<w>:<h>` and kept
 `aspect-screen` from the display. Checked: a fight in fullscreen switched to Screen at 4x: the patch for 43:18, the
 scene in proportion; unit tests for 3440 x 1440, 1920 x 1080 (16:9's patch), 1024 x 768 (none) and refused shapes.
 
-### 2c: the HUD and menus not stretched
+### 2c: the HUD and menus not stretched (2026-12-05)
 
-At a wider shape the game's 2D (the fight's gauges and radar, the menus) is stretched with the picture. The fight's HUD
-is drawn last into the frame buffer as textured quads at fixed screen places, without depth test or writes; the radar
-copies the scene under it to a scratch buffer, draws there and back. To be found before a change: which path each kind
-of 2D draw takes (VU1, VIF1 DIRECT, PATH3), so the HUD and the menus can be told from effects placed in screen space
-from 3D positions, which must keep their places.
+At a wider shape the game's 2D (the fight's gauges and radar, the menus) is stretched with the picture.
+
+- **Read from a fight's GS data** (flip 700 of the scripted fight, `BT2_GIF_DUMP` with each transfer's route logged by a
+  temporary diagnostic): 4,886 transfers, 4,190 from VU1 (the scene, depth tested GEQUAL and written), 695 VIF1 DIRECT
+  blocks, 1 PATH3. The 131 DIRECT draws into the scene's frame with the depth test ALWAYS and no depth writes are the
+  HUD (gauges, portraits, timer, ki, radar: small quads at fixed places) and full-frame passes (blur, depth of field,
+  fades: 32 sprites 16 pixels wide, full height). The other DIRECT draws test depth (placed in the scene) or go to other
+  buffers (the radar's scratch).
+- **The change** (`gs/cpu/hud_layout.*`, in `GsCommandSink`): a DIRECT transfer's draws of that kind are narrowed by the
+  stretch (the shape's width over 4:3's) in a copy checked and handed on in its place, each primitive anchored to the
+  left edge, the right edge or the middle by where its centre lies (within 1/40 of the width of the middle: the timer);
+  primitives taller than half the frame and GIF tags whose 2D covers 90% of the width and half the height are left as
+  they are. The scene's frame is learned from VU1's depth-written draws; the sinks learn the route from the VIF1 runs
+  (`Route`). It acts after fight frames only (frames that waited for the fight's step), so menus are drawn as the game
+  draws them. The 60/120/240 renderer's sink does the same with the same stretch.
+- **Checked:** a fight at the Screen shape (43:18) at 4x: the gauges, portraits and radar round and at the screen's
+  edges, the timer in the middle, the scene and the full-frame passes whole (the first try narrowed the passes' strips:
+  stripes over the picture; now left as they are). 60 fps check mode pixel-exact with the HUD narrowed (flips 700 and
+  800); the Dueling menu identical with and without the setting; unit tests (`bt2-hud-layout-tests`); the battle run
+  unchanged. The setting "HUD in proportion" (More, on by default; `BT2_HUD_STRETCHED=1` off) applies at once.
+- **Open:** menus (stretched; a choice of 4:3 with side bars needs the window to show a 4:3 picture within a wide one
+  without resizing); story mode's screens, super attacks and other fights' HUD elements not yet looked at.
 
 ## Phase 3: the updater (2026-12-04)
 

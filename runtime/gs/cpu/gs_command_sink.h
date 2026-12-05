@@ -1,4 +1,5 @@
 #pragma once
+#include "gs/cpu/hud_layout.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -33,6 +34,17 @@ public:
     // register file. A group of transfers is one transaction: register state and counters are restored
     // if any part is refused, so a rejected group changes nothing.
     void transfer(std::span<const std::uint8_t> data) {transferAll(std::span<const std::span<const std::uint8_t>>(&data,1));}
+    // Where a transfer comes from, for the HUD's layout (hud_stretch): VU1's kicks (PATH1), VIF1's DIRECT blocks (PATH2),
+    // or anything else (PATH3, startup packets, replays).
+    enum class Route {other,kick,direct};
+    void transferFrom(Route route,std::span<const std::uint8_t> data) {
+        route_=route;struct Reset {Route& r;~Reset(){r=Route::other;}} reset{route_};
+        transfer(data);
+    }
+    // The picture's width over 4:3's when an aspect ratio patch shows it wider (1: as the game draws it). Above 1 the
+    // game's 2D over the scene in DIRECT transfers is drawn narrower in a copy of the transfer, which is checked and handed
+    // on in its place (gs/cpu/hud_layout.h); the game's own data is never changed.
+    float hud_stretch=1;
     void transferAll(std::span<const std::span<const std::uint8_t>> group);
     struct State {
         std::array<std::uint64_t,0x64> regs{};
@@ -104,6 +116,9 @@ private:
     // `image_left`: IMAGE quadwords the transfer starts with (left from the last), updated for the next.
     bool hideView(std::span<const std::uint8_t> data,std::vector<std::uint8_t>& copy,unsigned& image_left) const;
     std::vector<std::vector<std::uint8_t>> view_copies_;std::vector<std::span<const std::uint8_t>> view_group_;
+    Route route_=Route::other;
+    std::uint32_t scene_frame_=~0u; // FBP of the frame VU1's 3D draws last went into (hud_stretch).
+    std::vector<std::vector<std::uint8_t>> hud_copies_;std::vector<std::span<const std::uint8_t>> hud_group_;
     void run(std::span<const std::uint8_t> data,bool apply);
     // Texture names' lockstep (transferAll): the transfer being run, how much of it went on to the
     // renderer, and where the qword being run starts.

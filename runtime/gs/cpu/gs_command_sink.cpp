@@ -21,6 +21,16 @@ void GsCommandSink::transferAll(std::span<const std::span<const std::uint8_t>> g
             if(hideView(group[n],view_copies_[n],image_left)) {view_group_[n]=view_copies_[n];any=true;}
         if(any)group=view_group_;
     }
+    if(hud_stretch>1.001f && route_==Route::direct && scene_frame_!=~0u) {
+        // The 2D over the scene drawn narrower, in copies checked and handed on in its place (gs/cpu/hud_layout.h).
+        hud_copies_.resize(group.size());hud_group_.assign(group.begin(),group.end());
+        bool any=false;HudLayoutState layout{&state.regs,scene_frame_,hud_stretch,state.image_qwords_left};
+        for(std::size_t n=0;n<group.size();++n) {
+            if(hudLayout(group[n],layout,hud_copies_[n])) {hud_group_[n]=hud_copies_[n];any=true;}
+            layout.image_left=0; // Only the first transfer of a group can start with IMAGE data left over.
+        }
+        if(any)group=hud_group_;
+    }
     // Rollback: the register state and the counters are copied.
     const auto saved_state=state;
     const std::array<unsigned,2> saved_counts{transfers,register_writes};
@@ -98,6 +108,10 @@ void GsCommandSink::run(std::span<const std::uint8_t> data,bool apply) {
         const unsigned nloop=unsigned(tag&0x7FFF),flg=unsigned((tag>>58)&3);
         const unsigned nreg=unsigned((tag>>60)&15)?unsigned((tag>>60)&15):16;
         if((tag>>46)&1)write(0x00,(tag>>47)&0x7FF,apply); // PRE: PRIM from the tag.
+        if(route_==Route::kick && apply) { // VU1's 3D: its frame is the scene's (hud_stretch).
+            const unsigned ctx=drawContext(state.regs[0x00],state.regs[0x1A],state.regs[0x1B]);
+            if(sceneDraw(state.regs[0x47 + ctx],state.regs[0x4E + ctx]))scene_frame_=std::uint32_t(state.regs[0x4C + ctx]&0x1FF);
+        }
         if(flg==0) {
             if(at+std::size_t(nloop)*nreg*16>data.size())throw std::runtime_error("GIF PACKED data exceeds transfer");
             if(!texture_names) {

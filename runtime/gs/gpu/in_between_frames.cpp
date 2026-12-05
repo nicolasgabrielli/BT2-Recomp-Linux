@@ -184,7 +184,7 @@ void InBetweenFrames::hand() {
     });
 }
 
-void InBetweenFrames::send(std::span<const std::uint8_t> data) {
+void InBetweenFrames::send(std::span<const std::uint8_t> data,GsCommandSink::Route route) {
     if(data.empty())return;
     if(gif_dump_.is_open()) {
         const auto size=std::uint32_t(data.size());
@@ -192,7 +192,7 @@ void InBetweenFrames::send(std::span<const std::uint8_t> data) {
         gif_dump_frame_.insert(gif_dump_frame_.end(),reinterpret_cast<const char*>(&size),reinterpret_cast<const char*>(&size)+4);
         gif_dump_frame_.insert(gif_dump_frame_.end(),reinterpret_cast<const char*>(data.data()),reinterpret_cast<const char*>(data.data())+data.size());
     }
-    sink_.transfer(data);
+    sink_.transferFrom(route,data);
 }
 
 // On the thread: the newer frame's input with its lists blended against the older frame's, run on a copy of
@@ -209,10 +209,12 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
         for(std::size_t n=0;n<previous_.used;++n)if(previous_.events[n].vif1)stream_.older.push_back(&previous_.events[n]);
         stream_.vif1.emplace(*start);stream_.vif1->vu.hash_kicks=false; // The game's output alone is hashed.
         stream_.count=std::clamp(pictures.load(),1u,7u);
+        sink_.hud_stretch=hud_stretch.load();
         mirror_.takeState(primary_,slot);
         stream_.split.take+=since(begin);
     }
-    const Vu1::Kick to_gs=[this](std::span<const std::uint8_t> data){send(data);};
+    const Vu1::Kick to_gs=[this](std::span<const std::uint8_t> data){send(data,GsCommandSink::Route::kick);};
+    const Vu1::Kick direct_to_gs=[this](std::span<const std::uint8_t> data){send(data,GsCommandSink::Route::direct);};
     for(const auto* e:events) {
         if(!e->vif1) {
             const auto at=Clock::now();
@@ -240,7 +242,7 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
         } else stream_.paired=false;
         const auto run_begin=Clock::now();
         stream_.split.blend+=std::chrono::duration<double>(run_begin-blend_begin).count();
-        stream_.vif1->run(mid?std::span<const std::uint32_t>(blended_):std::span<const std::uint32_t>(e->words),to_gs,to_gs);
+        stream_.vif1->run(mid?std::span<const std::uint32_t>(blended_):std::span<const std::uint32_t>(e->words),direct_to_gs,to_gs);
         stream_.split.run+=since(run_begin);
     }
     const auto submit_begin=Clock::now();
@@ -324,14 +326,15 @@ void InBetweenFrames::drawOthers(const Frame& frame,const Job& job,double first_
 bool InBetweenFrames::drawAt(const Frame& frame,const Job& job,float t) {
     mirror_.takeState(primary_,frame.slot);
     Vif1 vif1(*frame.start);vif1.vu.hash_kicks=false;
-    const Vu1::Kick to_gs=[this](std::span<const std::uint8_t> data){send(data);};
+    const Vu1::Kick to_gs=[this](std::span<const std::uint8_t> data){send(data,GsCommandSink::Route::kick);};
+    const Vu1::Kick direct_to_gs=[this](std::span<const std::uint8_t> data){send(data,GsCommandSink::Route::direct);};
     std::size_t m=0;
     for(std::size_t n=0;n<frame.used;++n) {
         const auto& e=frame.events[n];
         if(!e.vif1) {e.eachOutput([this](std::span<const std::uint8_t> data){send(data);});continue;}
         if(m>=stream_.pairings.size() || !stream_.pairings[m])return false;
         blendVif1(blended_,*stream_.pairings[m],stream_.older[m]->words,e.words,t);++m;
-        vif1.run(blended_,to_gs,to_gs);
+        vif1.run(blended_,direct_to_gs,to_gs);
     }
     mirror_.submit();
     picture_=mirror_.vsync(job.privileged,job.crt_mode,job.field);

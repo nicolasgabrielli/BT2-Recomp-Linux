@@ -116,6 +116,8 @@ public:
     std::function<void(std::uint64_t job,unsigned k,unsigned count)> on_picture;
     // In-between pictures per frame: 1 (60 pictures a second), 3 (120) or 7 (240); read as a frame starts being drawn.
     std::atomic<unsigned> pictures{1};
+    // The main sink's hud_stretch (gs/cpu/hud_layout.h), taken as a frame starts being drawn.
+    std::atomic<float> hud_stretch{1};
     static constexpr double frame_seconds=2*1001.0/60000; // A fight frame: two NTSC fields.
     unsigned others_drawn=0,others_left_out=0; // The pictures after the first: drawn, or left out as they would be late.
     std::uint64_t refused_pairs=0,blended_words=0; // Changed unpack pairs left as they are, words blended (vu/vif1_blend.h).
@@ -184,7 +186,7 @@ private:
     GpuGsMirror mirror_;
     std::pair<unsigned,unsigned> picture_{0,0},first_picture_{0,0}; // The last scanout's size, and the job's first picture's.
     std::uint32_t recent_=~0u; // Whether each of the last 32 pictures was ready at its field (newest in bit 0).
-    void send(std::span<const std::uint8_t> data);
+    void send(std::span<const std::uint8_t> data,GsCommandSink::Route route=GsCommandSink::Route::other);
     // BT2_IN_BETWEEN_GIF_DUMP=<first flip>:<flips>:<file>: the GS data of the in-between pictures of the frames started
     // at those flips (the flips BT2_SIXTY_FPS_SNAPSHOT counts), in BT2_GIF_DUMP's form (tools/graphics/gpu/gif_dump_draws.py
     // lists the draws), to compare them draw by draw with the main pictures around them. The thread's.

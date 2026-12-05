@@ -118,6 +118,13 @@ bool counting = false;
 // The aspect ratio patch in the game's memory (the start's BT2_GAME_PATCHES, then the in-game menu's), taken off again when
 // the shape changes.
 const GamePatch* applied_aspect = nullptr;
+// The HUD's narrowing in fights (gs/cpu/hud_layout.h), as chosen; the sink takes it at each flip after a fight frame (a
+// frame that waited for the fight's step) and 1 after any other, so menus keep their 2D as the game draws it.
+float hud_stretch = 1;
+// The HUD's narrowing for that shape (its width over 4:3's), or 1 for none or a stretched HUD.
+inline float hudStretch(const GamePatch* aspect, bool in_proportion) {
+    return aspect && in_proportion ? float(double(aspect->aspect_width) * 3 / (double(aspect->aspect_height) * 4)) : 1.0f;
+}
 
 // "Low input lag" (BT2_LOW_INPUT_LAG=1, the setting; host/early_picture.h): the picture after a flip goes out at the end
 // of the flip's field instead of at the next flip.
@@ -494,7 +501,11 @@ int main(int argc, char** argv) {
             return text;
         }();
         {   // An aspect ratio patch (16:9, 21:9...) draws the game wider; the window shows it so.
-            for (const GamePatch* patch : parseGamePatches(game_patches)) if (patch->aspect_width) viewer.setAspect(patch->aspect_width, patch->aspect_height);
+            for (const GamePatch* patch : parseGamePatches(game_patches)) if (patch->aspect_width) {
+                viewer.setAspect(patch->aspect_width, patch->aspect_height);
+                // BT2_HUD_STRETCHED=1 (the setting "HUD in proportion" off): the HUD stretched with the wider picture.
+                hud_stretch = hudStretch(patch, !std::getenv("BT2_HUD_STRETCHED"));
+            }
             // BT2_PICTURE_LIMIT=<pictures a second> (the setting "Frame rate limit"): pictures beyond it are not shown.
             if (const char* limit = std::getenv("BT2_PICTURE_LIMIT")) viewer.setPictureLimit(static_cast<unsigned>(std::stoul(limit)));
         }
@@ -728,6 +739,7 @@ int main(int argc, char** argv) {
                     if (gpu_mirror.presentPictureOf(self->renderer(), after, late)) {++self->shown;++sixty_fps::direct_shown;}
                 };
                 in_between->pictures = pictures;
+                in_between->hud_stretch = hud_stretch;
                 std::cerr << "60 fps battles: in-between pictures on, " << in_between->pictures << " a frame" << (in_between->replay_only ? " (replay check)" : "") << std::endl;
             };
             // Switched off from the in-game menu: as a failure ends them, without the failure.
@@ -769,6 +781,8 @@ int main(int argc, char** argv) {
                     applied_aspect = aspectPatch(aspect_width, aspect_height);
                     if (applied_aspect) applyGamePatch(runtime.memory(), *applied_aspect);
                     viewer.setAspect(s.aspect ? aspect_width : 0, s.aspect ? aspect_height : 0);
+                    hud_stretch = hudStretch(applied_aspect, s.hud_in_proportion);
+                    if (in_between) in_between->hud_stretch = hud_stretch;
                 } catch (const std::exception& e) {std::cerr << "Aspect ratio: " << e.what() << std::endl;}
                 viewer.setPictureLimit(s.frame_limit);
                 viewer.setVsync(s.vsync, s.variable_refresh);
@@ -886,7 +900,9 @@ int main(int argc, char** argv) {
                 struct StartInBetween {
                     EeRuntime& runtime;unsigned flip;
                     ~StartInBetween() {
-                        if (!in_between) return;
+                        // The HUD's layout for the next frame: in fights only.
+                        runtime.gs_sink.hud_stretch = sixty_fps::fight_waits > 0 ? hud_stretch : 1.0f;
+                        if (!in_between) {sixty_fps::fight_waits = 0;return;}
                         static std::deque<std::array<std::uint64_t, 15>> shown;
                         shown.push_back(runtime.gs_privileged);if (shown.size() > 4) shown.pop_front();
                         static const std::size_t back = std::getenv("BT2_SIXTY_FPS_DISPLAY") ? std::stoul(std::getenv("BT2_SIXTY_FPS_DISPLAY")) : 1;
@@ -1201,10 +1217,10 @@ int main(int argc, char** argv) {
         // count reached and returns at once, so the fight steps once per field. Shows whether the engine steps by
         // a fixed amount (the fight then runs at double speed) or by the time passed.
         // BT2_FIGHT_UNCAPPED=<flip>: from that flip on (0: from the start).
-        // The 60 fps pictures count the same wait: a frame that waited is a fight frame. Counted in every player's session
+        // The 60 fps pictures and the HUD's layout count the same wait: a frame that waited is a fight frame. Counted in every player's session
         // too, where the in-game menu can turn them on while the game runs.
         const char* uncapped = std::getenv("BT2_FIGHT_UNCAPPED");
-        if (uncapped || sixty_fps::counting || (player && !std::getenv("BT2_NET")) || std::getenv("BT2_SETTINGS_CHANGE")) {
+        if (uncapped || sixty_fps::counting || (player && !std::getenv("BT2_NET")) || std::getenv("BT2_SETTINGS_CHANGE") || hud_stretch > 1) {
             if (uncapped && std::getenv("BT2_PLAYER_SETTINGS")) throw std::runtime_error("BT2_FIGHT_UNCAPPED is for tool runs, not a player's session");
             static PS2Runtime::RecompiledFunction original_wait = nullptr;
             static unsigned from_flip = UINT32_MAX;if (uncapped) from_flip = static_cast<unsigned>(std::stoul(uncapped));

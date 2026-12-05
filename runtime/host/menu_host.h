@@ -222,6 +222,9 @@ inline MenuScreen graphicsMore(MenuHost& host,Settings& s,std::function<void()> 
     screen.entries.push_back(vsync);
     screen.entries.push_back(toggle("Variable refresh rate",s.variable_refresh,changed,"For FreeSync, G-Sync or VRR displays: each picture shown the moment it is ready. Leave off on other displays (they would tear). Applies at once."));
     screen.entries.push_back(toggle("Low input lag",s.low_input_lag,changed,"Each picture shown as soon as the game has drawn it, a frame sooner after a button. From the next start."));
+    MenuEntry hud=toggle("HUD in proportion",s.hud_in_proportion,changed,"At a wider aspect ratio: the fight's gauges, portraits and radar keep their shape, at the screen's edges. Off: stretched with the picture. Applies at once.");
+    hud.available=[&s]{return s.aspect!=0;};
+    screen.entries.push_back(hud);
     MenuEntry outline=toggle("HD outline",s.hd_outline,changed,"Above 1x: the fighters' ink outline drawn at the full resolution, smooth instead of in the game's pixel steps. From the next start.");
     outline.available=[&s]{return s.super_sampling>1;};
     screen.entries.push_back(outline);
@@ -302,7 +305,7 @@ inline MenuScreen graphics(MenuHost& host,Settings& s,std::function<void()> chan
     limit.note="Pictures shown at most per second, to save power; the game keeps its own speed. None: every picture it draws. Applies at once.";
     screen.entries.push_back(limit);
     screen.entries.push_back(menuAction("More",[&host,&s,changed]{host.menu.open(graphicsMore(host,s,changed));},
-        "Window size, integer scaling, VSync, variable refresh, low input lag, HD outline, depth of field, button art, frame rate display."));
+        "Window size, integer scaling, VSync, variable refresh, low input lag, HUD in proportion, HD outline, depth of field, button art, frame rate display."));
     return screen;
 }
 // `files`: the launcher's disc and card entries, put first (the in-game menu has none).
