@@ -74,7 +74,8 @@ film decoder's rounding.
 - **2026-12-04 (night): picture settings change while the game runs.** The user's report on v0.3-linux: 21:9, a higher
   resolution and 60 fps chosen in the in-game menu did nothing until the next start. Now the resolution (1x, 2x, 4x),
   the aspect ratio, 60 fps battles, the frame rate limit, VSync and variable refresh change at once, also mid-fight
-  ([release plan](plans/launcher/LINUX_RELEASE_PLAN.md), "Applied while the game runs").
+  ([release plan](plans/launcher/LINUX_RELEASE_PLAN.md), "Applied while the game runs"). Built as v0.3.1-linux
+  ([release notes](guides/release/RELEASE_NOTES_v0.3.1-linux.md)).
 - **2026-12-04: the first Linux release, v0.3-linux, is built.** A package for Linux with glibc 2.35 or newer, an
   installer, the disc chosen at the first start, updates checked and signed, aspect ratios up to 32:9, a frame rate
   limit and VSync ([release notes](guides/release/RELEASE_NOTES_v0.3-linux.md)). Published as the GitHub release

@@ -103,6 +103,11 @@ were taken at the start only). Now the menu's every change goes to the runtime (
   The gate's battle run unchanged (`aeff76be1011da3b`), 35 of 35 tests in Debug and Release.
 - Still from the next start: HD textures, low input lag, HD outline, light depth of field, button art, fast loading,
   quick start (each says so).
+- **Built (2026-12-05):** `v0.3.1-linux` (tag on `8c13b12`, local), `dist/BT2-Recomp-v0.3.1-linux-x64.tar.gz` (24 MB,
+  the same 27 files as v0.3) and its signature (valid): in the container 35 of 35 tests, on this PC the battle run's
+  hash `aeff76be1011da3b`; installed into a throwaway home from the archive, the runtime ran to its 600-flip budget.
+  The updater offers it to v0.3-linux (a different tag). Release notes:
+  [RELEASE_NOTES_v0.3.1-linux.md](../../guides/release/RELEASE_NOTES_v0.3.1-linux.md). Publishing: the user's word.
 
 ## Phase 3: the updater (2026-12-04)
 

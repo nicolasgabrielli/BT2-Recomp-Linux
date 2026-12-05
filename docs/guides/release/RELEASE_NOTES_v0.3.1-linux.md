@@ -1,0 +1,44 @@
+# BT2 Recomp v0.3.1 for Linux
+
+A fix of v0.3 for Linux: the picture settings in the in-game menu now take effect at once. **The game is not
+included**: you need your own disc image of the USA version (SLUS-21441) as an `.iso` file.
+
+## Updating
+
+If you have v0.3 for Linux, the launcher offers **Update** on its first screen: press it, then **Ready**. Your saves,
+settings and disc stay as they are. Or install it as v0.3 is installed: unpack
+`BT2-Recomp-v0.3.1-linux-x64.tar.gz` and run `./install.sh` in that folder.
+
+## What is fixed
+
+- **Picture settings change at once.** In v0.3, the resolution, the aspect ratio and 60 fps battles chosen in the
+  in-game menu (Escape, or the PS button) did nothing until the game was started again. Now these change at once, even
+  in the middle of a fight: **Resolution**, **Aspect ratio**, **60 fps battles**, **Frame rate limit**, **VSync** and
+  **Variable refresh rate**. The menu says "Applies at once" for each of them. The other settings (HD textures, low
+  input lag, HD outline, light depth of field, button art, fast loading, quick start) still take effect at the next
+  start, and say so.
+- **Resolution says what it draws:** 1x (640 x 448), 2x (1280 x 896) or 4x (2560 x 1792), each also with smoother
+  edges. 4x needs fullscreen or a window taller than 896 pixels; on a larger screen, 4K included, the 4x picture is
+  scaled up to fill it.
+- Turning 60 fps battles on while the game ran could freeze it; it no longer does.
+
+## Not in this version yet
+
+- Smooth motion at 120 or 240 pictures a second in fights. 60 fps battles add one picture between each two of the
+  fight's 30 frames; a higher frame rate limit does not add more.
+- Stages and songs from outside the disc, Lua mods, online lobbies with rollback, an OpenGL renderer.
+
+## Known problems
+
+As in v0.3: opening the router's port by UPnP for online battles is not on Linux yet (forward the UDP port by hand),
+and online battles between a Linux and a Windows PC do not connect. Story mode has been tested less than versus battles
+and the menus. With 60 fps battles on, the destroyed Namek stage can flicker. With HD textures, fighters under water are
+not in HD.
+
+If something goes wrong, `user/last-run.log` in the game's folder (`~/.local/share/bt2-recomp` when installed)
+describes what happened; please attach it to your report.
+
+## Checking the download
+
+`BT2-Recomp-v0.3.1-linux-x64.tar.gz.sig` is its Ed25519 signature by this project's release key (the public key is in
+`runtime/host/release_key.h`). With this repository: `python3 tools/build/release_key.py --verify <archive>`.
