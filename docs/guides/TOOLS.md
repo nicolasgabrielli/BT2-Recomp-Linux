@@ -520,8 +520,9 @@ Each of these is also a player setting in the launcher.
 - **`BT2_MENUS_STRETCHED=1`** (the setting "Menus at 4:3" off) stretches menus, films and loading screens to a wider
   picture; by default frames without a 3D scene are shown at the game's shape with side bars ("Picture shape at flip"
   in the log at each change).
-- **`BT2_HUD_STRETCHED=1`** (the setting "HUD in proportion" off) leaves the fight's HUD stretched with a wider picture;
-  by default it is drawn at its own proportions at the screen's edges (`runtime/gs/cpu/hud_layout.*`).
+- **`BT2_HUD_IN_PROPORTION=1`** (the setting "HUD in proportion", beta) draws the fight's HUD at its own proportions at
+  the screen's edges with a wider picture (`runtime/gs/cpu/hud_layout.*`); without it the HUD is stretched with the
+  picture.
 - **`BT2_GAME_PATCHES=<name>[,<name>]`** applies optional patches to the game after it is loaded
   (`runtime/ee/game_patches.cpp`): `widescreen` (16:9) and `aspect-16:10`, `aspect-21:9`, `aspect-32:9`, or
   `aspect-<width>:<height>` for any shape from 1:1 to 4:1 (`aspect-screen`: the display's). Each patched word's

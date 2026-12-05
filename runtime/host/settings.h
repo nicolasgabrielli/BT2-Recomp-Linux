@@ -42,8 +42,8 @@ struct Settings {
     unsigned vsync=0;               // vsync_modes: 0 the port's choice, 1 wait for the refresh, 2 do not (may tear). From the next start.
     bool hd_outline=true;           // Super-sampled: the ink outline per sample (the native pass ink-edges, gs/gpu/native/), from the next start.
     bool light_depth_of_field=false; // The fights' distance blur at a quarter (the native pass dof-weight, gs/gpu/native/), from the next start.
-    bool hud_in_proportion=true;
-    bool menus_four_three=true;     // At a wider aspect ratio, pictures without a 3D scene (menus, films) at the game's shape with side bars.    // At a wider aspect ratio the fight's HUD keeps its shape at the screen's edges (gs/cpu/hud_layout.h).
+    bool hud_in_proportion=false;   // Beta: at a wider aspect ratio the fight's HUD keeps its shape at the screen's edges (gs/cpu/hud_layout.h).
+    bool menus_four_three=true;     // At a wider aspect ratio, pictures without a 3D scene (menus, films) at the game's shape with side bars.
     unsigned battle_fps=30;         // Pictures a second in fights (battle_frame_rates): above 30, pictures between the fight's frames.
     bool playstation_buttons=true;  // HD textures: the pack's PlayStation button art (pack 2's "Original Buttons"), else its Xbox art. From the next start.
     InputMapping mapping;           // Keys and gamepad buttons of the PS2 buttons.
@@ -79,7 +79,7 @@ struct Settings {
         std::ostringstream out;
         out<<"disc = "<<disc<<"\nstick_sensitivity = "<<mapping.stick_sensitivity<<"\ninteger_scaling = "<<integer_scaling<<"\nfullscreen = "<<fullscreen<<"\nwindow_scale = "<<window_scale
            <<"\nshow_frame_rate = "<<show_frame_rate<<"\nvariable_refresh = "<<variable_refresh<<"\nlow_input_lag = "<<low_input_lag<<"\nmaster_volume = "<<master_volume<<"\nmusic_volume = "<<music_volume
-           <<"\nvoice_volume = "<<voice_volume<<"\neffects_volume = "<<effects_volume<<"\nhd_textures = "<<hd_textures<<"\nsuper_sampling = "<<super_sampling<<"\naspect_ratio = "<<aspect_choices[aspect].name<<"\nframe_limit = "<<frame_limit<<"\nvsync = "<<vsync_modes[vsync]<<"\nhd_outline = "<<hd_outline<<"\nlight_depth_of_field = "<<light_depth_of_field<<"\nbattle_fps = "<<battle_fps<<"\nhud_in_proportion = "<<hud_in_proportion<<"\nmenus_four_three = "<<menus_four_three<<"\nplaystation_buttons = "<<playstation_buttons<<"\nfast_forward_key = "<<fast_forward_key
+           <<"\nvoice_volume = "<<voice_volume<<"\neffects_volume = "<<effects_volume<<"\nhd_textures = "<<hd_textures<<"\nsuper_sampling = "<<super_sampling<<"\naspect_ratio = "<<aspect_choices[aspect].name<<"\nframe_limit = "<<frame_limit<<"\nvsync = "<<vsync_modes[vsync]<<"\nhd_outline = "<<hd_outline<<"\nlight_depth_of_field = "<<light_depth_of_field<<"\nbattle_fps = "<<battle_fps<<"\nhud_in_proportion_beta = "<<hud_in_proportion<<"\nmenus_four_three = "<<menus_four_three<<"\nplaystation_buttons = "<<playstation_buttons<<"\nfast_forward_key = "<<fast_forward_key
            <<"\nfast_forward_button = "<<buttonName(fast_forward_button)<<"\nfast_forward_toggle = "<<fast_forward_toggle<<"\nfast_loading = "<<fast_loading<<"\nquick_start = "<<quick_start<<"\ncheck_updates = "<<check_updates<<"\nstruggle_buttons = "<<struggle_buttons
            <<"\noverlay_start_select = "<<overlay_start_select<<"\nsecond_controller = "<<second_controller<<"\nmemory_card = "<<memory_card
            <<"\nonline_port = "<<online_port<<"\nonline_address = "<<online_address<<"\nonline_delay = "<<online_delay<<"\nonline_upnp = "<<online_upnp<<"\n";
@@ -142,7 +142,10 @@ struct Settings {
             else if(key=="hd_outline")s.hd_outline=number(0,1);
             else if(key=="light_depth_of_field")s.light_depth_of_field=number(0,1);
             else if(key=="sixty_fps")s.battle_fps=number(0,1)?60:30; // Older files: 60 fps battles on or off.
-            else if(key=="hud_in_proportion")s.hud_in_proportion=number(0,1);
+            // The first try's key (on by default, 2026-12-05) is left: it moved story text and map labels; the beta is off
+            // until chosen.
+            else if(key=="hud_in_proportion")number(0,1);
+            else if(key=="hud_in_proportion_beta")s.hud_in_proportion=number(0,1);
             else if(key=="menus_four_three")s.menus_four_three=number(0,1);
             else if(key=="battle_fps") {
                 s.battle_fps=number(30,240);

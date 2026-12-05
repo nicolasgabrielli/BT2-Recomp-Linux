@@ -506,8 +506,8 @@ int main(int argc, char** argv) {
         {   // An aspect ratio patch (16:9, 21:9...) draws the game wider; the window shows it so.
             for (const GamePatch* patch : parseGamePatches(game_patches)) if (patch->aspect_width) {
                 viewer.setAspect(patch->aspect_width, patch->aspect_height);
-                // BT2_HUD_STRETCHED=1 (the setting "HUD in proportion" off): the HUD stretched with the wider picture.
-                hud_stretch = hudStretch(patch, !std::getenv("BT2_HUD_STRETCHED"));
+                // BT2_HUD_IN_PROPORTION=1 (the setting "HUD in proportion", beta): the HUD narrowed to its shape.
+                hud_stretch = hudStretch(patch, std::getenv("BT2_HUD_IN_PROPORTION") && std::string_view(std::getenv("BT2_HUD_IN_PROPORTION")) == "1");
             }
             // BT2_PICTURE_LIMIT=<pictures a second> (the setting "Frame rate limit"): pictures beyond it are not shown.
             if (const char* limit = std::getenv("BT2_PICTURE_LIMIT")) viewer.setPictureLimit(static_cast<unsigned>(std::stoul(limit)));

@@ -222,7 +222,7 @@ inline MenuScreen graphicsMore(MenuHost& host,Settings& s,std::function<void()> 
     screen.entries.push_back(vsync);
     screen.entries.push_back(toggle("Variable refresh rate",s.variable_refresh,changed,"For FreeSync, G-Sync or VRR displays: each picture shown the moment it is ready. Leave off on other displays (they would tear). Applies at once."));
     screen.entries.push_back(toggle("Low input lag",s.low_input_lag,changed,"Each picture shown as soon as the game has drawn it, a frame sooner after a button. From the next start."));
-    MenuEntry hud=toggle("HUD in proportion",s.hud_in_proportion,changed,"At a wider aspect ratio: the fight's gauges, portraits and radar keep their shape, at the screen's edges. Off: stretched with the picture. Applies at once.");
+    MenuEntry hud=toggle("HUD in proportion (beta)",s.hud_in_proportion,changed,"At a wider aspect ratio: the fight's gauges, portraits and radar keep their shape, at the screen's edges. Beta: story mode's text and the map's place names can move too. Off: stretched with the picture. Applies at once.");
     hud.available=[&s]{return s.aspect!=0;};
     screen.entries.push_back(hud);
     MenuEntry menus=toggle("Menus at 4:3",s.menus_four_three,changed,"At a wider aspect ratio: menus, films and loading screens at the game's own shape, with bars at the sides. Off: stretched to the screen. Applies at once.");

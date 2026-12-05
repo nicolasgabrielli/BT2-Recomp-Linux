@@ -17,8 +17,9 @@ v0.3 is installed: unpack `BT2-Recomp-v0.3.2-linux-x64.tar.gz` and run `./instal
   The frame rate limit caps them (a 144 limit gives 120).
 - **Aspect ratio "Screen":** exactly your screen's shape, ultrawide included (3440 x 1440, 2560 x 1080 and others),
   besides 4:3, 16:9, 16:10, 21:9 and 32:9.
-- **HUD in proportion** (on): at a wider shape the fight's gauges, portraits and radar keep their shape at the screen's
-  edges instead of being stretched.
+- **HUD in proportion (beta, off by default):** at a wider shape the fight's gauges, portraits and radar keep their
+  shape at the screen's edges instead of being stretched. In story mode it can move text and the map's place names, so
+  it is off until it is made sure.
 - **Menus at 4:3** (on): at a wider shape, menus, films and loading screens are shown at the game's own shape with bars
   at the sides instead of stretched.
 - **Picture settings take effect at once** in the in-game menu (Escape, or the PS button), even in the middle of a
@@ -29,12 +30,15 @@ v0.3 is installed: unpack `BT2-Recomp-v0.3.2-linux-x64.tar.gz` and run `./instal
 
 ## Fixed
 
+- **Saves kept in one place:** every copy of the game on your PC (installed, unpacked elsewhere, built from the source)
+  now keeps its memory cards in `~/.local/share/bt2-recomp/saves`. Before, a copy started from another folder had a
+  card of its own, so a save seemed lost. Cards found next to another copy are copied there on its first start; a card
+  with the same name and other saves is kept as "Card 1 (copy)", so nothing is lost or replaced.
 - Turning 60 fps battles on while the game ran could freeze it.
 
 ## Known problems
 
-- Story mode's screens and every super attack have not been looked at with the HUD in proportion; if a gauge or an
-  effect looks out of place there, turn "HUD in proportion" off (Graphics, More) and please report it.
+- With "HUD in proportion (beta)" on, story mode's dialogue text and the map's place names can be moved apart.
 - Menus that draw a 3D scene behind them stay wide and stretched.
 - As in v0.3: opening the router's port by UPnP for online battles is not on Linux yet (forward the UDP port by hand),
   and online battles between a Linux and a Windows PC do not connect. With 60 fps battles on, the destroyed Namek stage

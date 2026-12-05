@@ -18,7 +18,7 @@ recompiled code on paraLLEl-GS. Features are taken over by what they do for the 
 | A setup window: choose the disc image, it is checked, Play | The launcher's Play asks for the disc image the first time (the desktop's file dialog), checks it is SLUS-21441 and links it into `data`; `install.sh` puts the game in the applications menu | 1 |
 | Internal resolution 1x to 8x | "Resolution": 1x (640 x 448), 2x (1280 x 896), 4x (2560 x 1792), each also with smoother edges; changed while the game runs | 2, done |
 | 4:3, 16:9, 21:9 and wider, the fight not stretched | 4:3, 16:9, 16:10, 21:9, 32:9 and "Screen" (the display's own shape, 3440 x 1440 say): the fight and the story map wider, menus and the HUD stretched | 2, done |
-| Menus at their true shape (Widescreen, beta) or 4:3 with side bars | The fight's HUD in proportion at the screen's edges ("HUD in proportion", on); menus, films and loading screens at 4:3 with side bars ("Menus at 4:3", on) | 2c, done |
+| Menus at their true shape (Widescreen, beta) or 4:3 with side bars | The fight's HUD in proportion at the screen's edges ("HUD in proportion", beta, off); menus, films and loading screens at 4:3 with side bars ("Menus at 4:3", on) | 2c, done |
 | Frame rate meter | The setting "Frame rate display" | done before |
 | (FPS limit) | "Frame rate limit": 30, 60, 120, 144 or 240 pictures a second at most, or none; "VSync": auto, on, off | 2, done |
 | Smooth motion: 60, 120 or 240 pictures a second in fights | "Battle frame rate": 30, 60, 120 or 240 (1, 3 or 7 pictures between two frames), changed while the game runs | 2b, done |
@@ -157,7 +157,13 @@ At a wider shape the game's 2D (the fight's gauges and radar, the menus) is stre
   edges, the timer in the middle, the scene and the full-frame passes whole (the first try narrowed the passes' strips:
   stripes over the picture; now left as they are). 60 fps check mode pixel-exact with the HUD narrowed (flips 700 and
   800); the Dueling menu identical with and without the setting; unit tests (`bt2-hud-layout-tests`); the battle run
-  unchanged. The setting "HUD in proportion" (More, on by default; `BT2_HUD_STRETCHED=1` off) applies at once.
+  unchanged. The setting "HUD in proportion" (More) applies at once.
+- **The user's play (2026-12-05): a beta, off by default.** In story mode the rule tore the dialogue's text and the
+  "EXIT?" panels into three columns (each glyph and panel anchored on its own), and on the story map it moved the place
+  names, which are 2D drawn at points projected from the map (checked: story episode 0 at 21:9, with and without). The
+  draws alone cannot tell such 2D from the HUD. The setting is now "HUD in proportion (beta)", off (`BT2_HUD_IN_PROPORTION=1`
+  on; the first key `hud_in_proportion` is ignored, so files that had it on start with it off). A sound version needs the
+  game's own HUD drawing found (its functions or their packets), not guessed from the draws.
 - **Menus at 4:3** (2026-12-05): a frame without VU1's 3D scene (no depth-tested, depth-written draw: menus, films,
   loading screens) is shown at the game's own shape with bars at the sides after three such frames in a row, the wide
   shape back at the first frame with a scene (the sink counts the scene's draws, `ViewerWindow::setGameShape` places the

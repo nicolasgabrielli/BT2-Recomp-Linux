@@ -7,7 +7,9 @@
 #include "host/utf8.h"
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -18,6 +20,20 @@ struct GameFolders {
     explicit GameFolders(const std::filesystem::path& program_folder)
         :data(program_folder/"data"),saves(program_folder/"saves"),assets(program_folder/"assets"),textures(data/"textures") {}
     std::filesystem::path logo() const {return assets/"logo.png";}
+    // A player's copy of the game. On Linux every copy (installed, unpacked elsewhere, built in the repository) keeps its
+    // memory cards in one place, $XDG_DATA_HOME/bt2-recomp/saves (~/.local/share/bt2-recomp/saves, where the installed
+    // game is), so a save made in one is there in the others (the user's report of 2026-12-05: a save "lost" when they
+    // started another copy, which had its own card). BT2_SAVES_FOLDER names another folder. On Windows a copy keeps its
+    // cards next to its programs, as before.
+    static GameFolders forPlayer(const std::filesystem::path& program_folder) {
+        GameFolders folders(program_folder);
+        if(const char* chosen=std::getenv("BT2_SAVES_FOLDER"))folders.saves=pathFromUtf8(chosen);
+#ifndef _WIN32
+        else if(const char* data_home=std::getenv("XDG_DATA_HOME");data_home && *data_home)folders.saves=std::filesystem::path(data_home)/"bt2-recomp"/"saves";
+        else if(const char* home=std::getenv("HOME");home && *home)folders.saves=std::filesystem::path(home)/".local"/"share"/"bt2-recomp"/"saves";
+#endif
+        return folders;
+    }
 
     // Makes the folders that are missing; returns whether any was made. Existing folders and their
     // files are left as they are.
@@ -27,7 +43,7 @@ struct GameFolders {
             std::error_code error;
             if(std::filesystem::is_directory(folder,error))continue;
             if(std::filesystem::exists(folder,error))throw std::runtime_error("Not a folder: "+utf8(folder)+" (the game keeps its files there)");
-            std::filesystem::create_directory(folder,error);
+            std::filesystem::create_directories(folder,error); // The shared saves folder's parents too (forPlayer).
             if(error)throw std::runtime_error("Cannot make the folder "+utf8(folder));
             made=true;
         }
@@ -102,6 +118,53 @@ struct GameFolders {
             if(!failed)++copied;
         }
         return copied;
+    }
+
+    // The cards of another copy's saves folder (`other`, its own before forPlayer) brought into this one, once: a card
+    // whose name is free is copied under it; one whose name is taken by a card with other contents is copied as
+    // "<name> (copy)" (or "(copy 2)"...), so no save is hidden; an identical one is left. Nothing in `other` is changed but a
+    // note saying where its cards went, which also keeps them from being brought in again. Returns how many were copied.
+    unsigned gatherCardsFrom(const std::filesystem::path& other) const {
+        std::error_code error;
+        const auto note=other/"Cards moved.txt";
+        if(std::filesystem::equivalent(other,saves,error) || !std::filesystem::is_directory(other,error) || std::filesystem::exists(note,error))return 0;
+        unsigned copied=0,cards=0;
+        for(std::filesystem::directory_iterator it(other,error),end;!error && it!=end;it.increment(error)) {
+            std::error_code kind;
+            if(!it->is_directory(kind))continue;
+            ++cards;
+            const auto name=it->path().filename();
+            auto target=saves/name;
+            if(std::filesystem::exists(target,kind)) {
+                if(sameFiles(it->path(),target))continue;
+                for(unsigned n=1;;++n) {
+                    target=saves/pathFromUtf8(utf8(name)+(n==1?std::string(" (copy)"):" (copy "+std::to_string(n)+")"));
+                    if(!std::filesystem::exists(target,kind))break;
+                    if(sameFiles(it->path(),target)) {target.clear();break;}
+                }
+                if(target.empty())continue;
+            }
+            std::error_code failed;
+            std::filesystem::copy(it->path(),target,std::filesystem::copy_options::recursive,failed);
+            if(!failed)++copied;
+        }
+        if(cards)std::ofstream(note)<<"The memory cards are now kept in "<<utf8(saves)<<"\n(this folder's cards were copied there; these copies are no longer used).\n";
+        return copied;
+    }
+    // Whether two folders hold the same files with the same contents.
+    static bool sameFiles(const std::filesystem::path& a,const std::filesystem::path& b) {
+        auto list=[](const std::filesystem::path& root) {
+            std::vector<std::pair<std::string,std::string>> files;std::error_code error;
+            for(std::filesystem::recursive_directory_iterator it(root,error),end;!error && it!=end;it.increment(error)) {
+                std::error_code kind;
+                if(!it->is_regular_file(kind))continue;
+                std::ifstream in(it->path(),std::ios::binary);
+                files.emplace_back(utf8(std::filesystem::relative(it->path(),root,kind)),std::string(std::istreambuf_iterator<char>(in),{}));
+            }
+            std::sort(files.begin(),files.end());
+            return files;
+        };
+        return list(a)==list(b);
     }
 
     // A file or folder name without a folder part.

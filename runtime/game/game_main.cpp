@@ -192,7 +192,7 @@ int runGame(const fs::path& root,const fs::path& settings_path,const Settings& s
     setSwitch("BT2_HD_BUTTONS",settings.playstation_buttons?nullptr:"xbox");
     setSwitch("BT2_SUPER_SAMPLING",std::to_string(settings.super_sampling).c_str());
     setSwitch("BT2_GAME_PATCHES",aspect_choices[settings.aspect].patch); // The aspect ratio (ee/game_patches.h); 4:3 has none.
-    setSwitch("BT2_HUD_STRETCHED",settings.hud_in_proportion?nullptr:"1"); // gs/cpu/hud_layout.h
+    setSwitch("BT2_HUD_IN_PROPORTION",settings.hud_in_proportion?"1":nullptr); // gs/cpu/hud_layout.h (beta)
     setSwitch("BT2_MENUS_STRETCHED",settings.menus_four_three?nullptr:"1"); // probe/entry_probe.cpp
     setSwitch("BT2_PICTURE_LIMIT",settings.frame_limit?std::to_string(settings.frame_limit).c_str():nullptr); // host/viewer_window.h
     setSwitch("BT2_VSYNC",settings.vsync?vsync_modes[settings.vsync]:nullptr); // gs/gpu/gpu_window_presenter.cpp
@@ -261,12 +261,15 @@ int run(const std::string& arguments) {
         }
         const fs::path root=findRoot(programFolder()),user=root/"user",settings_path=user/"settings",log=user/"last-run.log";
         fs::create_directories(user);
-        const GameFolders folders(programFolder());
+        const GameFolders folders=GameFolders::forPlayer(programFolder());
         {
             std::error_code error;
             const bool first_start=!fs::exists(folders.saves,error);
             folders.create();
             if(first_start)folders.copyCardsFrom(user/"memcards");
+            // Linux: the cards this copy kept next to its programs before join the shared folder (game_folders.h).
+            if(const unsigned copied=folders.gatherCardsFrom(programFolder()/"saves"))
+                std::fprintf(stderr,"Memory cards: %u copied from %s to %s\n",copied,utf8(programFolder()/"saves").c_str(),utf8(folders.saves).c_str());
         }
         Settings settings;
         if(auto stored=Settings::load(settings_path.string()))settings=*stored;

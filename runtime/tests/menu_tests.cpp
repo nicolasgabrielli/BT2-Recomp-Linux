@@ -67,7 +67,7 @@ int main() {
             check(labels(hub)==std::vector<std::string>{"Graphics","Controls","Sound","Game files"} && hub.first_look && hub.entries[0].card,"the settings as four cards");
             check(!menu_screens::settingsHub(group_host,e,[]{},false).entries[0].card,"in the in-game menu, a list");
             check(labels(menu_screens::graphics(group_host,e,[]{}))==std::vector<std::string>{"Fullscreen","HD textures","Resolution","Aspect ratio","Battle frame rate","Frame rate limit","More"},"graphics: the main choices");
-            check(labels(menu_screens::graphicsMore(group_host,e,[]{}))==std::vector<std::string>{"Window size","Integer scaling","VSync","Variable refresh rate","Low input lag","HUD in proportion","Menus at 4:3","HD outline",
+            check(labels(menu_screens::graphicsMore(group_host,e,[]{}))==std::vector<std::string>{"Window size","Integer scaling","VSync","Variable refresh rate","Low input lag","HUD in proportion (beta)","Menus at 4:3","HD outline",
                   "Light depth of field","Button art","Frame rate display"},"the rest under More");
             // Fast loading is with the game's files, not fast forward; beam struggles by buttons with the controls.
             check(labels(menu_screens::gameFiles(e,[]{}))==std::vector<std::string>{"Fast loading","Quick start"},"game files in the in-game menu: fast loading and quick start");
@@ -251,6 +251,26 @@ int main() {
         check(folders.copyCardsFrom(older)==1 && fs::exists(program/"saves"/"Old card"/"BASLUS-21441DBZT2"/"BASLUS-21441DBZT2")
               && !fs::exists(program/"saves"/"Card A"/"other") && fs::exists(older/"Old card"),"older cards copied, existing ones kept");
         fs::remove_all(older);
+        {
+            // Another copy's cards brought into the shared folder (Linux): a free name copied, a taken name with other
+            // contents copied as "(copy)", an identical card left; a note left behind, and nothing brought in twice.
+            const fs::path other=fs::temp_directory_path()/"bt2-menu-tests-other-copy";fs::remove_all(other);
+            touch(other/"New card"/"BASLUS-21441DBZT2"/"BASLUS-21441DBZT2","new");
+            touch(other/"Card A"/"BASLUS-21441DBZT2"/"BASLUS-21441DBZT2","another save");
+            fs::copy(program/"saves"/"Old card",other/"Old card",fs::copy_options::recursive);
+            check(folders.gatherCardsFrom(other)==2 && fs::exists(program/"saves"/"New card"/"BASLUS-21441DBZT2"/"BASLUS-21441DBZT2")
+                  && fs::exists(program/"saves"/"Card A (copy)"/"BASLUS-21441DBZT2"/"BASLUS-21441DBZT2") && !fs::exists(program/"saves"/"Old card (copy)")
+                  && fs::exists(program/"saves"/"Card A"/"BASLUS-21441DBZT2"/"BASLUS-21441DBZT2"),"another copy's cards brought in, none replaced or hidden");
+            check(fs::exists(other/"Cards moved.txt") && fs::exists(other/"Card A") && folders.gatherCardsFrom(other)==0,"a note left, the originals kept, nothing brought in twice");
+            check(folders.gatherCardsFrom(program/"saves")==0,"the shared folder itself is not gathered");
+            fs::remove_all(other);fs::remove_all(program/"saves"/"New card");fs::remove_all(program/"saves"/"Card A (copy)");
+            // A player's copy: BT2_SAVES_FOLDER names the shared folder.
+#ifndef _WIN32
+            setenv("BT2_SAVES_FOLDER","/tmp/bt2-shared-saves",1);
+            check(GameFolders::forPlayer(program).saves==fs::path("/tmp/bt2-shared-saves") && GameFolders::forPlayer(program).data==program/"data","a player's copy keeps its cards in the shared folder");
+            unsetenv("BT2_SAVES_FOLDER");
+#endif
+        }
 
         // The launcher, driven by presses without a window.
         fs::remove_all(program);fs::create_directories(program);folders.create();
