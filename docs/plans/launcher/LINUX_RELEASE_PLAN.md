@@ -183,7 +183,8 @@ patch tests (GCC 16 brings it in by itself); fixed, the tag moved to the fix. In
 PC the battle run `aeff76be1011da3b`; installed into a throwaway home from the archive, the runtime ran to its budget at
 the Screen shape. v0.3.1-linux (built, never published) is superseded. Built again after the user's play (the tag moved
 to `5d04f7e`: saves in one place, the HUD a beta, settings as tabs): in the container 36 of 36 tests, the battle run
-`aeff76be1011da3b`, the signature valid, installed from the archive and run. Release notes:
+`aeff76be1011da3b`, the signature valid, installed from the archive and run. Again with the continuous HD outline (the
+tag on `1370e94`): the same checks passed. Release notes:
 [RELEASE_NOTES_v0.3.2-linux.md](../../guides/release/RELEASE_NOTES_v0.3.2-linux.md). Publishing: the user's word.
 
 ## Phase 3: the updater (2026-12-04)
