@@ -167,6 +167,16 @@ At a wider shape the game's 2D (the fight's gauges and radar, the menus) is stre
 - **Open:** story mode's screens, super attacks and other fights' HUD elements not yet looked at; Tenkaichi3Decomp's
   third choice, menus at their true shape across the whole picture.
 
+### Release v0.3.2-linux (2026-12-05)
+
+Built at the user's word with all of phase 2 (live settings, 120 and 240, Screen, the HUD in proportion, menus at 4:3):
+the tag `v0.3.2-linux` (local) on `1807341`, `dist/BT2-Recomp-v0.3.2-linux-x64.tar.gz` (25 MB, the same 27 files) and
+its signature (valid). The first container build stopped: GCC 12 needs `<bit>` included for `std::bit_cast` in the game
+patch tests (GCC 16 brings it in by itself); fixed, the tag moved to the fix. In the container 36 of 36 tests, on this
+PC the battle run `aeff76be1011da3b`; installed into a throwaway home from the archive, the runtime ran to its budget at
+the Screen shape. v0.3.1-linux (built, never published) is superseded. Release notes:
+[RELEASE_NOTES_v0.3.2-linux.md](../../guides/release/RELEASE_NOTES_v0.3.2-linux.md). Publishing: the user's word.
+
 ## Phase 3: the updater (2026-12-04)
 
 - **What the player sees:** when the launcher of a release starts, it asks GitHub's API (`/repos/<owner>/<name>/releases/latest`,
