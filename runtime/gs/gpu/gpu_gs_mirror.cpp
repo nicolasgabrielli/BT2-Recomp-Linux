@@ -7,14 +7,14 @@ void GpuGsMirror::attach(GsCommandSink& cpu,unsigned super_sampling) {
     startThread(cpu,0);
 }
 
-void GpuGsMirror::attachShared(GsCommandSink& cpu,GpuGsMirror& primary,unsigned super_sampling) {
+void GpuGsMirror::attachShared(GsCommandSink& cpu,GpuGsMirror& primary,unsigned super_sampling,bool graphics_queue) {
     primary.drain();
     // Set up while the main renderer and the window's presenter stand still: the new renderer's setup moves the shared
     // device to its next frame, which waits for every open command buffer, and while the game runs (the in-game menu
     // turning 60 fps battles on) the main renderer keeps one open until the game's thread, the one waiting here, goes
     // on. The pause submits the main renderer's work; the presenter changes frames only inside such a pause.
     primary.whilePaused([&] {
-        gpu_.initShared(primary.gpu_,super_sampling);
+        gpu_.initShared(primary.gpu_,super_sampling,graphics_queue);
         startThread(cpu,1);
         primary_=&primary;primary.followers_.push_back(this);
     });

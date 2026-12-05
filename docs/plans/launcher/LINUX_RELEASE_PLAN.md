@@ -20,7 +20,7 @@ recompiled code on paraLLEl-GS. Features are taken over by what they do for the 
 | 4:3, 16:9, 21:9 and wider, the fight not stretched | 4:3, 16:9, 16:10, 21:9, 32:9 (the setting "Aspect ratio"): the fight and the story map wider, menus and the HUD stretched | 2, done |
 | Frame rate meter | The setting "Frame rate display" | done before |
 | (FPS limit) | "Frame rate limit": 30, 60, 120, 144 or 240 pictures a second at most, or none; "VSync": auto, on, off | 2, done |
-| Smooth motion: 60, 120 or 240 pictures a second in fights | 60 ("60 fps battles", one picture between two frames); 120 and 240 to do | 2b |
+| Smooth motion: 60, 120 or 240 pictures a second in fights | "Battle frame rate": 30, 60, 120 or 240 (1, 3 or 7 pictures between two frames), changed while the game runs | 2b, done |
 | Rebindable keyboard and controllers, two players | The same | done before |
 | Clashes counted by Square | "Beam struggles by buttons" | done before |
 | PCSX2 texture packs | "HD textures" | done before |
@@ -69,13 +69,31 @@ recompiled code on paraLLEl-GS. Features are taken over by what they do for the 
 - **VSync** (`BT2_VSYNC`, `gs/gpu/gpu_window_presenter.cpp`): on (FIFO), off (IMMEDIATE), or the port's choice (MAILBOX on
   Linux, the DXGI flip model on Windows).
 
-### 2b: smooth motion at 120 and 240
+### 2b: smooth motion at 120 and 240 (2026-12-05)
 
 The in-between picture of a 60 fps battle is the fight's next frame drawn from VIF1 data blended halfway between two
-frames (`gs/gpu/in_between_frames.*`, `vu/vif1_blend.*`), about 12 to 15 ms of processor time each on the
-developer's PC. 120 needs three pictures a frame and 240 seven: more than one thread can draw in a frame's 33 ms. The
-work: the blend at any fraction, several in-between renderers working at once, their pictures timed a quarter or an
-eighth of a frame apart. Measure first how far a second renderer thread goes.
+frames (`gs/gpu/in_between_frames.*`, `vu/vif1_blend.*`). The plan's worry, that one thread cannot draw seven a frame,
+did not hold on the developer's PC (a 1x fight): a picture takes 4.5 ms of the worker's time, so one worker draws them.
+
+- **How:** the setting "Battle frame rate" (`battle_fps = 30|60|120|240`; older files' `sixty_fps = 1` read as 60) gives
+  1, 3 or 7 pictures a frame (`InBetweenFrames::pictures`). The first is drawn as the frame comes, at t = 1/(n+1); after
+  the flip the same recorded frame is drawn again at k/(n+1) from the main renderer's state at its start, reusing the
+  pairings the first one found (`drawOthers`, `drawAt`). Each goes to the window at once and is shown k/(n+1) of a frame
+  after the flip's own picture (the presenter times in-between pictures from the last picture of the game's own). One
+  that could not be ready by its time is left out: by the worker (from its recent drawing time), or by the window when it
+  would go out more than half an interval late. The frame rate limit caps the count (a 144 limit: 3).
+- **Found and fixed:** on the compute queue the window's copy of each picture waited about 7 ms behind the next picture's
+  scanout (which waits for its work there): at 120 the window fell behind and caught up in bursts, the flip's own
+  pictures 30 to 43 ms apart (seen by the user as a sped-up fight in a test window). With 3 or 7 pictures the second
+  renderer works on the graphics queue: copies under 2 ms, every picture on time. 60 keeps the compute queue. A state
+  copy now moves only GS memory's slices in use (dynamic super-sampling made the buffer 144 MB at every resolution);
+  60 fps check mode stays pixel-exact at 1x and 16x. Turning the pictures off while the worker was handing one over
+  crashed (its handler read the cleared global); the handler holds its own object.
+- **Measured** (Release, a scripted CPU fight at 1x, 900 flips, in a window on a 175 Hz display, `BT2_PRESENT_TIMES`):
+  120: 870 frames all with 3 pictures, 120 presents a second, none late, the flip's pictures 33.37 ms apart. 240: 736 of
+  870 frames with all 7 (117 with 6), up to 240 presents a second, 2.5% of pictures left out, the flip's pictures 30.00 a
+  second. Switching 60, 120, 240, 30 during a fight works. The battle run unchanged (`aeff76be1011da3b`). Not measured
+  yet: higher resolutions with 120 and 240, HD textures, other PCs. Not yet seen by the user in play.
 
 ### Applied while the game runs (2026-12-04)
 

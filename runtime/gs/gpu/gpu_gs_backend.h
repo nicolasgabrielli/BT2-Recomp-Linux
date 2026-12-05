@@ -29,7 +29,9 @@ public:
     bool ready() const {return state_!=nullptr;}
     // A second renderer on `primary`'s device (the in-between pictures of 60 fps battles), with its own
     // GS state; its pictures can be shown in `primary`'s window (showPictureOf).
-    void initShared(GpuGsBackend& primary,unsigned super_sampling=1);
+    // `graphics_queue`: its work on the graphics queue rather than beside it on the async compute queue (120 and 240
+    // pictures a second, initShared).
+    void initShared(GpuGsBackend& primary,unsigned super_sampling=1,bool graphics_queue=false);
     // The window shows `source`'s last scanout (null or this: its own).
     void showPictureOf(const GpuGsBackend* source);
     // With 16 samples, scanouts at four times the resolution (one sample per pixel) instead of twice
@@ -45,9 +47,13 @@ public:
     static constexpr unsigned held_slots=4;
     void holdPicture(unsigned slot);
     void showHeld(const GpuGsBackend* source,int slot);
-    // From `source`'s own thread: its last picture shown in this renderer's window `after` the picture before it
-    // was presented (GpuWindowPresenter::showPicture; the window's layout as last shown). False without a window.
-    bool presentPictureOf(const GpuGsBackend& source,std::chrono::steady_clock::duration after);
+    // From `source`'s own thread: its last picture shown in this renderer's window `after` the last picture of the
+    // game's own was presented, left out when more than `late` behind that (GpuWindowPresenter::showPicture; the
+    // window's layout as last shown). False without a window.
+    bool presentPictureOf(const GpuGsBackend& source,std::chrono::steady_clock::duration after,
+                          std::chrono::steady_clock::duration late=std::chrono::steady_clock::duration::max());
+    unsigned picturesDroppedLate() const; // The window's in-between pictures left out as late.
+    unsigned picturesReplaced() const;    // The window's in-between pictures replaced by newer ones while waiting.
     // GIF data in 128-bit units, as the GIF receives it on PATH3.
     void transfer(std::span<const std::uint8_t> data);
     // Completes queued work and returns GS memory (4 MB, GS address order) for comparison.

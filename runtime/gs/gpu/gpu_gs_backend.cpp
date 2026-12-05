@@ -42,6 +42,7 @@ struct GpuGsBackend::State {
     std::unique_ptr<NativePasses> native; // After the GS: unhooked first.
     std::shared_ptr<HdTexturePack> pack; // After the GS: destroyed first. Shared with a second renderer on the device.
     bool high_resolution=false,timestamps=false;unsigned scanouts=0;
+    unsigned samples=1; // Super-sampling now (init, setSuperSampling): which part of GS memory a state copy moves.
     std::atomic<bool> quad_resolution{false};
     Vulkan::ImageHandle picture; // The last scanout.
     std::array<Vulkan::ImageHandle,GpuGsBackend::held_slots> held; // holdPicture.
@@ -140,7 +141,7 @@ void GpuGsBackend::init(unsigned super_sampling) {
     ParallelGS::GSOptions options;options.super_sampling=ParallelGS::SuperSampling(super_sampling);
     options.super_sampled_textures=superSampledTextures(super_sampling);
     options.dynamic_super_sampling=true; // setSuperSampling.
-    state->high_resolution=super_sampling>=4;
+    state->high_resolution=super_sampling>=4;state->samples=super_sampling;
     if(!state->gs.init(state->device.get(),options))throw std::runtime_error("GPU GS: paraLLEl-GS initialization failed");
     // Its flushes only submit: the device changes its frame at a flip, a readback or a picture shown
     // (flush, readback, the window presenter), never in the middle of a frame on the GS thread, where it
@@ -188,7 +189,7 @@ void GpuGsBackend::init(unsigned super_sampling) {
     state_=std::move(state);
 }
 
-void GpuGsBackend::initShared(GpuGsBackend& primary,unsigned super_sampling) {
+void GpuGsBackend::initShared(GpuGsBackend& primary,unsigned super_sampling,bool graphics_queue) {
     auto state=std::make_unique<State>();
     state->context=primary.state_->context;state->device=primary.state_->device;
     ParallelGS::GSOptions options;options.super_sampling=ParallelGS::SuperSampling(super_sampling);
@@ -198,9 +199,13 @@ void GpuGsBackend::initShared(GpuGsBackend& primary,unsigned super_sampling) {
     // it (docs/plans/ee/PERFORMANCE_PLAN.md, item 4d); its scanouts stay on the graphics queue.
     // BT2_IN_BETWEEN_GRAPHICS_QUEUE=1 keeps it on the graphics queue (for comparisons). The native pass "fighters"
     // draws with the GPU's rasterizer, which the compute queue has not: with it the renderer stays on the graphics queue.
-    options.compute_queue=!std::getenv("BT2_IN_BETWEEN_GRAPHICS_QUEUE") && !nativePassEnabled("fighters");
+    // With 120 or 240 pictures a second (`graphics_queue`) it stays on the graphics queue: its scanouts there wait for its
+    // work on the compute queue, and with several pictures a frame the window's copies queued behind such a wait for
+    // 7 ms each (a picture every 8.3 ms: the window fell behind and caught up in bursts); on one queue they waited under
+    // 2 ms and every picture went out on time (the developer's RX 9070 XT, 2026-12-05).
+    options.compute_queue=!graphics_queue && !std::getenv("BT2_IN_BETWEEN_GRAPHICS_QUEUE") && !nativePassEnabled("fighters");
     if(options.compute_queue)state->queue=Vulkan::CommandBuffer::Type::AsyncCompute;
-    state->high_resolution=super_sampling>=4;
+    state->high_resolution=super_sampling>=4;state->samples=super_sampling;
     if(!state->gs.init(state->device.get(),options))throw std::runtime_error("GPU GS: paraLLEl-GS initialization failed (second renderer)");
     // Its flushes only submit: the primary moves the shared device to its next frame context, so this
     // renderer can flush while the primary's frame is open.
@@ -219,7 +224,7 @@ void GpuGsBackend::setQuadResolution(bool on) {state_->quad_resolution=on;}
 void GpuGsBackend::setSuperSampling(unsigned super_sampling) {
     checkSuperSampling(super_sampling);
     state_->gs.set_super_sampling_rate(ParallelGS::SuperSampling(super_sampling),true,superSampledTextures(super_sampling)); // Ordered, as init's.
-    state_->high_resolution=super_sampling>=4;
+    state_->high_resolution=super_sampling>=4;state_->samples=super_sampling;
 }
 void GpuGsBackend::holdPicture(unsigned slot) {state_->held.at(slot)=state_->picture;}
 void GpuGsBackend::showHeld(const GpuGsBackend* source,int slot) {state_->shown_from=source==this?nullptr:source;state_->shown_slot=slot;}
@@ -277,14 +282,21 @@ std::span<const std::uint32_t> GpuGsBackend::readVram() {
 namespace {
 // A copy between buffers of equal size on `queue`, ordered after all earlier work on it and before all later, and
 // after `wait` (a semaphore of work on another queue; may be empty). Returns a semaphore of its end.
+// `vram_used`: of the GS memory buffer (the first copy) only that much of each half: paraLLEl-GS keeps GS memory in 4 MB
+// slices (single-rate, reference, one per sample) and the same slices again in its second half (a shadow copy). The
+// buffer is made for 16 samples (dynamic super-sampling), so at lower resolutions most of it is unused.
 Vulkan::Semaphore copyBuffers(Vulkan::Device& device,Vulkan::CommandBuffer::Type queue,Vulkan::Semaphore wait,
-                              std::initializer_list<std::pair<const Vulkan::Buffer*,const Vulkan::Buffer*>> copies) {
+                              std::initializer_list<std::pair<const Vulkan::Buffer*,const Vulkan::Buffer*>> copies,VkDeviceSize vram_used) {
     auto cmd=device.request_command_buffer(queue);
     cmd->barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,VK_ACCESS_2_MEMORY_READ_BIT|VK_ACCESS_2_MEMORY_WRITE_BIT,
         VK_PIPELINE_STAGE_2_COPY_BIT,VK_ACCESS_2_TRANSFER_READ_BIT|VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    bool first=true;
     for(const auto& [to,from]:copies) {
-        if(to->get_create_info().size!=from->get_create_info().size)throw std::runtime_error("GPU GS: state copy between buffers of different sizes");
-        cmd->copy_buffer(*to,*from);
+        const VkDeviceSize size=to->get_create_info().size;
+        if(size!=from->get_create_info().size)throw std::runtime_error("GPU GS: state copy between buffers of different sizes");
+        if(first && vram_used*2<=size) {cmd->copy_buffer(*to,0,*from,0,vram_used);cmd->copy_buffer(*to,size/2,*from,size/2,vram_used);}
+        else cmd->copy_buffer(*to,*from);
+        first=false;
     }
     cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,
         VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,VK_ACCESS_2_MEMORY_READ_BIT|VK_ACCESS_2_MEMORY_WRITE_BIT);
@@ -305,7 +317,7 @@ void GpuGsBackend::keepState(unsigned slot) {
         info.size=vram.get_create_info().size;k.vram=s.device->create_buffer(info);
         info.size=clut.get_create_info().size;k.clut=s.device->create_buffer(info);
     }
-    k.written=copyBuffers(*s.device,s.queue,std::move(k.read),{{k.vram.get(),&vram},{k.clut.get(),&clut}});
+    k.written=copyBuffers(*s.device,s.queue,std::move(k.read),{{k.vram.get(),&vram},{k.clut.get(),&clut}},VkDeviceSize(s.gs.get_vram_size())*(s.samples>1?2+s.samples:1));
 }
 
 void GpuGsBackend::takeState(const GpuGsBackend& primary,unsigned slot) {
@@ -317,7 +329,7 @@ void GpuGsBackend::takeState(const GpuGsBackend& primary,unsigned slot) {
         auto& k=p.kept.at(slot);
         if(!k.vram)throw std::runtime_error("GPU GS: no kept state in that slot");
         // A slot taken again waits for nothing new: the queue waited for its copy the first time.
-        k.read=copyBuffers(*s.device,s.queue,std::move(k.written),{{&s.gs.get_vram_buffer(),k.vram.get()},{&s.gs.get_clut_buffer(),k.clut.get()}});
+        k.read=copyBuffers(*s.device,s.queue,std::move(k.written),{{&s.gs.get_vram_buffer(),k.vram.get()},{&s.gs.get_clut_buffer(),k.clut.get()}},VkDeviceSize(s.gs.get_vram_size())*(s.samples>1?2+s.samples:1));
     }
     s.gs.invalidate_vram();
 }
@@ -508,9 +520,11 @@ WindowPresenter& GpuGsBackend::windowPresenter(std::function<void(const std::fun
 
 void GpuGsBackend::closeWindowPresenter() {state_->presenter.reset();}
 
-bool GpuGsBackend::presentPictureOf(const GpuGsBackend& source,std::chrono::steady_clock::duration after) {
-    return state_->presenter && source.state_->picture && state_->presenter->showPicture(source.state_->picture,after);
+bool GpuGsBackend::presentPictureOf(const GpuGsBackend& source,std::chrono::steady_clock::duration after,std::chrono::steady_clock::duration late) {
+    return state_->presenter && source.state_->picture && state_->presenter->showPicture(source.state_->picture,after,late);
 }
+unsigned GpuGsBackend::picturesDroppedLate() const {return state_ && state_->presenter?state_->presenter->droppedLate():0;}
+unsigned GpuGsBackend::picturesReplaced() const {return state_ && state_->presenter?state_->presenter->replacedInBetween():0;}
 
 void GpuGsBackend::enableHdTextures(const std::filesystem::path& folder,std::uint64_t budget_bytes,GsTextureNames& names,bool playstation_buttons,
                                     const std::filesystem::path& overrides) {

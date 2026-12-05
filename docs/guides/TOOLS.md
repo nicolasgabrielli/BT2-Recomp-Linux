@@ -513,7 +513,7 @@ Each of these is also a player setting in the launcher.
     setting "Light depth of field" sets 25.
   - `alpha-fill`: a check pass, off by default.
 - **`BT2_SETTINGS_CHANGE=<flip>:<setting = value>[;<setting = value>...][|<flip>:...]`** changes the picture settings
-  at those flips as the in-game menu changes them while the game runs (`super_sampling`, `aspect_ratio`, `sixty_fps`,
+  at those flips as the in-game menu changes them while the game runs (`super_sampling`, `aspect_ratio`, `battle_fps`,
   `frame_limit`, `vsync`, `variable_refresh`; the settings file's names), each change over the one before. For
   checking the live changes in a test run ([release plan](../plans/launcher/LINUX_RELEASE_PLAN.md), "Applied while
   the game runs").
@@ -572,6 +572,19 @@ Each of these is also a player setting in the launcher.
 frames. A second renderer on a worker thread draws it from the main renderer's state kept at each flip
 (`runtime/gs/gpu/in_between_frames.*`), and the window shows it a field after the flip. The second renderer works on
 the graphics card's async compute queue, beside the main one; its scanouts stay on the graphics queue.
+
+**`BT2_BATTLE_FPS=<60|120|240>`** (the setting "Battle frame rate") draws 1, 3 or 7 pictures between two fight frames: the
+first as the frame comes, the others after its flip from the same recorded frame, each handed to the window at once and
+shown k/(n+1) of a frame after the flip's own picture. A picture that could not be ready by its time is left out (by the
+worker, or by the window when it would go out more than half an interval late). With 3 or 7 the second renderer works
+on the graphics queue (on the compute queue the window's copies waited behind its scanouts and fell behind). The frame
+rate limit (`BT2_PICTURE_LIMIT`) caps the pictures a frame. The end-of-run line adds how many pictures came after the
+first of their frame and how many were left out.
+
+**`BT2_PRESENT_TIMES=<file>`** writes a line per picture the window presents: its time, whether it was the game's own
+picture (1) or an in-between one (0), when the presenter took it, when its copy was done on the GPU, when it was due,
+how many waited behind it, and when its present began and was submitted (microseconds of the steady clock). Unlike the
+latency log's presents it needs no DXGI statistics, so it works on Linux.
 
 At the end of the run, a line reports how many in-between pictures were drawn and shown, the fight frames whose draw
 lists did not line up, how long the game's thread waited for the worker, and the worker's time per picture by step

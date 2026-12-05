@@ -24,7 +24,7 @@ Every mode can be played. Versus battles run at the original speed, story mode a
 
 The port has been checked carefully against the original game running in PCSX2. The fight, its graphics, the first menus and the game's requests to the PS2 all give the same results ([how it was compared](docs/plans/validation/PCSX2_COMPARISON_PLAN.md)). It has also been played on several PCs, and online between two homes.
 
-You can turn on optional extras: HD textures, a sharper picture, wide aspect ratios up to 32:9, 60 fps battles, a frame rate limit, fast loading and quick start. It works with a keyboard, Xbox controllers, DualSense, DualShock 4 and most other gamepads (such as 8BitDo), and every button can be changed.
+You can turn on optional extras: HD textures, a sharper picture, wide aspect ratios up to 32:9, fights at 60, 120 or 240 pictures a second, a frame rate limit, fast loading and quick start. It works with a keyboard, Xbox controllers, DualSense, DualShock 4 and most other gamepads (such as 8BitDo), and every button can be changed.
 
 **Download:** on Linux, get the newest `BT2-Recomp-…-linux-x64.tar.gz` from [this fork's releases](https://github.com/nicolasgabrielli/BT2-Recomp-Linux/releases) ([how to install it](#playing-on-linux)). On Windows, get [BT2 Recomp v0.2](https://github.com/oric212/BT2-Recomp/releases/tag/v0.2) from the original project, unzip it, put your USA disc image (`.iso`) into its `data` folder and start `bt2-launcher.exe`. The `README.txt` inside each release explains the rest and lists the known problems.
 
@@ -85,7 +85,7 @@ More: [full progress](docs/PROG.md) · [comparison with PCSX2](docs/plans/valida
 
 ## Enhancements
 
-All of these are optional. Turn them on in the launcher, or in the in-game menu (Escape, or the PS button on a PlayStation controller). The picture settings (resolution, aspect ratio, 60 fps battles, frame rate limit, VSync and variable refresh) change at once, even in the middle of a fight; the others take effect the next time the game starts.
+All of these are optional. Turn them on in the launcher, or in the in-game menu (Escape, or the PS button on a PlayStation controller). The picture settings (resolution, aspect ratio, battle frame rate, frame rate limit, VSync and variable refresh) change at once, even in the middle of a fight; the others take effect the next time the game starts.
 
 **None of them changes how the game plays.** Fights keep the original speed and physics. If your PC can't keep up with an enhancement, the enhancement steps back instead of slowing the game down.
 
@@ -95,7 +95,7 @@ All of these are optional. Turn them on in the launcher, or in the in-game menu 
 | **Resolution** | 1x (the PS2's 640 x 448), 2x (1280 x 896) or 4x (2560 x 1792), each also with smoother edges (super-sampling: each pixel drawn 2 to 16 times). 4x needs fullscreen or a window taller than 896 pixels; on a 4K screen the 4x picture is scaled up to fill it. |
 | **Aspect ratio** | 4:3 (the original), 16:9, 16:10, 21:9 or 32:9: fights, cut-scenes and the story map are shown wider, not stretched. The menus and the gauges are stretched. |
 | **Frame rate limit and VSync** | At most 30, 60, 120, 144 or 240 pictures a second (or no limit), and VSync Auto, On or Off. The game keeps its own speed either way. |
-| **60 fps battles** | Adds a picture between each two of the game's 30 frames a second. The fight itself still runs exactly as on the PS2. |
+| **Battle frame rate** | 30 (the original), 60, 120 or 240 pictures a second in fights: pictures drawn between the game's 30 frames a second. The fight itself still runs exactly as on the PS2. 120 and 240 need a display that fast and a strong PC; at most the frame rate limit. |
 | **Fast loading** | Shorter loading screens. On by default. |
 | **Beam struggles by buttons** | Press Square in a beam struggle instead of turning the stick. On by default. |
 | **Quick start** | Skips the logos, the opening film and the title screen, and goes straight to the main menu with your save loaded. If the memory card has no save yet, one is created. Off by default. |

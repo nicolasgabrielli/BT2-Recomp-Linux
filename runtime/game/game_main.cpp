@@ -194,7 +194,10 @@ int runGame(const fs::path& root,const fs::path& settings_path,const Settings& s
     setSwitch("BT2_GAME_PATCHES",aspect_choices[settings.aspect].patch); // The aspect ratio (ee/game_patches.h); 4:3 has none.
     setSwitch("BT2_PICTURE_LIMIT",settings.frame_limit?std::to_string(settings.frame_limit).c_str():nullptr); // host/viewer_window.h
     setSwitch("BT2_VSYNC",settings.vsync?vsync_modes[settings.vsync]:nullptr); // gs/gpu/gpu_window_presenter.cpp
-    setSwitch("BT2_SIXTY_FPS",settings.sixty_fps?"1":nullptr); // gs/gpu/in_between_frames.h
+    // Pictures between the fight's frames, as many as the frame rate limit leaves room for (probe/entry_probe.cpp).
+    const bool smooth=settings.battle_fps>30 && (!settings.frame_limit || settings.frame_limit>=60);
+    setSwitch("BT2_SIXTY_FPS",smooth?"1":nullptr); // gs/gpu/in_between_frames.h
+    setSwitch("BT2_BATTLE_FPS",smooth?std::to_string(settings.battle_fps).c_str():nullptr);
     setSwitch("BT2_NATIVE_PASSES",settings.hd_outline?nullptr:"-ink-edges"); // gs/gpu/native/native_passes.h
     setSwitch("BT2_DOF_STRENGTH",settings.light_depth_of_field?"25":nullptr); // gs/gpu/native/dof_weight.cpp
     setSwitch("BT2_FAST_LOADING",settings.fast_loading?"1":nullptr); // host/loading_skip.h

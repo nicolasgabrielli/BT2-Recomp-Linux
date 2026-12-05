@@ -78,9 +78,21 @@ unsigned main_flip = 0; // The last flip whose own picture was handed to the win
 // The in-between picture shown from its own thread the moment it is drawn (on_picture), a field after its flip's picture:
 // the game's thread is busy with the next field's work then and handed it over 7 ms late. `direct`: that way is on;
 // `shown_main_flip`: the flip whose own picture went out last; `job_flip`: the flip each recent job belongs to;
-// `keeping_up`: the in-between pictures keep up (InBetweenFrames::keepsUp); `direct_shown`: one went out since the
+// `keeping_up`: the in-between pictures keep up (InBetweenFrames::keepsUp); `direct_shown`: how many went out since the
 // game's thread last looked.
-std::atomic<bool> direct{false}, keeping_up{true}, direct_shown{false};
+std::atomic<bool> direct{false}, keeping_up{true};
+std::atomic<unsigned> direct_shown{0};
+// In-between pictures per fight frame (InBetweenFrames::pictures): 1, 3 or 7 for 60, 120 or 240 a second
+// (BT2_BATTLE_FPS, the setting "Battle frame rate"); 1 where the pictures go out by the game's thread (delayed fights,
+// pictures at the deadline).
+unsigned pictures = 1;
+// For a battle frame rate and the frame rate limit (0: none): the in-between pictures that fit under the limit (a 144 limit
+// allows 3 between two of the fight's 30 frames a second, a 60 limit 1); 0 when none do.
+inline unsigned picturesFor(unsigned rate, unsigned limit) {
+    if (rate != 60 && rate != 120 && rate != 240) throw std::runtime_error("BT2_BATTLE_FPS is 60, 120 or 240");
+    const unsigned within = limit ? (limit >= 60 ? limit / 30 - 1 : 0) : rate / 30 - 1;
+    return std::min(rate / 30 - 1, within);
+}
 std::atomic<unsigned> shown_main_flip{0};
 std::array<std::atomic<unsigned>, 16> job_flip{};
 // How long after its flip each recent in-between picture was ready: it is drawn from the next frame's commands, which the
@@ -626,9 +638,12 @@ int main(int argc, char** argv) {
             static std::function<void(std::string_view)> start_sixty_fps;
             start_sixty_fps = [&runtime, viewer_mode](std::string_view sixty) {
                 if (std::getenv("BT2_VIF1_DUMP") || std::getenv("BT2_VIF1_REPLACE")) throw std::runtime_error("BT2_SIXTY_FPS excludes BT2_VIF1_DUMP and BT2_VIF1_REPLACE");
+                // Several pictures a frame (120, 240) only where they go out from the in-between thread (on_picture).
+                const bool by_game_thread = delay_fights || std::getenv("BT2_PICTURE_AT_DEADLINE") != nullptr || sixty != "1";
+                const unsigned pictures = by_game_thread ? 1 : sixty_fps::pictures;
                 in_between = std::make_unique<InBetweenFrames>(gpu_mirror, runtime.vif1, super_sampling,
                                                                std::getenv("BT2_HD_TEXTURES") != nullptr || std::getenv("BT2_TEXTURE_OVERRIDES") != nullptr,
-                                                               sixty == "replay");
+                                                               sixty == "replay", pictures > 1);
                 in_between->scan_replay = sixty == "check"; // "In-between" pictures drawn all the way to the newer frame.
                 if (const char* view = std::getenv("BT2_ONLINE_VIEW")) in_between->hideView(3 - unsigned(std::atoi(view))); // As the main renderer (below).
                 runtime.take_vif1_transfer = [](std::vector<std::uint32_t>& words) { return in_between->takeVif1Transfer(words); };
@@ -675,7 +690,7 @@ int main(int argc, char** argv) {
                     if (!ready || !sixty_fps::keeping_up) return; // None, or they have not been keeping up: a steady 30.
                     if (direct) {
                         sixty_fps::notePartnerReady(in_between->readyAt());
-                        if (player && sixty_fps::direct_shown.exchange(false)) player->shown();
+                        if (player) for (unsigned n = sixty_fps::direct_shown.exchange(0); n; --n) player->shown();
                         return;
                     }
                     gpu_mirror.showPictureOf(&in_between->renderer());
@@ -685,15 +700,22 @@ int main(int argc, char** argv) {
                     ++in_between->shown;
                     if (player) player->shown();
                 };
-                // On the in-between thread: its picture to the presenter a field after its flip's own, unless a later flip's
-                // picture went out first (never out of order) or they do not keep up.
-                in_between->on_picture = [](std::uint64_t job) {
+                // On the in-between thread: the k-th of a frame's `count` pictures to the presenter k/(count + 1) of a frame
+                // after its flip's own (a field with one), unless a later flip's picture went out first (never out of order)
+                // or they do not keep up. With more than one, a picture that would go out more than half an interval late
+                // is left out by the presenter.
+                // It holds its own object: the global is null already while the object, turned off, finishes its thread.
+                in_between->on_picture = [self = in_between.get()](std::uint64_t job, unsigned k, unsigned count) {
                     if (!sixty_fps::direct || !sixty_fps::keeping_up) return;
                     if (sixty_fps::shown_main_flip != sixty_fps::job_flip[job % sixty_fps::job_flip.size()]) return;
-                    const auto field = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(FramePacer::field_seconds));
-                    if (gpu_mirror.presentPictureOf(in_between->renderer(), field)) {++in_between->shown;sixty_fps::direct_shown = true;}
+                    using Duration = std::chrono::steady_clock::duration;
+                    const double interval = 2 * FramePacer::field_seconds / double(count + 1);
+                    const auto after = std::chrono::duration_cast<Duration>(std::chrono::duration<double>(interval * k));
+                    const auto late = count > 1 ? std::chrono::duration_cast<Duration>(std::chrono::duration<double>(interval / 2)) : Duration::max();
+                    if (gpu_mirror.presentPictureOf(self->renderer(), after, late)) {++self->shown;++sixty_fps::direct_shown;}
                 };
-                std::cerr << "60 fps battles: in-between pictures on" << (in_between->replay_only ? " (replay check)" : "") << std::endl;
+                in_between->pictures = pictures;
+                std::cerr << "60 fps battles: in-between pictures on, " << in_between->pictures << " a frame" << (in_between->replay_only ? " (replay check)" : "") << std::endl;
             };
             // Switched off from the in-game menu: as a failure ends them, without the failure.
             static const auto stop_sixty_fps = [&runtime] {
@@ -703,6 +725,10 @@ int main(int argc, char** argv) {
                 in_between_started = false;delayed_main = {};in_between.reset();
                 std::cerr << "60 fps battles: off at flip " << runtime.gs_display_flips << std::endl;
             };
+            if (const char* rate = std::getenv("BT2_BATTLE_FPS")) {
+                const char* limit = std::getenv("BT2_PICTURE_LIMIT");
+                sixty_fps::pictures = std::max(1u, sixty_fps::picturesFor(static_cast<unsigned>(std::stoul(rate)), limit ? static_cast<unsigned>(std::stoul(limit)) : 0u));
+            }
             if (const char* sixty = std::getenv("BT2_SIXTY_FPS")) start_sixty_fps(sixty);
             // The window shows the renderer's picture on the GPU, without reading it back (host/window_presenter.h);
             // BT2_VIEWER_GDI=1 reads each picture back and draws it with GDI as before.
@@ -731,12 +757,20 @@ int main(int argc, char** argv) {
                 viewer.setPictureLimit(s.frame_limit);
                 viewer.setVsync(s.vsync, s.variable_refresh);
                 try {
-                    if (s.sixty_fps && !in_between) start_sixty_fps("1");
-                    else if (!s.sixty_fps && in_between) stop_sixty_fps();
-                } catch (const std::exception& e) {std::cerr << "60 fps battles: " << e.what() << std::endl;}
+                    const unsigned fitting = s.battle_fps > 30 ? sixty_fps::picturesFor(s.battle_fps, s.frame_limit) : 0;
+                    const bool smooth = fitting > 0;
+                    if (smooth) sixty_fps::pictures = fitting;
+                    // Between 60 and 120 or 240 the second renderer changes queue: it is made again.
+                    if (smooth && in_between && in_between->graphics_queue != (sixty_fps::pictures > 1) && !in_between->replay_only
+                        && !in_between->scan_replay && !delay_fights && !std::getenv("BT2_PICTURE_AT_DEADLINE")) stop_sixty_fps();
+                    if (smooth && !in_between) start_sixty_fps("1");
+                    else if (!smooth && in_between) stop_sixty_fps();
+                    else if (in_between && !in_between->replay_only && !in_between->scan_replay && !delay_fights && !std::getenv("BT2_PICTURE_AT_DEADLINE"))
+                        in_between->pictures = sixty_fps::pictures; // From the next frame.
+                } catch (const std::exception& e) {std::cerr << "Battle frame rate: " << e.what() << std::endl;}
                 std::cerr << "Picture settings at flip " << runtime.gs_display_flips << ": " << super_sampling << " samples per pixel, aspect "
                           << aspect.name << ", frame rate limit " << s.frame_limit << ", VSync " << vsync_modes[s.vsync]
-                          << (s.variable_refresh ? " with variable refresh" : "") << ", 60 fps battles " << (in_between ? "on" : "off") << std::endl;
+                          << (s.variable_refresh ? " with variable refresh" : "") << ", battles at " << (in_between ? 30u * (in_between->pictures + 1) : 30u) << " fps" << std::endl;
             };
             if (player && !std::getenv("BT2_NET")) player->on_picture_settings = apply_picture_settings;
             // BT2_SETTINGS_CHANGE=<flip>:<key = value>[;<key = value>...][|<flip>:...] (tests): at those flips the picture
@@ -935,7 +969,8 @@ int main(int argc, char** argv) {
                 } else if (ahead && in_between && sixty_fps::fight_waits > 0 && !pacer->freeRun()) {
                     // A 60 fps fight: the flip's picture no earlier than its in-between partner can follow a field later.
                     sixty_fps::main_flipped = t0;
-                    const auto partner = t0 + sixty_fps::partnerReadyAfterFlip() - pacer->period();
+                    // With 120 or 240 the first in-between picture follows a quarter or an eighth of a frame later.
+                    const auto partner = t0 + sixty_fps::partnerReadyAfterFlip() - 2 * pacer->period() / (in_between->pictures + 1);
                     pacer->waitToShow(std::max(Clock::now(), partner));
                     while (Clock::now() < partner) spinPause(); // A millisecond or two at most.
                 } else if (ahead) pacer->waitToShow(); else if (pacer) pacer->wait();

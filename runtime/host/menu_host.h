@@ -277,7 +277,15 @@ inline MenuScreen graphics(MenuHost& host,Settings& s,std::function<void()> chan
     };
     aspect.note="Wider screens: the game draws a wider view of the fight and the map, not stretched; menus and the HUD are. Applies at once.";
     screen.entries.push_back(aspect);
-    screen.entries.push_back(toggle("60 fps battles",s.sixty_fps,changed,"A picture between each two of the fight's 30 frames per second; the fight itself is unchanged. Applies at once."));
+    MenuEntry battle;battle.label="Battle frame rate";
+    battle.value=[&s]{return std::to_string(s.battle_fps)+" fps"+(s.battle_fps==30?" (original)":"");};
+    battle.adjust=[&s,changed](int direction) {
+        const unsigned count=unsigned(std::size(battle_frame_rates));
+        unsigned at=0;while(at<count && battle_frame_rates[at]!=s.battle_fps)++at;
+        s.battle_fps=battle_frame_rates[(at%count+count+(direction>0?1u:count-1u))%count];changed();
+    };
+    battle.note="Fights run at 30 frames a second, as on the PS2; 60, 120 and 240 draw pictures between them, the fight itself unchanged. 120 and 240 need a display that fast and a strong PC: pictures not ready in time are left out. At most the frame rate limit. Applies at once.";
+    screen.entries.push_back(battle);
     MenuEntry limit;limit.label="Frame rate limit";
     limit.value=[&s]{return s.frame_limit?std::to_string(s.frame_limit)+" fps":std::string("None");};
     limit.adjust=[&s,changed](int direction) {

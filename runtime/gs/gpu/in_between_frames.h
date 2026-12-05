@@ -21,6 +21,10 @@
 // checks and snapshots); otherwise the thread may run up to a frame behind (keepPace): a picture it
 // finishes after its field is left out, and the game's thread waits only when the thread is more than a
 // frame behind, so a slower processor costs in-between pictures, not the game's pace.
+// 120 and 240 pictures a second (`pictures` 3 or 7, docs/plans/launcher/LINUX_RELEASE_PLAN.md, 2b): the first picture
+// between two frames is drawn as the frame comes, at t = 1/(pictures+1); after the flip the same recorded frame is drawn
+// again at the other fractions, from the main renderer's state at its start and the pairings the first one found, each
+// handed over (on_picture) as soon as it is drawn. One that could not be ready by its time is left out.
 #pragma once
 #include "gs/cpu/gs_command_sink.h"
 #include "gs/gpu/gpu_gs_mirror.h"
@@ -48,7 +52,8 @@ public:
     // textures itself and draws with the primary's pack. `replay_only` (for checks): the frames are only
     // replayed (no in-between pictures) and each replay is scanned out, so the second renderer's picture
     // can be compared with the main one's.
-    InBetweenFrames(GpuGsMirror& primary,const Vif1& vif1,unsigned super_sampling,bool hd_textures,bool replay_only=false);
+    // `graphics_queue`: the second renderer on the graphics queue (for 120 and 240 a second; GpuGsBackend::initShared).
+    InBetweenFrames(GpuGsMirror& primary,const Vif1& vif1,unsigned super_sampling,bool hd_textures,bool replay_only=false,bool graphics_queue=false);
     ~InBetweenFrames();
 
     // Recording, from the runtime's hooks: a VIF1 transfer before it runs (its vector taken, a spare buffer given
@@ -77,7 +82,8 @@ public:
     void keepPace();
     static constexpr unsigned rest_flips=90;
     unsigned rests=0; // Heavy stretches rested.
-    // Whether the frame is done (without waiting) and its in-between picture is ready.
+    // Whether the last frame started has its (first) in-between picture ready, without waiting; the others may still
+    // be drawn.
     bool ready();
     // When the last picture became ready (meaningful while ready()).
     std::chrono::steady_clock::time_point readyAt() {std::lock_guard<std::mutex> hold(lock_);return ready_at_;}
@@ -89,7 +95,7 @@ public:
     // late: counted as one, a few of them in a row turned 60 fps off for about 30 frames at a time (the user's
     // session of 2026-11-03: 28 such runs in a fight, up to 45 frames long).
     bool keepsUp(bool late);
-    std::pair<unsigned,unsigned> pictureSize() const {return picture_;}
+    std::pair<unsigned,unsigned> pictureSize() const {return first_picture_;} // The first in-between picture's.
     // The jobs by number (the n-th start is job n - 1). For pictures shown a field later than drawn (the
     // delayed fights): whether job `job` is done with its in-between picture, held in the renderer's slot
     // job % held_slots (GpuGsMirror::showHeld), and its size; the last job started.
@@ -97,7 +103,7 @@ public:
     std::pair<unsigned,unsigned> pictureSizeFor(std::uint64_t job);
     std::uint64_t lastJob() const {return started_-1;} // The game's thread's, after a start.
     GpuGsMirror& renderer() {return mirror_;}
-    const bool replay_only;
+    const bool replay_only,graphics_queue;
     // For checks: the "in-between" picture is drawn all the way to the newer frame (blend 1), so it must
     // equal the main renderer's picture of that frame.
     bool scan_replay=false;
@@ -105,8 +111,13 @@ public:
     void hideView(unsigned mark) {sink_.hidden_view=mark;}
     unsigned drawn=0,unpaired=0,not_fights=0,camera_cuts=0,scene_changes=0,late=0; // late: counted by the caller.
     std::atomic<unsigned> shown{0}; // Counted by whoever shows them (the caller, or on_picture on the thread).
-    // Called on the thread as soon as a fight's in-between picture is drawn (its job id), to show it from there.
-    std::function<void(std::uint64_t job)> on_picture;
+    // Called on the thread as soon as a fight's in-between picture is drawn, to show it from there: its job id, and
+    // that it is the k-th (from 1) of `count` pictures between the job's two frames.
+    std::function<void(std::uint64_t job,unsigned k,unsigned count)> on_picture;
+    // In-between pictures per frame: 1 (60 pictures a second), 3 (120) or 7 (240); read as a frame starts being drawn.
+    std::atomic<unsigned> pictures{1};
+    static constexpr double frame_seconds=2*1001.0/60000; // A fight frame: two NTSC fields.
+    unsigned others_drawn=0,others_left_out=0; // The pictures after the first: drawn, or left out as they would be late.
     std::uint64_t refused_pairs=0,blended_words=0; // Changed unpack pairs left as they are, words blended (vu/vif1_blend.h).
     double waited_seconds=0; // The game's thread waiting for the frame.
     unsigned paced_waits=0; // Flips at which keepPace waited (more than 2 ms).
@@ -139,11 +150,13 @@ private:
     std::vector<Frame> free_; // Frames the thread is done with, to record into again (under lock_).
     bool previous_fight_=false; // The game's thread's copy of the last finished frame's `fight`.
     // The thread's job at a flip: the finished frame and how to scan it out.
-    struct Job {Frame frame;std::array<std::uint64_t,15> privileged{};unsigned crt_mode=0,field=0;std::uint64_t id=0;};
+    struct Job {Frame frame;std::array<std::uint64_t,15> privileged{};unsigned crt_mode=0,field=0;std::uint64_t id=0;std::chrono::steady_clock::time_point at{};};
     struct Held {std::uint64_t job=~0ull;bool ready=false;std::pair<unsigned,unsigned> size{};};
     std::array<Held,GpuGsBackend::held_slots> held_; // By job % held_slots (under lock_).
     // Jobs in order (the thread takes the front one with its task); `started` and `finished` count them.
-    std::deque<Job> jobs_;std::uint64_t started_=0,finished_=0;bool ready_=false;std::chrono::steady_clock::time_point ready_at_{};std::exception_ptr failure_;
+    // `ready_job_`: the last job whose first in-between picture is ready.
+    std::deque<Job> jobs_;std::uint64_t started_=0,finished_=0,ready_job_=~0ull;std::chrono::steady_clock::time_point ready_at_{};std::exception_ptr failure_;
+    void markReady(std::uint64_t job); // The thread: the job's first in-between picture is ready.
     std::uint64_t recent_waits_=0; // keepPace: whether each of the last 64 flips waited (newest in bit 0).
     unsigned resting_=0;           // keepPace: flips the in-between pictures still rest; read by start (the same thread).
     std::bitset<1024> rested_;std::size_t rested_at_=0; // keepPace: whether each of the last 1,024 flips rested.
@@ -152,17 +165,24 @@ private:
     bool draw(Frame finished,const Job& job);
     // The frame being drawn as it comes (the thread's): the VIF1/VU1 copy it runs on, the older frame's VIF1
     // events in order and how many were used, whether the lists paired so far, the time spent.
-    struct Stream {std::optional<Vif1> vif1;std::vector<const Event*> older;std::size_t next=0;bool paired=true;double seconds=0;Split split;};
+    // `count`: the in-between pictures of this frame (pictures as it started); `pairings`: each VIF1 list's pairing with
+    // the older frame's (in order), for the pictures after the first.
+    struct Stream {std::optional<Vif1> vif1;std::vector<const Event*> older;std::size_t next=0;bool paired=true;double seconds=0;Split split;
+                   unsigned count=1;std::vector<std::optional<Vif1Pairing>> pairings;};
     Stream stream_;
     std::vector<std::uint32_t> blended_; // The VIF1 list being run, blended (the thread's; its storage reused).
     void hand(); // The game's thread: the recorded events not yet handed go to the thread.
     void drawEvents(const std::vector<const Event*>& events,bool first,const Vif1* start,unsigned slot); // The thread: blends and runs them.
+    // The thread, after the first picture: the others between the two frames, each handed over when drawn or left out.
+    void drawOthers(const Frame& frame,const Job& job,double first_seconds);
+    bool drawAt(const Frame& frame,const Job& job,float t); // The whole frame again at t; whether a picture came out.
+    double other_seconds_=0; // About how long one of the other pictures takes (the thread's).
     GpuGsMirror& primary_;
     GsCommandSink sink_;
     GsTextureNames names_;
     GsRenderThread thread_; // Tasks only (thread index 1, as the renderer's GS thread); destroyed after the renderer.
     GpuGsMirror mirror_;
-    std::pair<unsigned,unsigned> picture_{0,0};
+    std::pair<unsigned,unsigned> picture_{0,0},first_picture_{0,0}; // The last scanout's size, and the job's first picture's.
     std::uint32_t recent_=~0u; // Whether each of the last 32 pictures was ready at its field (newest in bit 0).
     void send(std::span<const std::uint8_t> data);
     // BT2_IN_BETWEEN_GIF_DUMP=<first flip>:<flips>:<file>: the GS data of the in-between pictures of the frames started

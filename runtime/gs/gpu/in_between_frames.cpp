@@ -11,11 +11,11 @@
 #include <string>
 #include <thread>
 
-InBetweenFrames::InBetweenFrames(GpuGsMirror& primary,const Vif1& vif1,unsigned super_sampling,bool hd_textures,bool replay_only)
-    :replay_only(replay_only),primary_(primary),
+InBetweenFrames::InBetweenFrames(GpuGsMirror& primary,const Vif1& vif1,unsigned super_sampling,bool hd_textures,bool replay_only,bool graphics_queue)
+    :replay_only(replay_only),graphics_queue(graphics_queue),primary_(primary),
      thread_([](std::span<const std::uint8_t>,bool){throw std::logic_error("60 fps battles: the thread takes tasks only");},
              []{GpuGsBackend::registerRenderThread(1);giveWayToTheGame();}) {
-    mirror_.attachShared(sink_,primary,super_sampling);
+    mirror_.attachShared(sink_,primary,super_sampling,graphics_queue);
     names_.count_drawn=false; // Only the main renderer's names keep the naming log.
     // The renderer's GS thread names its textures; replays draw each frame after its flip.
     if(hd_textures)mirror_.shareHdTextures(primary,names_,replay_only);
@@ -31,7 +31,10 @@ InBetweenFrames::InBetweenFrames(GpuGsMirror& primary,const Vif1& vif1,unsigned 
 
 InBetweenFrames::~InBetweenFrames() {
     try {thread_.drain();} catch(...) {} // A queued frame uses this.
-    std::cerr<<std::dec<<"60 fps battles: "<<drawn<<" in-between pictures drawn, "<<shown<<" shown; "<<unpaired<<" fight frames unpaired, "
+    std::cerr<<std::dec<<"60 fps battles: "<<drawn<<" in-between pictures drawn, "<<shown<<" shown";
+    if(others_drawn+others_left_out)std::cerr<<" (of them "<<others_drawn<<" after the first of their frame; "<<others_left_out<<" more left out as late, "
+                                             <<primary_.picturesDroppedLate()<<" by the window, "<<primary_.picturesReplaced()<<" replaced there by newer ones)";
+    std::cerr<<"; "<<unpaired<<" fight frames unpaired, "
         <<not_fights<<" other frames, "<<camera_cuts<<" camera cuts, "<<scene_changes<<" scene changes, "<<blended_words<<" words blended, "<<refused_pairs<<" changed unpack pairs left as the newer frame's; "<<late<<" not ready in time (skipped); the game waited "<<waited_seconds*1000<<" ms for them (over 2 ms at "<<paced_waits<<" flips; "<<rests<<" heavy stretches rested); "
         <<(drawn?drawing_seconds*1000/drawn:0)<<" ms per in-between picture drawn (the longest "<<slowest_seconds*1000<<" ms)";
     if(names_.shared_hits+names_.shared_misses)std::cerr<<"; texture hashes taken from the main renderer's: "<<names_.shared_hits<<" of "<<names_.shared_hits+names_.shared_misses;
@@ -55,8 +58,10 @@ void InBetweenFrames::run() {
     try {ready=draw(std::move(job.frame),job);}
     catch(...) {failure=std::current_exception();}
     {
-        std::lock_guard<std::mutex> hold(lock_);ready_=ready;if(ready)ready_at_=std::chrono::steady_clock::now();if(failure && !failure_)failure_=failure;++finished_;
-        held_[job.id%held_.size()]=Held{job.id,ready && !failure,picture_};
+        std::lock_guard<std::mutex> hold(lock_);
+        if(ready && ready_job_!=job.id) {ready_job_=job.id;ready_at_=std::chrono::steady_clock::now();} // A replay's picture.
+        if(failure && !failure_)failure_=failure;++finished_;
+        held_[job.id%held_.size()]=Held{job.id,ready && !failure,first_picture_};
     }
     done_.notify_all();
 }
@@ -78,7 +83,11 @@ bool InBetweenFrames::wait() {
     waited_seconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
     std::lock_guard<std::mutex> hold(lock_);
     if(failure_) {auto failure=failure_;failure_=nullptr;std::rethrow_exception(failure);}
-    return ready_;
+    return started_ && ready_job_==started_-1;
+}
+
+void InBetweenFrames::markReady(std::uint64_t job) {
+    std::lock_guard<std::mutex> hold(lock_);ready_job_=job;ready_at_=std::chrono::steady_clock::now();
 }
 
 void InBetweenFrames::keepPace() {
@@ -111,7 +120,7 @@ bool InBetweenFrames::keepsUp(bool late) {
 
 bool InBetweenFrames::ready() {
     std::lock_guard<std::mutex> hold(lock_);
-    return finished_==started_ && !failure_ && ready_;
+    return started_ && ready_job_==started_-1 && !failure_;
 }
 
 void InBetweenFrames::start(bool fight,const Vif1& vif1,const std::array<std::uint64_t,15>& privileged,unsigned crt_mode,unsigned field,unsigned next_slot) {
@@ -133,8 +142,8 @@ void InBetweenFrames::start(bool fight,const Vif1& vif1,const std::array<std::ui
     previous_fight_=fight && !replay_only && !resting_; // The next frame is drawn as it comes (not while resting: keepPace).
     {
         std::lock_guard<std::mutex> hold(lock_);
-        jobs_.push_back(Job{std::move(finished),privileged,crt_mode,field,started_});
-        ready_=false;++started_;
+        jobs_.push_back(Job{std::move(finished),privileged,crt_mode,field,started_,std::chrono::steady_clock::now()});
+        ++started_;
     }
     thread_.pushTask([this]{run();});
 }
@@ -199,6 +208,7 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
         stream_=Stream{};
         for(std::size_t n=0;n<previous_.used;++n)if(previous_.events[n].vif1)stream_.older.push_back(&previous_.events[n]);
         stream_.vif1.emplace(*start);stream_.vif1->vu.hash_kicks=false; // The game's output alone is hashed.
+        stream_.count=std::clamp(pictures.load(),1u,7u);
         mirror_.takeState(primary_,slot);
         stream_.split.take+=since(begin);
     }
@@ -222,10 +232,11 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
             else if(cameraTurn(*pairing,older->words,e->words)<0.906f) {++camera_cuts;stream_.paired=false;}
             else {
                 std::size_t refused=0,words=0;
-                blendVif1(blended_,*pairing,older->words,e->words,scan_replay?1.0f:0.5f,&words,nullptr,&refused);mid=true;
+                blendVif1(blended_,*pairing,older->words,e->words,scan_replay?1.0f:1.0f/float(stream_.count+1),&words,nullptr,&refused);mid=true;
                 refused_pairs+=refused;blended_words+=words;
                 if(!sameScene(refused,pairing->pairs.size())) {++scene_changes;stream_.paired=false;mid=false;} // vu/vif1_blend.h
             }
+            if(mid && stream_.count>1)stream_.pairings.push_back(std::move(pairing));
         } else stream_.paired=false;
         const auto run_begin=Clock::now();
         stream_.split.blend+=std::chrono::duration<double>(run_begin-blend_begin).count();
@@ -259,8 +270,12 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
         if(finished.fight && stream_.paired && !stream_.older.empty() && stream_.next==stream_.older.size()) {
             picture_=mirror_.vsync(job.privileged,job.crt_mode,job.field);
             ready=picture_.first!=0;
-            if(ready)mirror_.holdPicture(unsigned(job.id%GpuGsBackend::held_slots)); // Shown a field later in delayed fights.
-            if(ready && on_picture)on_picture(job.id);
+            if(ready) {
+                first_picture_=picture_;
+                mirror_.holdPicture(unsigned(job.id%GpuGsBackend::held_slots)); // Shown a field later in delayed fights.
+                markReady(job.id);
+                if(on_picture)on_picture(job.id,1,stream_.count);
+            }
         }
         if(ready) {
             ++drawn;
@@ -270,18 +285,57 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
             split.take+=stream_.split.take;split.blend+=stream_.split.blend;split.run+=stream_.split.run;
             split.finish+=stream_.split.finish+finishing;
             split.processor+=stream_.split.processor+threadProcessorSeconds()-begin_processor;
+            if(on_picture && stream_.count>1 && stream_.pairings.size()==stream_.older.size())drawOthers(finished,job,took);
         } else ++(finished.fight?unpaired:not_fights);
     } else {
         if(!replay_only)++(finished.fight?unpaired:not_fights);
         for(std::size_t n=0;n<finished.used;++n)finished.events[n].eachOutput([this](std::span<const std::uint8_t> data){send(data);});
         mirror_.submit();
-        if(replay_only) {picture_=mirror_.vsync(job.privileged,job.crt_mode,job.field);ready=picture_.first!=0;}
+        if(replay_only) {picture_=mirror_.vsync(job.privileged,job.crt_mode,job.field);ready=picture_.first!=0;first_picture_=picture_;}
     }
     dumpFrame(job.field);
     {std::lock_guard<std::mutex> hold(lock_);free_.push_back(std::move(previous_));}
     previous_=std::move(finished);
     previous_.start.reset(); // Only the newer frame's start is used.
     return ready;
+}
+
+// On the thread, after the first in-between picture of a job: the others, at k/(count+1) for k from 2, each drawn from
+// the main renderer's state as the frame started and handed over at once. One that would be ready later than half an
+// interval after its time (the job's flip plus k intervals) is left out; the next may still fit.
+void InBetweenFrames::drawOthers(const Frame& frame,const Job& job,double first_seconds) {
+    using Clock=std::chrono::steady_clock;
+    const unsigned count=stream_.count;
+    const std::chrono::duration<double> interval(frame_seconds/double(count+1));
+    if(other_seconds_==0)other_seconds_=first_seconds;
+    for(unsigned k=2;k<=count;++k) {
+        const auto due=job.at+std::chrono::duration_cast<Clock::duration>(interval*double(k));
+        if(Clock::now()+std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(other_seconds_))
+           >due+std::chrono::duration_cast<Clock::duration>(interval/2)) {++others_left_out;continue;}
+        const auto begin=Clock::now();
+        if(!drawAt(frame,job,float(k)/float(count+1)))return;
+        const double took=std::chrono::duration<double>(Clock::now()-begin).count();
+        other_seconds_=0.8*other_seconds_+0.2*took;
+        ++others_drawn;++drawn;drawing_seconds+=took;slowest_seconds=std::max(slowest_seconds,took);
+        on_picture(job.id,k,count);
+    }
+}
+
+bool InBetweenFrames::drawAt(const Frame& frame,const Job& job,float t) {
+    mirror_.takeState(primary_,frame.slot);
+    Vif1 vif1(*frame.start);vif1.vu.hash_kicks=false;
+    const Vu1::Kick to_gs=[this](std::span<const std::uint8_t> data){send(data);};
+    std::size_t m=0;
+    for(std::size_t n=0;n<frame.used;++n) {
+        const auto& e=frame.events[n];
+        if(!e.vif1) {e.eachOutput([this](std::span<const std::uint8_t> data){send(data);});continue;}
+        if(m>=stream_.pairings.size() || !stream_.pairings[m])return false;
+        blendVif1(blended_,*stream_.pairings[m],stream_.older[m]->words,e.words,t);++m;
+        vif1.run(blended_,to_gs,to_gs);
+    }
+    mirror_.submit();
+    picture_=mirror_.vsync(job.privileged,job.crt_mode,job.field);
+    return picture_.first!=0;
 }
 
 void InBetweenFrames::dumpFrame(unsigned flip) {

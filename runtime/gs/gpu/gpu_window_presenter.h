@@ -11,8 +11,9 @@
 // work is done, not when it is presented, and a picture of a frame just drawn is done about 8.5 ms after
 // one drawn ahead (a 60 fps fight at 16x with HD, 2026-11-03), so pictures presented a field apart appeared
 // 10 and 24 ms apart. A picture shown on its own is presented a steady time after it was handed over, as
-// late as nearly all recent ones were done (usualCompletion); one scheduled a field after the last
-// (showPicture) a field after that one as presented.
+// late as nearly all recent ones were done (usualCompletion); an in-between picture of a fight (showPicture) its
+// time after the last picture of the game's own as presented: a field with 60 pictures a second, a quarter or an
+// eighth of a frame apart with 120 or 240, and left out when it would go out later than its time allows.
 // Built only with BT2_GPU_GS; used by gpu_gs_backend.cpp.
 #pragma once
 #include "host/window_presenter.h"
@@ -48,9 +49,13 @@ public:
     // The settings "VSync" (0 the port's choice, 1 on, 2 off) and "Variable refresh rate": from the next picture.
     // BT2_VSYNC and BT2_VARIABLE_REFRESH give the first.
     void setVsync(unsigned mode,bool variable_refresh) override {vsync_=mode|(variable_refresh?4u:0u);}
-    // From any thread: `picture` shown with the window's layout as last shown, `after` the picture before it was
-    // presented. False before any picture was shown (no layout yet).
-    bool showPicture(Vulkan::ImageHandle picture,std::chrono::steady_clock::duration after);
+    // From any thread: `picture` shown with the window's layout as last shown, `after` the last picture of the game's
+    // own (show) was presented; left out when it would go out more than `late` after that time. False before any
+    // picture was shown (no layout yet).
+    bool showPicture(Vulkan::ImageHandle picture,std::chrono::steady_clock::duration after,
+                     std::chrono::steady_clock::duration late=std::chrono::steady_clock::duration::max());
+    unsigned droppedLate() const {return dropped_late_;} // In-between pictures left out as late.
+    unsigned replacedInBetween() const {return replaced_in_between_;} // In-between pictures replaced while waiting.
     bool showAgain(const DisplayFrame& status) override;
     static constexpr unsigned thread_index=2; // The thread's command pools (gpu_gs_backend.h).
 private:
@@ -66,7 +71,9 @@ private:
         std::chrono::steady_clock::time_point due{}; // When it was handed over, or its presentAt time if later.
         bool free_run=false; // Handed over in a free run (freeRun): presented when done, not counted in usualCompletion.
         std::chrono::steady_clock::time_point present_at{}; // Presented no earlier (presentAt).
-        std::optional<std::chrono::steady_clock::duration> after_last; // Presented this long after the last (showPicture).
+        std::optional<std::chrono::steady_clock::duration> after_last; // Presented this long after the last main picture (showPicture).
+        std::chrono::steady_clock::duration late=std::chrono::steady_clock::duration::max(); // showPicture's.
+        bool main=false; // A picture of the game's own (show), which the in-between pictures are timed from.
     };
     // BT2_LATENCY_LOG=<path>: <path>.presents gets each present (its DXGI present count, when it was handed
     // over, when presented and when its copy was done on the GPU) and each present the display has shown
@@ -93,6 +100,8 @@ private:
     std::optional<Request> layout_; // The last picture's window, placement and status line (show), for showPicture.
     std::optional<Request> last_shown_; // The last picture presented, for showAgain.
     std::chrono::steady_clock::time_point last_present_{}; // On the thread: when the last picture was presented.
+    std::chrono::steady_clock::time_point last_main_present_{}; // On the thread: when the last main picture was.
+    std::atomic<unsigned> dropped_late_{0},replaced_in_between_{0};
     std::array<std::chrono::steady_clock::duration,120> completion_{};std::size_t completion_next_=0,completion_count_=0; // usualCompletion.
     std::thread thread_; // Last: it starts in the constructor.
 };

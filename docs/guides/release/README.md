@@ -91,8 +91,10 @@ the game plays.
   inside "data/textures" (data\textures on Windows). Then switch on HD
   textures in Settings > Graphics.
 - Resolution: 1x (640 x 448), 2x (1280 x 896) or 4x (2560 x 1792, in
-  fullscreen or a window taller than 896 pixels), and 60 fps battles.
-- The picture settings (resolution, aspect ratio, 60 fps battles, frame rate
+  fullscreen or a window taller than 896 pixels).
+- Battle frame rate: 30 (the original), 60, 120 or 240 pictures a second in
+  fights, drawn between the game's own frames; the fight is unchanged.
+- The picture settings (resolution, aspect ratio, battle frame rate, frame rate
   limit, VSync, variable refresh) change at once in the in-game menu (Escape),
   even in the middle of a fight.
 - Aspect ratio: 4:3 (the original), 16:9, 16:10, 21:9 or 32:9. The fight is

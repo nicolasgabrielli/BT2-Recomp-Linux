@@ -71,6 +71,9 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-05: fights at 120 and 240 pictures a second.** The setting "Battle frame rate" (30, 60, 120, 240) draws 1, 3
+  or 7 pictures between two of the fight's 30 frames a second, the fight itself unchanged; measured at 120 with every
+  picture on time and at 240 with 97.5% ([release plan](plans/launcher/LINUX_RELEASE_PLAN.md), "2b").
 - **2026-12-04 (night): picture settings change while the game runs.** The user's report on v0.3-linux: 21:9, a higher
   resolution and 60 fps chosen in the in-game menu did nothing until the next start. Now the resolution (1x, 2x, 4x),
   the aspect ratio, 60 fps battles, the frame rate limit, VSync and variable refresh change at once, also mid-fight
