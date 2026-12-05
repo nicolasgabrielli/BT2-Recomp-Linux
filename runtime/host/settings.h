@@ -15,8 +15,9 @@
 // The picture's shapes the player chooses (Settings::aspect): 4:3 is the game's own; the others are game patches
 // (ee/game_patches.h) that widen the game's view.
 struct AspectChoice {const char* name;unsigned width,height;const char* patch;};
+// "Screen" is the shape of the display the game is on (3440 x 1440, say): resolved by the runtime (probe/entry_probe.cpp).
 inline constexpr AspectChoice aspect_choices[]{{"4:3",4,3,nullptr},{"16:9",16,9,"widescreen"},{"16:10",16,10,"aspect-16:10"},
-                                               {"21:9",21,9,"aspect-21:9"},{"32:9",32,9,"aspect-32:9"}};
+                                               {"21:9",21,9,"aspect-21:9"},{"32:9",32,9,"aspect-32:9"},{"Screen",0,0,"aspect-screen"}};
 // Pictures shown at most per second (Settings::frame_limit; 0: as many as the game draws) and the display's refresh
 // (Settings::vsync: as the port chooses, waiting for it, or not waiting, which may tear).
 inline constexpr unsigned frame_limits[]{0,30,60,120,144,240};
@@ -124,7 +125,7 @@ struct Settings {
             else if(key=="aspect_ratio") {
                 s.aspect=std::size(aspect_choices);
                 for(unsigned n=0;n<std::size(aspect_choices);++n)if(value==aspect_choices[n].name)s.aspect=n;
-                if(s.aspect==std::size(aspect_choices))throw std::runtime_error("Setting aspect_ratio is not 4:3, 16:9, 16:10, 21:9 or 32:9: "+value);
+                if(s.aspect==std::size(aspect_choices))throw std::runtime_error("Setting aspect_ratio is not 4:3, 16:9, 16:10, 21:9, 32:9 or Screen: "+value);
             }
             else if(key=="frame_limit") {
                 s.frame_limit=number(0,1000);

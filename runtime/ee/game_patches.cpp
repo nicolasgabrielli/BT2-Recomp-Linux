@@ -1,6 +1,10 @@
 #include "ee/game_patches.h"
 #include <algorithm>
 #include <bit>
+#include <cstdio>
+#include <deque>
+#include <mutex>
+#include <numeric>
 #include <cstring>
 #include <sstream>
 #include <stdexcept>
@@ -50,12 +54,30 @@ const std::vector<GamePatch>& patchTable() {
     };
     return table;
 }
+
+// Any other shape (the setting "Screen": the display's own, such as 3440 x 1440): its patch made when first asked for, kept
+// for the rest of the run (its words and name in storage that does not move).
+const GamePatch& madeAspectPatch(unsigned width,unsigned height) {
+    static std::mutex lock;static std::deque<std::vector<GamePatchWord>> words;static std::deque<std::string> names;static std::deque<GamePatch> made;
+    std::lock_guard hold(lock);
+    for(const auto& patch:made)if(patch.aspect_width==width && patch.aspect_height==height)return patch;
+    words.push_back(aspectWords(width,height));
+    names.push_back("aspect-"+std::to_string(width)+":"+std::to_string(height));
+    made.push_back(GamePatch{names.back(),"The screen's shape (the 16:9 patch's words scaled)",words.back(),width,height});
+    return made.back();
+}
 }
 
 std::span<const GamePatch> gamePatches() {return patchTable();}
 
 const GamePatch& gamePatch(std::string_view name) {
     for(const auto& patch:patchTable())if(patch.name==name)return patch;
+    // "aspect-<width>:<height>": the patch for that shape.
+    if(name.starts_with("aspect-")) {
+        unsigned width=0,height=0;
+        if(std::sscanf(std::string(name.substr(7)).c_str(),"%u:%u",&width,&height)==2)
+            if(const GamePatch* patch=aspectPatch(width,height))return *patch;
+    }
     std::string known;
     for(const auto& patch:patchTable())known+=(known.empty()?"":", ")+std::string(patch.name);
     throw std::runtime_error("Unknown game patch \""+std::string(name)+"\" (there are: "+known+")");
@@ -84,8 +106,14 @@ void revertGamePatch(std::span<std::uint8_t> memory,const GamePatch& patch) {
 }
 
 const GamePatch* aspectPatch(unsigned width,unsigned height) {
-    for(const auto& patch:patchTable())if(patch.aspect_width==width && patch.aspect_height==height)return &patch;
-    return nullptr;
+    if(!width || !height)return nullptr;
+    const unsigned common=std::gcd(width,height);width/=common;height/=common;
+    if(width*3==height*4)return nullptr; // 4:3, the game's own.
+    // The table's shapes by their ratio (21:9 is 7:3 reduced).
+    for(const auto& patch:patchTable())if(std::uint64_t(patch.aspect_width)*height==std::uint64_t(patch.aspect_height)*width)return &patch;
+    if(width<height || width>4*height)
+        throw std::runtime_error("No aspect ratio patch for "+std::to_string(width)+":"+std::to_string(height)+" (shapes from 1:1 to 4:1 have one)");
+    return &madeAspectPatch(width,height);
 }
 
 std::vector<const GamePatch*> parseGamePatches(std::string_view list) {

@@ -270,12 +270,18 @@ inline MenuScreen graphics(MenuHost& host,Settings& s,std::function<void()> chan
     samples.note="How sharp the game is drawn: 4x is 2560 x 1792 (in a window or screen taller than 896 pixels; else 2x). Higher needs a stronger graphics card. Applies at once.";
     screen.entries.push_back(samples);
     MenuEntry aspect;aspect.label="Aspect ratio";
-    aspect.value=[&s]{return std::string(aspect_choices[s.aspect].name)+(s.aspect==0?" (original)":"");};
+    aspect.value=[&s,&host] {
+        if(!aspect_choices[s.aspect].width) { // "Screen": the display's own shape.
+            const auto [width,height]=host.window().screenSize();
+            return "Screen ("+std::to_string(width)+" x "+std::to_string(height)+")";
+        }
+        return std::string(aspect_choices[s.aspect].name)+(s.aspect==0?" (original)":"");
+    };
     aspect.adjust=[&s,changed](int direction) {
         const unsigned count=unsigned(std::size(aspect_choices));
         s.aspect=(s.aspect+count+(direction>0?1u:count-1u))%count;changed();
     };
-    aspect.note="Wider screens: the game draws a wider view of the fight and the map, not stretched; menus and the HUD are. Applies at once.";
+    aspect.note="Wider screens: the game draws a wider view of the fight and the map, not stretched; menus and the HUD are. Screen: exactly your screen's shape (ultrawide 3440 x 1440 and others). Applies at once.";
     screen.entries.push_back(aspect);
     MenuEntry battle;battle.label="Battle frame rate";
     battle.value=[&s]{return std::to_string(s.battle_fps)+" fps"+(s.battle_fps==30?" (original)":"");};

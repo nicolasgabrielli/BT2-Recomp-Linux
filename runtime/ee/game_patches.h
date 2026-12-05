@@ -22,7 +22,8 @@ void applyGamePatch(std::span<std::uint8_t> memory,const GamePatch& patch);
 // Puts the patch's original words back where its patched ones are (the in-game menu changing the aspect ratio while the
 // game runs); words holding something else are left as they are.
 void revertGamePatch(std::span<std::uint8_t> memory,const GamePatch& patch);
-// The aspect ratio patch for a shape (16:9, 21:9...), or null for 4:3 and shapes without one.
+// The aspect ratio patch for a shape (16:9, 21:9, or any other from 1:1 to 4:1, such as a screen's 3440 x 1440, made
+// when first asked for; also by the name "aspect-<width>:<height>"), or null for 4:3. Other shapes stop with the reason.
 const GamePatch* aspectPatch(unsigned width,unsigned height);
 // A comma-separated list of names (BT2_GAME_PATCHES), each applied once; an empty list applies none.
 std::vector<const GamePatch*> parseGamePatches(std::string_view list);

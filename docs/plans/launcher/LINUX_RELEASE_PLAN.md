@@ -17,7 +17,8 @@ recompiled code on paraLLEl-GS. Features are taken over by what they do for the 
 | Releases for Linux and Windows, built in a container (glibc 2.35+) | Linux: `tools/build/release_linux.py` (Ubuntu 22.04 container, SDL3 shipped). Windows: `tools/build/package.py` | 1 |
 | A setup window: choose the disc image, it is checked, Play | The launcher's Play asks for the disc image the first time (the desktop's file dialog), checks it is SLUS-21441 and links it into `data`; `install.sh` puts the game in the applications menu | 1 |
 | Internal resolution 1x to 8x | "Resolution": 1x (640 x 448), 2x (1280 x 896), 4x (2560 x 1792), each also with smoother edges; changed while the game runs | 2, done |
-| 4:3, 16:9, 21:9 and wider, the fight not stretched | 4:3, 16:9, 16:10, 21:9, 32:9 (the setting "Aspect ratio"): the fight and the story map wider, menus and the HUD stretched | 2, done |
+| 4:3, 16:9, 21:9 and wider, the fight not stretched | 4:3, 16:9, 16:10, 21:9, 32:9 and "Screen" (the display's own shape, 3440 x 1440 say): the fight and the story map wider, menus and the HUD stretched | 2, done |
+| Menus at their true shape (Widescreen, beta) or 4:3 with side bars | To do: the HUD and menus not stretched | 2c |
 | Frame rate meter | The setting "Frame rate display" | done before |
 | (FPS limit) | "Frame rate limit": 30, 60, 120, 144 or 240 pictures a second at most, or none; "VSync": auto, on, off | 2, done |
 | Smooth motion: 60, 120 or 240 pictures a second in fights | "Battle frame rate": 30, 60, 120 or 240 (1, 3 or 7 pictures between two frames), changed while the game runs | 2b, done |
@@ -126,6 +127,22 @@ were taken at the start only). Now the menu's every change goes to the runtime (
   hash `aeff76be1011da3b`; installed into a throwaway home from the archive, the runtime ran to its 600-flip budget.
   The updater offers it to v0.3-linux (a different tag). Release notes:
   [RELEASE_NOTES_v0.3.1-linux.md](../../guides/release/RELEASE_NOTES_v0.3.1-linux.md). Publishing: the user's word.
+
+### The screen's own shape (2026-12-05)
+
+The user's display is 3440 x 1440 (43:18, wider than 21:9). "Screen" in "Aspect ratio" takes the shape of the display the
+window is on (`ViewerWindow::screenSize`); `aspectPatch` makes the patch for any shape from 1:1 to 4:1 when first asked
+for (the table's shapes matched by ratio, others named `aspect-<w>:<h>` and kept), and the runtime resolves
+`aspect-screen` from the display. Checked: a fight in fullscreen switched to Screen at 4x: the patch for 43:18, the
+scene in proportion; unit tests for 3440 x 1440, 1920 x 1080 (16:9's patch), 1024 x 768 (none) and refused shapes.
+
+### 2c: the HUD and menus not stretched
+
+At a wider shape the game's 2D (the fight's gauges and radar, the menus) is stretched with the picture. The fight's HUD
+is drawn last into the frame buffer as textured quads at fixed screen places, without depth test or writes; the radar
+copies the scene under it to a scratch buffer, draws there and back. To be found before a change: which path each kind
+of 2D draw takes (VU1, VIF1 DIRECT, PATH3), so the HUD and the menus can be told from effects placed in screen space
+from 3D positions, which must keep their places.
 
 ## Phase 3: the updater (2026-12-04)
 

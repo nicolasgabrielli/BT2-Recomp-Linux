@@ -100,10 +100,15 @@ public:
     // exists): the largest that fits, or one more when that is closer, which cuts a little off the
     // picture's edges.
     unsigned largestScale() const {
+        const auto [width,height]=screenSize();
+        return nearestScale(LONG(width),LONG(height),LONG(pictureWidth(640,448)),448);
+    }
+    // The size in pixels of the screen the window is on (the main screen before it exists): the aspect ratio "Screen".
+    std::pair<unsigned,unsigned> screenSize() const {
         MONITORINFO monitor{};monitor.cbSize=sizeof monitor;
         LONG width=GetSystemMetrics(SM_CXSCREEN),height=GetSystemMetrics(SM_CYSCREEN);
         if(hwnd_ && GetMonitorInfoA(MonitorFromWindow(hwnd_,MONITOR_DEFAULTTONEAREST),&monitor)) {width=monitor.rcMonitor.right-monitor.rcMonitor.left;height=monitor.rcMonitor.bottom-monitor.rcMonitor.top;}
-        return nearestScale(width,height,LONG(pictureWidth(640,448)),448);
+        return {unsigned(width),unsigned(height)};
     }
     // The window's size as a multiple of 640 x 448, or the whole screen without a border.
     void setLayout(unsigned scale,bool fullscreen) {

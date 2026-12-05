@@ -518,7 +518,8 @@ Each of these is also a player setting in the launcher.
   checking the live changes in a test run ([release plan](../plans/launcher/LINUX_RELEASE_PLAN.md), "Applied while
   the game runs").
 - **`BT2_GAME_PATCHES=<name>[,<name>]`** applies optional patches to the game after it is loaded
-  (`runtime/ee/game_patches.cpp`): `widescreen` (16:9) and `aspect-16:10`, `aspect-21:9`, `aspect-32:9`. Each patched word's
+  (`runtime/ee/game_patches.cpp`): `widescreen` (16:9) and `aspect-16:10`, `aspect-21:9`, `aspect-32:9`, or
+  `aspect-<width>:<height>` for any shape from 1:1 to 4:1 (`aspect-screen`: the display's). Each patched word's
   original is checked first. An instruction a patch changes must be listed in `config/game_patches.json`, so that
   `prepare_runtime.py` makes the generated code read it from memory; then run `prepare_runtime.py` and build.
 - **Window.** The window shows each picture through a swapchain (`gs/gpu/gpu_window_presenter.cpp`);

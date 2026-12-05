@@ -115,6 +115,10 @@ unsigned fight_waits = 0;
 bool counting = false;
 }
 
+// The aspect ratio patch in the game's memory (the start's BT2_GAME_PATCHES, then the in-game menu's), taken off again when
+// the shape changes.
+const GamePatch* applied_aspect = nullptr;
+
 // "Low input lag" (BT2_LOW_INPUT_LAG=1, the setting; host/early_picture.h): the picture after a flip goes out at the end
 // of the flip's field instead of at the next flip.
 namespace low_lag {
@@ -479,9 +483,18 @@ int main(int argc, char** argv) {
         // the run stops until the window is closed. Closing the window during a run ends the process.
         const char* scale = std::getenv("BT2_VIEWER_SCALE");
         static ViewerWindow viewer(scale && std::string_view(scale) == "stretch" ? ViewerWindow::Scaling::Stretch : ViewerWindow::Scaling::Integer);
+        // BT2_GAME_PATCHES, its "aspect-screen" (the aspect ratio "Screen") made the patch of the screen's own shape.
+        static const std::string game_patches = [] {
+            const char* list = std::getenv("BT2_GAME_PATCHES");
+            std::string text = list ? list : "";
+            if (const auto at = text.find("aspect-screen"); at != std::string::npos) {
+                const auto [width, height] = viewer.screenSize();
+                text.replace(at, std::string_view("aspect-screen").size(), "aspect-" + std::to_string(width) + ":" + std::to_string(height));
+            }
+            return text;
+        }();
         {   // An aspect ratio patch (16:9, 21:9...) draws the game wider; the window shows it so.
-            const char* patches = std::getenv("BT2_GAME_PATCHES");
-            for (const GamePatch* patch : parseGamePatches(patches ? patches : "")) if (patch->aspect_width) viewer.setAspect(patch->aspect_width, patch->aspect_height);
+            for (const GamePatch* patch : parseGamePatches(game_patches)) if (patch->aspect_width) viewer.setAspect(patch->aspect_width, patch->aspect_height);
             // BT2_PICTURE_LIMIT=<pictures a second> (the setting "Frame rate limit"): pictures beyond it are not shown.
             if (const char* limit = std::getenv("BT2_PICTURE_LIMIT")) viewer.setPictureLimit(static_cast<unsigned>(std::stoul(limit)));
         }
@@ -749,10 +762,13 @@ int main(int argc, char** argv) {
                     } catch (const std::exception& e) {std::cerr << "Resolution: " << e.what() << std::endl;}
                 }
                 const AspectChoice& aspect = aspect_choices[s.aspect];
+                // "Screen": the shape of the display the window is on.
+                const auto [aspect_width, aspect_height] = aspect.width ? std::pair{aspect.width, aspect.height} : viewer.screenSize();
                 try {
-                    for (const auto& patch : gamePatches()) if (patch.aspect_width) revertGamePatch(runtime.memory(), patch);
-                    if (const GamePatch* patch = aspectPatch(aspect.width, aspect.height)) applyGamePatch(runtime.memory(), *patch);
-                    viewer.setAspect(s.aspect ? aspect.width : 0, s.aspect ? aspect.height : 0);
+                    if (applied_aspect) revertGamePatch(runtime.memory(), *applied_aspect);
+                    applied_aspect = aspectPatch(aspect_width, aspect_height);
+                    if (applied_aspect) applyGamePatch(runtime.memory(), *applied_aspect);
+                    viewer.setAspect(s.aspect ? aspect_width : 0, s.aspect ? aspect_height : 0);
                 } catch (const std::exception& e) {std::cerr << "Aspect ratio: " << e.what() << std::endl;}
                 viewer.setPictureLimit(s.frame_limit);
                 viewer.setVsync(s.vsync, s.variable_refresh);
@@ -769,7 +785,7 @@ int main(int argc, char** argv) {
                         in_between->pictures = sixty_fps::pictures; // From the next frame.
                 } catch (const std::exception& e) {std::cerr << "Battle frame rate: " << e.what() << std::endl;}
                 std::cerr << "Picture settings at flip " << runtime.gs_display_flips << ": " << super_sampling << " samples per pixel, aspect "
-                          << aspect.name << ", frame rate limit " << s.frame_limit << ", VSync " << vsync_modes[s.vsync]
+                          << aspect.name << " (" << aspect_width << ":" << aspect_height << "), frame rate limit " << s.frame_limit << ", VSync " << vsync_modes[s.vsync]
                           << (s.variable_refresh ? " with variable refresh" : "") << ", battles at " << (in_between ? 30u * (in_between->pictures + 1) : 30u) << " fps" << std::endl;
             };
             if (player && !std::getenv("BT2_NET")) player->on_picture_settings = apply_picture_settings;
@@ -1098,8 +1114,10 @@ int main(int argc, char** argv) {
             std::cerr << "VIF1 replacement at flip " << at_flip << ": " << replacements.size() << " transfers" << std::endl;
         }
         // BT2_GAME_PATCHES=<name>[,<name>]: the player's optional patches of the executable (ee/game_patches.h).
-        if (const char* list = std::getenv("BT2_GAME_PATCHES"))
-            for (const GamePatch* patch : parseGamePatches(list)) {applyGamePatch(runtime.memory(), *patch);std::cerr << "Game patch: " << patch->name << std::endl;}
+        for (const GamePatch* patch : parseGamePatches(game_patches)) {
+            applyGamePatch(runtime.memory(), *patch);std::cerr << "Game patch: " << patch->name << std::endl;
+            if (patch->aspect_width) applied_aspect = patch;
+        }
         loadStartupEvidence(runtime,argv);
         constexpr std::uint32_t zero_start=startup_zero_start,zero_end=startup_zero_end;
         runtime.expectStartupZeroRegion(zero_start, zero_end);

@@ -46,6 +46,14 @@ int main() {
     applyGamePatch(other,wide);
     check(word(other,wide.words[0].address)==wide.words[0].patched,"another shape applies after it");
     check(aspectPatch(21,9)==&ultra && aspectPatch(16,9)==&wide && !aspectPatch(4,3),"each shape's patch by its shape");
+    // Any other shape (the setting "Screen"): made from the reduced ratio and kept; sizes in pixels reduce to it.
+    const GamePatch* screen=aspectPatch(3440,1440);
+    check(screen && screen->name=="aspect-43:18" && screen->aspect_width==43 && screen->aspect_height==18,"3440 x 1440 is 43:18");
+    check(aspectPatch(43,18)==screen && &gamePatch("aspect-43:18")==screen,"the same patch again, also by its name");
+    check(aspectPatch(1920,1080)==&wide && !aspectPatch(1024,768),"a 16:9 or 4:3 screen takes the table's patch or none");
+    check(screen->words[2].patched==std::bit_cast<std::uint32_t>(float(double(std::bit_cast<float>(screen->words[2].original))*(43.0*3/(18.0*4)))),
+          "the story map's width scaled by the screen's shape over 4:3");
+    check(throws([&]{aspectPatch(9,16);}) && throws([&]{aspectPatch(5,1);}),"shapes taller than square or wider than 4:1 are refused");
     std::vector<std::uint8_t> small(16);
     check(throws([&]{applyGamePatch(small,wide);}),"an address outside the memory is refused");
     std::cout<<"Game patch tests passed\n";

@@ -93,7 +93,7 @@ All of these are optional. Turn them on in the launcher, or in the in-game menu 
 | --- | --- |
 | **HD textures** | Replaces the game's textures with sharper ones from a PCSX2 texture pack. The fighters' bodies get HD textures too, lit by the game as usual. Supported pack: [Sal9im's AI-upscaled pack](https://gbatemp.net/threads/dragon-ball-z-tenkaichi-budokai-2-slus-21441-ai-upscaled-texture-pack.658938/) (not included). Put its folder in `data/textures`. |
 | **Resolution** | 1x (the PS2's 640 x 448), 2x (1280 x 896) or 4x (2560 x 1792), each also with smoother edges (super-sampling: each pixel drawn 2 to 16 times). 4x needs fullscreen or a window taller than 896 pixels; on a 4K screen the 4x picture is scaled up to fill it. |
-| **Aspect ratio** | 4:3 (the original), 16:9, 16:10, 21:9 or 32:9: fights, cut-scenes and the story map are shown wider, not stretched. The menus and the gauges are stretched. |
+| **Aspect ratio** | 4:3 (the original), 16:9, 16:10, 21:9, 32:9, or Screen (exactly your screen's shape, such as an ultrawide 3440 x 1440): fights, cut-scenes and the story map are shown wider, not stretched. The menus and the gauges are stretched. |
 | **Frame rate limit and VSync** | At most 30, 60, 120, 144 or 240 pictures a second (or no limit), and VSync Auto, On or Off. The game keeps its own speed either way. |
 | **Battle frame rate** | 30 (the original), 60, 120 or 240 pictures a second in fights: pictures drawn between the game's 30 frames a second. The fight itself still runs exactly as on the PS2. 120 and 240 need a display that fast and a strong PC; at most the frame rate limit. |
 | **Fast loading** | Shorter loading screens. On by default. |

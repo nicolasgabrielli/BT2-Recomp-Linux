@@ -102,13 +102,18 @@ public:
     // The multiple of 640 x 448 nearest to the screen the window is on (the main screen before it exists): the largest
     // that fits, or one more when that is closer, which cuts a little off the picture's edges.
     unsigned largestScale() const {
+        const auto [width,height]=screenSize();
+        return nearestScale(int(width),int(height),int(pictureWidth(640,448)),448);
+    }
+    // The size in pixels of the screen the window is on (the main screen before it exists): the aspect ratio "Screen".
+    std::pair<unsigned,unsigned> screenSize() const {
         sdlStart(SDL_INIT_VIDEO);
         const SDL_DisplayID display=window_?SDL_GetDisplayForWindow(window_):SDL_GetPrimaryDisplay();
-        int width=1920,height=1080;
+        unsigned width=1920,height=1080;
         if(const SDL_DisplayMode* mode=display?SDL_GetDesktopDisplayMode(display):nullptr) {
-            width=int(mode->w*std::max(mode->pixel_density,1.0f));height=int(mode->h*std::max(mode->pixel_density,1.0f));
+            width=unsigned(float(mode->w)*std::max(mode->pixel_density,1.0f));height=unsigned(float(mode->h)*std::max(mode->pixel_density,1.0f));
         }
-        return nearestScale(width,height,int(pictureWidth(640,448)),448);
+        return {width,height};
     }
     // The window's size as a multiple of 640 x 448, or the whole screen without a border.
     void setLayout(unsigned scale,bool fullscreen) {
