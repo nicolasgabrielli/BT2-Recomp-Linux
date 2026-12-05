@@ -7,6 +7,7 @@
 #include "host/disc_chooser.h"
 #include "host/game_folders.h"
 #include "host/menu_host.h"
+#include "host/updater.h"
 #include <algorithm>
 #include <memory>
 #include <vector>
@@ -26,6 +27,8 @@ public:
     // "Choose disc image" (host/disc_chooser.h): the player's choice of a disc image, nothing when cancelled. The desktop's
     // file dialog where there is one (Linux); unset elsewhere, and the data folder is the way in. Tests put a stand-in here.
     std::function<std::optional<std::filesystem::path>()> choose_disc;
+    // A release's updater (host/updater.h); none in a build of the repository and in tests.
+    Updater* updater=nullptr;
 
     // Opens the first screen. Also picks what there is only one of: the only disc image in data, and
     // a card of saves when none is in the slot.
@@ -41,6 +44,11 @@ public:
     }
     // Called while the menu runs: the open list screen is built again when the folder changed.
     void refresh() {
+        // An update found while the first screen is up: the screen offers it.
+        if(updater && updater->state()!=update_state_) {
+            update_state_=updater->state();
+            if(host_.menu.depth()==1 && updateShown()!=update_entry_)reopen(mainScreen());
+        }
         const auto discs=folders_.discImages(),cards=folders_.cards(),images=folders_.cardImages();
         const bool changed=discs!=discs_ || cards!=cards_ || images!=images_;
         discs_=discs;cards_=cards;images_=images;
@@ -60,6 +68,12 @@ private:
     std::vector<std::string> discs_,cards_,images_;
     std::string notice_; // How the last online battle ended, shown on the online page.
     std::string disc_result_; // What the last "Choose disc image" found (a disc that is not the game says why).
+    Updater::State update_state_=Updater::State::Off;bool update_entry_=false; // The updater's state last seen; the first screen shows an Update entry.
+
+    bool updateShown() const {
+        const auto s=updater?updater->state():Updater::State::Off;
+        return s==Updater::State::Available || s==Updater::State::Downloading || s==Updater::State::Ready || s==Updater::State::Failed;
+    }
 
     void changed() {if(on_change)on_change();settings_.save(settings_path_);}
     void pickDefaults() {
@@ -120,6 +134,15 @@ private:
             return "Memory card: "+(c.empty()?std::string("a new card"):utf8(c.filename()));
         };
         main.entries.push_back(play);
+        // A newer release (host/updater.h): download it, then restart into it.
+        update_entry_=updateShown();
+        if(update_entry_) {
+            MenuEntry update=menuAction("Update",[this] {
+                if(updater->state()==Updater::State::Ready)updater->restart();else updater->download();
+            },"Downloads the newer version and checks it is the publisher's; then press again to restart into it. Saves, settings and the disc stay.");
+            update.value=[this]{return updater->status();};
+            main.entries.push_back(update);
+        }
         main.entries.push_back(menuAction("Online battle",[this]{host_.menu.open(onlineScreen());},"1P vs 2P with a player on another PC: one hosts, the other joins with the host's code."));
         main.entries.back().available=[this]{return discReady();};
         const std::function<void()> apply=[this]{changed();};
@@ -141,6 +164,8 @@ private:
         MenuEntry card=openList("Memory card",List::Cards,"The memory cards in the saves folder next to the program.");
         card.value=[this]{const auto c=folders_.card(settings_);return c.empty()?std::string("a new card"):utf8(c.filename());};
         entries.push_back(card);
+        if(updater)entries.push_back(menu_screens::toggle("Check for updates",settings_.check_updates,[this]{changed();},
+            "When the launcher starts, it asks GitHub whether a newer version is out, and offers it on the first screen."));
         return entries;
     }
     // Both PCs start fresh into the game's Dueling screen with every fighter unlocked; no save is used, and each player
@@ -259,7 +284,7 @@ private:
 };
 
 inline LauncherResult runLauncher(Settings& settings,const std::string& settings_path,const GameFolders& folders,ViewerWindow& window,HostInput& input,
-                                  bool online=false,std::string notice={}) {
+                                  bool online=false,std::string notice={},Updater* updater=nullptr) {
     MenuHost host(window,input);
     host.setLogo(folders.logo());
     const auto apply=[&] {
@@ -269,6 +294,7 @@ inline LauncherResult runLauncher(Settings& settings,const std::string& settings
     apply();
     Launcher launcher(settings,settings_path,folders,host);
     launcher.on_change=apply;
+    launcher.updater=updater;
     launcher.open(online,std::move(notice));
     host.every(500,[&]{launcher.refresh();});
     if(!host.run("BT2 Recomp - launcher"))return LauncherResult::Quit;

@@ -6,7 +6,11 @@
    glibc 2.35 and newer) into build/release-linux, with libstdc++ linked in and SDL3 shipped in lib/;
 2. runs the unit tests there, and the gate's battle run with the result on this PC: its VU1 hash must equal the
    recorded baseline, so the release plays exactly as the developer's build does;
-3. packages it (tools/build/package.py --build build/release-linux): dist/BT2-Recomp-<version>-linux-x64.tar.gz.
+3. packages it (tools/build/package.py --build build/release-linux): dist/BT2-Recomp-<version>-linux-x64.tar.gz;
+4. signs it with the release key (tools/build/release_key.py) into <archive>.sig, which the updater checks.
+
+Build a release from a tagged commit (git tag v0.3.0-linux): the version the programs report and the archive's name are
+the tag, and only such builds update themselves. Publishing is a separate, deliberate step: the command is printed.
 
 Needs Podman (rootless) and the game's code generated in this checkout (docs/guides/BUILDING.md, step 5). The image is
 built once and named by its Containerfile's hash. Progress goes to work/logs/release-linux-<time>.log.
@@ -51,6 +55,15 @@ def main():
             [sys.executable,str(ROOT/'tools/gate/battle_run.py'),'--disc',str(a.disc.resolve()),'--build',BUILD,
              '--report',str(ROOT/'work/bt2-generation/release-battle.json')])
         run('packaging',[sys.executable,str(ROOT/'tools/build/package.py'),'--build',BUILD])
-    print((log_path.read_text(encoding='utf-8').strip().splitlines() or [''])[-1])
+        version=subprocess.run(['git','describe','--tags','--always','--dirty'],cwd=ROOT,capture_output=True,text=True,check=True).stdout.strip()
+        archive=ROOT/'dist'/f'BT2-Recomp-{version}-linux-x64.tar.gz'
+        sys.path.insert(0,str(ROOT/'tools/build'));import release_key
+        if release_key.KEY.exists() and release_key.header_key()!=bytes(32):
+            run('signing',[sys.executable,str(ROOT/'tools/build/release_key.py'),'--sign',str(archive)])
+            signed=True
+        else:signed=False
+    print(f'{archive}' + (f'\n{archive}.sig' if signed else '\nNot signed (no release key: tools/build/release_key.py --create); the updater will not offer it.'))
+    if '-g' in version or version.endswith('-dirty'):print('This is a development build (not a tag): it will not update itself.')
+    elif signed:print(f'To publish: gh release create {version} "{archive}" "{archive}.sig" --title "{version}" --notes-file <notes>')
 
 if __name__=='__main__':main()

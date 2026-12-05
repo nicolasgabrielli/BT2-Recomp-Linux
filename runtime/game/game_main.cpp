@@ -11,6 +11,7 @@
 #include "host/launcher.h"
 #include "host/player_session.h"
 #include "host/program_path.h"
+#include "host/updater.h"
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -23,6 +24,13 @@
 #include <unistd.h>
 #include <cerrno>
 extern char** environ;
+#endif
+
+#ifndef BT2_VERSION
+#define BT2_VERSION ""
+#endif
+#ifndef BT2_UPDATE_REPOSITORY
+#define BT2_UPDATE_REPOSITORY ""
 #endif
 
 namespace {
@@ -263,6 +271,9 @@ int run(const std::string& arguments) {
         std::error_code error;
         bool launcher=!fs::is_regular_file(settings_path,error) || !folders.configured(settings);
 #endif
+        // A release (no repository above the programs) checks for a newer one while the launcher shows (host/updater.h).
+        std::unique_ptr<Updater> updater;
+        if(root==programFolder())updater=std::make_unique<Updater>(programFolder(),BT2_VERSION,BT2_UPDATE_REPOSITORY,settings.check_updates);
         LauncherResult chosen=LauncherResult::Start; // Host or Join: the next run is an online battle.
         std::unique_ptr<ViewerWindow> window; // The launcher's, kept while the game runs (runGame).
         bool back_from_online=false;std::string online_notice; // The launcher opens on its online page, saying how it ended.
@@ -272,7 +283,7 @@ int run(const std::string& arguments) {
                 else window->setVisible(true);
                 HostInput input;
                 settings.save(settings_path.string());
-                chosen=runLauncher(settings,settings_path.string(),folders,*window,input,back_from_online,std::move(online_notice));
+                chosen=runLauncher(settings,settings_path.string(),folders,*window,input,back_from_online,std::move(online_notice),updater.get());
                 back_from_online=false;online_notice.clear();
                 if(chosen==LauncherResult::Quit)return 0;
             }

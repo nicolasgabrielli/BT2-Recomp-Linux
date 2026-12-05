@@ -40,8 +40,10 @@ Setting up on Linux
    your game's .iso file; it is checked and linked into the "data" folder
    (nothing is copied, so keep the .iso where it is).
 
-To update, unpack the new version and run its ./install.sh: your saves,
-settings and disc stay. To remove the game: ./install.sh --uninstall (your
+To update: when a newer version is out, the launcher offers "Update" on its
+first screen; press it, then press it again to restart into the new
+version. Or unpack the new version and run its ./install.sh. Either way
+your saves, settings and disc stay. To remove the game: ./install.sh --uninstall (your
 saves stay in ~/.local/share/bt2-recomp until you delete that folder).
 
 

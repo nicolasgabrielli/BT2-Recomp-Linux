@@ -44,7 +44,7 @@ You can turn on optional extras: HD textures, a sharper picture, wide aspect rat
    The game goes to `~/.local/share/bt2-recomp`, and **BT2 Recomp** appears in your applications menu (and a `bt2-recomp` command). No password is needed. You can also skip installing and start `./bt2-launcher` right there.
 3. **Start BT2 Recomp and choose Play.** The first time, a file window asks for your `.iso`. It is checked to be the right game and linked into the game's `data` folder (nothing is copied, so leave the `.iso` where it is).
 
-**Updating:** unpack the new version and run its `./install.sh`; your saves, settings and disc stay. **Removing:** `./install.sh --uninstall` (your saves stay in `~/.local/share/bt2-recomp` until you delete that folder).
+**Updating:** the launcher tells you when a newer version is out and installs it for you ("Update" on its first screen; the download's signature is checked first). You can also unpack the new version and run its `./install.sh`. Either way your saves, settings and disc stay. **Removing:** `./install.sh --uninstall` (your saves stay in `~/.local/share/bt2-recomp` until you delete that folder).
 
 **Controls:** keyboard, Xbox controllers, DualSense, DualShock 4, 8BitDo and the other gamepads SDL knows; every button can be changed under Settings, Controls. **Escape** (or the PS button) opens the menu in the game; hold **Tab** to fast-forward.
 

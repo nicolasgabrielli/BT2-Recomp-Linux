@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(BT2Recomp VERSION 0.1.0 LANGUAGES CXX)
+project(BT2Recomp VERSION 0.1.0 LANGUAGES C CXX)
 
 # Windows with MSVC (Visual Studio 2022), or Linux with GCC or Clang (docs/plans/linux/LINUX_PORT_PLAN.md).
 if(WIN32)
@@ -167,6 +167,28 @@ if(NOT EXISTS "${BT2_XXHASH_DIR}/xxhash.h")
 endif()
 set_source_files_properties(runtime/gs/textures/gs_texture_names.cpp PROPERTIES INCLUDE_DIRECTORIES "${BT2_XXHASH_DIR}")
 
+# Monocypher's Ed25519, the updater's check of a release's signature (host/release_check.h); fetch it with
+# tools/build/fetch_monocypher.py.
+set(BT2_MONOCYPHER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/work/dependencies/monocypher-ab2b16dd619a" CACHE PATH "Pinned Monocypher checkout")
+if(NOT EXISTS "${BT2_MONOCYPHER_DIR}/src/optional/monocypher-ed25519.h")
+    message(FATAL_ERROR "Run tools/build/fetch_monocypher.py first.")
+endif()
+add_library(bt2-monocypher STATIC "${BT2_MONOCYPHER_DIR}/src/monocypher.c" "${BT2_MONOCYPHER_DIR}/src/optional/monocypher-ed25519.c")
+target_include_directories(bt2-monocypher PUBLIC "${BT2_MONOCYPHER_DIR}/src" "${BT2_MONOCYPHER_DIR}/src/optional")
+# The version a build reports (git describe) and the GitHub repository its updater asks for releases (the origin remote's
+# owner and name): host/updater.h. A release build is configured anew, so its version is its tag.
+execute_process(COMMAND git describe --tags --always --dirty WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                OUTPUT_VARIABLE bt2_describe OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+execute_process(COMMAND git remote get-url origin WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                OUTPUT_VARIABLE bt2_origin OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+string(REGEX REPLACE "^.*github\\.com[:/]([^/]+/[^/]+)$" "\\1" bt2_repository "${bt2_origin}")
+string(REGEX REPLACE "\\.git$" "" bt2_repository "${bt2_repository}")
+if(bt2_repository STREQUAL bt2_origin)
+    set(bt2_repository "")
+endif()
+set(BT2_VERSION "${bt2_describe}" CACHE STRING "The version this build reports (git describe)")
+set(BT2_UPDATE_REPOSITORY "${bt2_repository}" CACHE STRING "The GitHub repository (owner/name) the updater asks for releases; empty: none")
+
 # Native translations of VU1 microprograms, when tools/vu1/translate_programs.py has generated them
 # (local, ignored); otherwise every program is interpreted. Tests always interpret.
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/vu1/vu1_native.cpp")
@@ -228,8 +250,17 @@ add_executable(bt2-frame-pacer-tests runtime/tests/frame_pacer_tests.cpp)
 bt2_target_defaults(bt2-frame-pacer-tests)
 bt2_host_libraries(bt2-frame-pacer-tests PRIVATE winmm)
 add_test(NAME frame-pacer COMMAND bt2-frame-pacer-tests)
-add_executable(bt2-menu-tests runtime/tests/menu_tests.cpp runtime/ee/guest_image.cpp) # The launcher checks disc images (host/disc_chooser.h).
+add_executable(bt2-menu-tests runtime/tests/menu_tests.cpp runtime/ee/guest_image.cpp runtime/host/release_check.cpp) # The launcher checks disc images (host/disc_chooser.h) and offers updates (host/updater.h).
 bt2_target_defaults(bt2-menu-tests)
+target_link_libraries(bt2-menu-tests PRIVATE bt2-monocypher)
+add_executable(bt2-release-check-tests runtime/tests/release_check_tests.cpp runtime/host/release_check.cpp)
+bt2_target_defaults(bt2-release-check-tests)
+target_link_libraries(bt2-release-check-tests PRIVATE bt2-monocypher)
+add_test(NAME release-check COMMAND bt2-release-check-tests)
+add_executable(bt2-updater-tests runtime/tests/updater_tests.cpp runtime/host/release_check.cpp)
+bt2_target_defaults(bt2-updater-tests)
+target_link_libraries(bt2-updater-tests PRIVATE bt2-monocypher)
+add_test(NAME updater COMMAND bt2-updater-tests)
 # The launcher's tests build its screens (host input, the logo) and read the logo from the sources.
 bt2_host_libraries(bt2-menu-tests PRIVATE winmm xinput hid setupapi windowscodecs)
 target_compile_definitions(bt2-menu-tests PRIVATE "BT2_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
@@ -243,8 +274,10 @@ add_test(NAME card-folder COMMAND bt2-card-folder-tests)
 # The player's programs (docs/plans/launcher/LAUNCHER_PLAN.md): settings and launcher, then the
 # runtime program as a child process. Small and quick to build; they hold no game code.
 foreach(bt2_player_program bt2-game bt2-launcher)
-    add_executable(${bt2_player_program} WIN32 runtime/game/game_main.cpp runtime/ee/guest_image.cpp)
+    add_executable(${bt2_player_program} WIN32 runtime/game/game_main.cpp runtime/ee/guest_image.cpp runtime/host/release_check.cpp)
     bt2_target_defaults(${bt2_player_program})
+    target_link_libraries(${bt2_player_program} PRIVATE bt2-monocypher)
+    target_compile_definitions(${bt2_player_program} PRIVATE "BT2_VERSION=\"${BT2_VERSION}\"" "BT2_UPDATE_REPOSITORY=\"${BT2_UPDATE_REPOSITORY}\"")
     bt2_host_libraries(${bt2_player_program} PRIVATE winmm xinput hid setupapi windowscodecs)
     # The launcher's logo goes into the assets folder next to the program, so it is always there.
     add_custom_command(TARGET ${bt2_player_program} POST_BUILD

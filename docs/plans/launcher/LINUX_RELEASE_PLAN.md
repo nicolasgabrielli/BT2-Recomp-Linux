@@ -25,7 +25,7 @@ recompiled code on paraLLEl-GS. Features are taken over by what they do for the 
 | Clashes counted by Square | "Beam struggles by buttons" | done before |
 | PCSX2 texture packs | "HD textures" | done before |
 | The settings over the game (F1, START + SELECT) | The in-game menu (Escape, the PS button, both sticks or Start + Select) | done before |
-| An updater: checks GitHub, downloads, checks the signature, restarts into the new version | To do | 3 |
+| An updater: checks GitHub, downloads, checks the signature, restarts into the new version | The same (Linux releases): `host/updater.h`, "Update" on the launcher's first screen | 3, done |
 | Stages and songs from outside the disc | To do | 4 |
 | Lua script mods drawing over the picture | To do | 4 |
 | Online: lobbies by a six-letter code through a matchmaking service, spectators, rollback, chat; Linux and Windows together | Online by a connection code, lockstep, no server; Linux and Windows apart (each refuses the other's program) | 5 |
@@ -68,14 +68,25 @@ developer's PC. 120 needs three pictures a frame and 240 seven: more than one th
 work: the blend at any fraction, several in-between renderers working at once, their pictures timed a quarter or an
 eighth of a frame apart. Measure first how far a second renderer thread goes.
 
-## Phase 3: the updater
+## Phase 3: the updater (2026-12-04)
 
-The game asks GitHub's API for this fork's newest release once per start (a setting turns it off); a newer one is
-announced in the launcher, downloaded in the background, its signature checked against a public key in the program
-(the release's key signs the archive; the private key stays with the user), and "Restart now" replaces the program's
-files (the old ones kept until the next start) and starts the new version. Saves, settings, the disc and texture packs
-are never touched. Needs: an HTTPS client (libcurl on Linux, WinHTTP on Windows), Ed25519 verification (a small pinned
-library), the release script signing its archive.
+- **What the player sees:** when the launcher of a release starts, it asks GitHub's API (`/repos/<owner>/<name>/releases/latest`,
+  the repository from the build's `origin` remote) whether a newer release is out; one is offered as "Update" on the first
+  screen. Pressing it downloads the archive and its signature, checks the signature, unpacks it; pressing again ("Ready")
+  swaps the program's files and starts the new launcher. "Check for updates" (Settings, Game files) turns the check off.
+- **What is safe:** only the program's files are swapped (the package's list, `Updater::program_files`); the disc, saves,
+  settings and texture packs are not among them. The old files stay as `<name>.old` until the next start, and a failed
+  swap puts them back. A development build (a version that is not a tag) never updates, nor a build in the repository.
+- **The signature:** Ed25519 (RFC 8032) by Monocypher 4.0.3 (pinned, `tools/build/fetch_monocypher.py`) against the public
+  key in `runtime/host/release_key.h`. `tools/build/release_key.py --create` makes the key (the private half in
+  `~/.config/bt2-recomp/`, never in the repository), `release_linux.py` signs each archive (`<archive>.sig`, 64 bytes).
+  With no key (all zero) the programs check for nothing.
+- **Downloads and unpacking** go through the system's `curl` and `tar`.
+- **Checked:** `bt2-release-check-tests` (RFC 8032's vectors, a changed message, key or signature refused, GitHub's answer
+  read, which builds offer a release) and `bt2-updater-tests` (from start to finish without the network: a signed archive
+  announced through `BT2_UPDATE_SOURCE`, found, downloaded, checked, swapped in, the new launcher started; another key's
+  archive refused with nothing changed; saves and settings untouched; the next start tidies).
+- **Open:** the user's key (`release_key.py --create`) and the first signed release; Windows (no release of this fork).
 
 ## Phase 4: mods
 
