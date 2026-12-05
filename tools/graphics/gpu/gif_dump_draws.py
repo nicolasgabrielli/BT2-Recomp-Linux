@@ -116,7 +116,8 @@ class Draws:
         self.touching_y = touching_y
         self.lines = []
         self.place = (0, 0)  # The current GIF tag: transfer record (from the dump's start), quadword.
-        self.sources = {}  # Transfer record -> the EE address of its data (--sources).
+        self.sources = {}  # Transfer record -> the EE address of its data and of its DMA tag (--sources).
+        self.vertex_record = 0  # The transfer record of the draw's last vertex (its source).
 
     def context(self):
         prim = self.regs.get('PRIM', 0)
@@ -156,7 +157,7 @@ class Draws:
         self.key = None
 
     def source_text(self):
-        source = self.sources.get(self.place[0])
+        source = self.sources.get(self.vertex_record)
         return '' if source is None else f" from {source[0]:#x} tag {source[1]:#x}"
 
     def vertex(self, x, y):
@@ -179,6 +180,7 @@ class Draws:
                 q = q or 1.0
                 texcoord = (s / q * (1 << bits(tex0, 26, 4)), t / q * (1 << bits(tex0, 30, 4)))
         self.vertices.append((x, y, texcoord))
+        self.vertex_record = self.place[0]
 
     def write(self, reg, value):
         name = REG.get(reg, f'reg{reg:#x}')

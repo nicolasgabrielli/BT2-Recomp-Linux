@@ -75,6 +75,19 @@ int main() {
             check(!hudLayout(other.bytes,state,copy),"a draw into another frame stays");
         }
         {
+            // The attacks' names: no depth test (TEST 0) and depth writes on, still the HUD's 2D.
+            Gif names;names.packedTag(2,1,0xE);names.ad(0x47,0);names.ad(0x4E,0);sprite(names,16,8,80,72);
+            check(hudLayout(names.bytes,state,copy),"a HUD draw writing depth without a depth test moves");
+        }
+        {
+            // A name of sprites from x 8 past the middle (one GIF tag, narrower than three quarters of the frame) moves as one
+            // piece to the left edge; the same sprites in tags of their own would each go to their nearer edge.
+            Gif name;name.packedTag(8,1,0x5,6);
+            for(int n=0;n<4;++n) {name.xyz2(8+n*70,93);name.xyz2(8+n*70+66,115);}
+            check(hudLayout(name.bytes,state,copy) && near(xAt(copy,16),8/stretch) && near(xAt(copy,16+7*16),(8+3*70+66)/stretch),
+                  "a name across the middle stays in one piece");
+        }
+        {
             // Not wider (stretch 1), or no scene drawn yet: nothing moves.
             Gif g;sprite(g,16,8,80,72);
             HudLayoutState same=state;same.stretch=1;

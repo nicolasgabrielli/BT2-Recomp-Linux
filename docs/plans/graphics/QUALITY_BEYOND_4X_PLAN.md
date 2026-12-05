@@ -108,7 +108,13 @@ is outside this project's rules (AGENTS.md). What can be taken is the result for
    map and other screens identical with and without; the scripted beam struggle (TOOLS.md) at 43:18: the button prompt's
    burst round at its player's edge, the attacks' names, "First Attack!" and the damage at their sides; 60 fps check mode
    exact at flips 1700 and 1800; unit tests (`hud-packets`). "HUD in proportion" is a setting again, on by default (its
-   earlier keys are ignored). Not yet looked at: super attacks' cut-ins, split-screen fights. Waiting for the user's look
-   in play.
+   earlier keys are ignored). Not yet looked at: super attacks' cut-ins, split-screen fights.
+   **The attacks' names (the user, 2026-12-05, a picture of the beam struggle: "still stretched"):** drawn apart by
+   0x109A20 (called from 0x111690 with the name's x) through the game's text drawer 0x2A0818, which story text goes
+   through from other callers; found with `BT2_DIRECT_SOURCES` (its draws' sources were one transfer off: fixed, a draw
+   is now named by its vertices' transfer) and a word watch. 0x109A20 is wrapped too; the HUD's draws need no depth-write
+   mask any more (the names come with TEST 0); a GIF tag narrower than three quarters of the frame is anchored whole by
+   its middle (a long name crossing the middle stays in one piece). Checked: the beam struggle's names in proportion at
+   43:18, story episode 0's scenes before the fight identical with and without, unit tests.
 6. **A hardware-rasterised GS renderer with any resolution and a scale per axis** (as PCSX2's): the largest path, only if
    1 and 2 fall short. The native fight passes are a start.

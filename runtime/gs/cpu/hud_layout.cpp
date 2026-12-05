@@ -9,7 +9,7 @@ bool hudLayout(std::span<const std::uint8_t> data,const HudLayoutState& state,st
     auto read=[&](std::size_t offset) {std::uint64_t v;std::memcpy(&v,data.data()+offset,8);return v;};
     // The registers that decide, followed through the transfer.
     std::uint64_t prim=regs[0x00],prmodecont=regs[0x1A],prmode=regs[0x1B];
-    std::array<std::uint64_t,2> frame{regs[0x4C],regs[0x4D]},test{regs[0x47],regs[0x48]},zbuf{regs[0x4E],regs[0x4F]},offset{regs[0x18],regs[0x19]},
+    std::array<std::uint64_t,2> frame{regs[0x4C],regs[0x4D]},test{regs[0x47],regs[0x48]},offset{regs[0x18],regs[0x19]},
                                scissor{regs[0x40],regs[0x41]};
     // Each vertex (its X is the low 16 bits of the XYZ write at `at`, 12.4 fixed point with the context's XYOFFSET; its Y
     // the next 16 bits in a register's form, bits 32 to 47 in PACKED's), the primitive and the GIF tag it belongs to,
@@ -30,7 +30,6 @@ bool hudLayout(std::span<const std::uint8_t> data,const HudLayoutState& state,st
         case 0x1B:prmode=value;break;
         case 0x4C:case 0x4D:frame[reg-0x4C]=value;break;
         case 0x47:case 0x48:test[reg-0x47]=value;break;
-        case 0x4E:case 0x4F:zbuf[reg-0x4E]=value;break;
         case 0x18:case 0x19:offset[reg-0x18]=value;break;
         case 0x40:case 0x41:scissor[reg-0x40]=value;break;
         default:break;
@@ -41,7 +40,7 @@ bool hudLayout(std::span<const std::uint8_t> data,const HudLayoutState& state,st
         std::uint16_t x,y;std::memcpy(&x,data.data()+at,2);std::memcpy(&y,data.data()+at+(packed?4:2),2);
         const auto ofx=std::uint16_t(offset[ctx]&0xFFFF),ofy=std::uint16_t((offset[ctx]>>32)&0xFFFF);
         const unsigned height=unsigned((scissor[ctx]>>48)&0x7FF)-unsigned((scissor[ctx]>>32)&0x7FF)+1;
-        vertices.push_back({at,(double(x)-double(ofx))/16.0,(double(y)-double(ofy))/16.0,group,tag_number,hudDraw(frame[ctx],test[ctx],zbuf[ctx],state.scene_frame),ofx,
+        vertices.push_back({at,(double(x)-double(ofx))/16.0,(double(y)-double(ofy))/16.0,group,tag_number,hudDraw(frame[ctx],test[ctx],state.scene_frame),ofx,
                             unsigned((frame[ctx]>>16)&0x3F)*64,height});
         if(per_group && ++in_group==per_group) {++group;in_group=0;}
     };
@@ -82,6 +81,11 @@ bool hudLayout(std::span<const std::uint8_t> data,const HudLayoutState& state,st
         for(const auto& v:vertices)
             if(v.hud && box[v.tag][2]-box[v.tag][0]>=0.9*v.width && box[v.tag][3]-box[v.tag][1]>=0.5*v.height)full_pass[v.tag]=true;
     }
+    // A GIF tag's 2D narrower than three quarters of the frame is one element (a name, a number): anchored as a whole by
+    // its middle, so a long name that crosses the frame's middle stays in one piece (both fighters' gauges together are
+    // wider).
+    std::vector<std::array<double,2>> extent(tag_number+1,{1e9,-1e9});
+    for(const auto& v:vertices)if(v.hud) {auto& e=extent[v.tag];e={std::min(e[0],v.x),std::max(e[1],v.x)};}
     // Each other primitive drawn wholly as 2D over the scene and narrower than 90% of the frame: anchored and narrowed.
     bool changed=false;
     for(std::size_t first=0;first<vertices.size();) {
@@ -93,7 +97,9 @@ bool hudLayout(std::span<const std::uint8_t> data,const HudLayoutState& state,st
         }
         const double width=vertices[first].width;
         if(hud && width>0 && hi-lo<0.9*width && bottom-top<0.5*vertices[first].height) {
-            const double centre=(lo+hi)/2;
+            const auto& element=extent[vertices[first].tag];
+            const bool whole=element[1]-element[0]<0.75*width;
+            const double centre=whole?(element[0]+element[1])/2:(lo+hi)/2;
             const double anchor=std::abs(centre-width/2)<=width/40?width/2:centre<width/2?0.0:width;
             if(!changed) {copy.assign(data.begin(),data.end());changed=true;}
             for(std::size_t v=first;v<last;++v) {

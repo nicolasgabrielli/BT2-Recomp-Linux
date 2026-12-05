@@ -4,7 +4,9 @@
 // DIRECT) and moves the pointer past it; some HUD parts are packets built once (the combo counter's) that a DMA tag
 // written there refers to. The fight's HUD is drawn by 0x111138 once a fight frame, in four parts: 0x110D20 (the combo
 // counter, damage, attack names, "Lock on!", "First Attack!"), 0x111008 (the gauges, portraits, ki, stock and timer),
-// 0x11A5F8 (the beam struggle's button prompts, through 0x119E90) and 0x117488 (the radars). Found 2026-12-05: a word watch on a gauge's packet named its writer, 0x113430,
+// 0x11A5F8 (the beam struggle's button prompts, through 0x119E90) and 0x117488 (the radars). The attacks' names are
+// drawn apart, by 0x109A20 (called from 0x111690 with the name's x: 8, or 504 right-aligned) through the game's text
+// drawer 0x2A0818, which other text (story mode's) goes through from other callers. Found 2026-12-05: a word watch on a gauge's packet named its writer, 0x113430,
 // call traces its callers (0x10CFE0, 0x10D3A0, 0x10DD40, 0x10EA90, 0x10FAC0, 0x10FF18, all called from 0x111008) and
 // theirs; BT2_DIRECT_SOURCES named the combo counter's tags. So the packets and tags written while one of the four runs,
 // between the pointer at its start and at its end, are the HUD's; story text, the story map's labels, "FIGHT!", menus
