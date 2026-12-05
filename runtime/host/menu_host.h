@@ -326,7 +326,7 @@ inline MenuScreen effects(Settings& s,std::function<void()> changed,std::functio
 // How the game's 2D shows on a wider picture (Tenkaichi3Decomp's UI tab).
 inline MenuScreen interfaceTab(Settings& s,std::function<void()> changed) {
     MenuScreen screen;screen.title="UI";
-    MenuEntry hud=toggle("HUD in proportion (beta)",s.hud_in_proportion,changed,"At a wider aspect ratio: the fight's gauges, portraits and radar keep their shape, at the screen's edges. Beta: story mode's text and the map's place names can move too. Off: stretched with the picture. Applies at once.");
+    MenuEntry hud=toggle("HUD in proportion",s.hud_in_proportion,changed,"At a wider aspect ratio: the fight's gauges, portraits, timer and radar keep their shape, at the screen's edges; the rest of the game's 2D (story text, the story map) is drawn as the game draws it. Off: stretched with the picture. Applies at once.");
     hud.available=[&s]{return s.aspect!=0;};
     screen.entries.push_back(hud);
     MenuEntry menus=toggle("Menus at 4:3",s.menus_four_three,changed,"At a wider aspect ratio: menus, films and loading screens at the game's own shape, with bars at the sides. Off: stretched to the screen. Applies at once.");

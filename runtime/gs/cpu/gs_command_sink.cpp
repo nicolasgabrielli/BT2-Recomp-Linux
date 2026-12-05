@@ -21,8 +21,8 @@ void GsCommandSink::transferAll(std::span<const std::span<const std::uint8_t>> g
             if(hideView(group[n],view_copies_[n],image_left)) {view_group_[n]=view_copies_[n];any=true;}
         if(any)group=view_group_;
     }
-    if(hud_stretch>1.001f && route_==Route::direct && scene_frame_!=~0u) {
-        // The 2D over the scene drawn narrower, in copies checked and handed on in its place (gs/cpu/hud_layout.h).
+    if(hud_stretch>1.001f && route_==Route::hud && scene_frame_!=~0u) {
+        // The fight's HUD drawn narrower, in copies checked and handed on in its place (gs/cpu/hud_layout.h).
         hud_copies_.resize(group.size());hud_group_.assign(group.begin(),group.end());
         bool any=false;HudLayoutState layout{&state.regs,scene_frame_,hud_stretch,state.image_qwords_left};
         for(std::size_t n=0;n<group.size();++n) {

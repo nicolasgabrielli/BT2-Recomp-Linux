@@ -25,7 +25,7 @@ void EeRuntime::frameVif1Codes(std::span<const std::uint32_t> words) {
     const Vu1::Kick direct_to_gs=[this](std::span<const std::uint8_t> data) {FrameProfile::Scope timed(frame_profile.gs);gs_sink.transferFrom(GsCommandSink::Route::direct,data);};
     std::vector<std::uint32_t> copy;
     if(on_vif1_transfer || take_vif1_transfer) {copy.assign(words.begin(),words.end());if(on_vif1_transfer)on_vif1_transfer(copy);words=copy;}
-    if(take_vif1_transfer)words=take_vif1_transfer(copy);
+    if(take_vif1_transfer)words=take_vif1_transfer(copy,{}); // Outside display lists: no HUD packets.
     try {FrameProfile::Scope timed(frame_profile.vif1);vif1.check(words);vif1_running=true;struct Done {bool& flag;~Done(){flag=false;}} done{vif1_running};vif1.run(words,direct_to_gs,to_gs);}
     catch(const std::runtime_error& e) {std::cerr<<"VIF1 transfer stopped: "<<e.what()<<'\n';throw UnsupportedGuestMemory(0x10009000,4);}
 }

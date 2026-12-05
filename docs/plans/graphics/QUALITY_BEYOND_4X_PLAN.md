@@ -93,8 +93,22 @@ is outside this project's rules (AGENTS.md). What can be taken is the result for
    with a depth test (the original). Atlas pieces are clamped to their own texels by the replacement path, but the scale
    reads across their edges: a fringe a quarter texel wide could show where pieces touch (none seen). Waiting for the
    user's look in play.
-5. **The HUD in proportion, done soundly:** find the game's HUD drawing functions (the gauges, portraits, timer,
-   radar) and narrow only what they write (their packets' address ranges, or their screen X computation), instead of
-   guessing from the draws (2c's rule moved story text and map labels).
+5. **The HUD in proportion, done soundly — built 2026-12-05.** The fight HUD's packets are found by the code that
+   writes them instead of guessed from the draws (`runtime/ee/hud_packets.*`): the game builds a frame's DIRECT packets
+   one after another from a pointer at gp - 0x3F44 (0x28B1A8 opens a packet, 0x28B1C0 closes it), and the whole HUD is
+   drawn by 0x111138 in four parts (0x110D20: combo counter, damage, attack names, "Lock on!"; 0x111008: gauges,
+   portraits, ki, stock, timer; 0x11A5F8: the beam struggle's button prompts; 0x117488: radars). Found with a word watch on a gauge's packet (its writer
+   0x113430), call traces of its callers, and the new `BT2_DIRECT_SOURCES` with `gif_dump_draws.py --sources` (each DIRECT
+   draw's EE address and DMA tag: the combo counter's packets are built once at loading and referred to by tags the HUD
+   writes). The four parts are wrapped (their code checked by hash); the packets and tags written while one runs are the
+   HUD's, and `frameVif1Start` sends those DIRECT blocks on `Route::hud`, which alone the HUD's layout narrows; the 60 fps
+   renderer's replays carry the marks by word index. Checked at 43:18 and 21:9: the scripted fight's gauges, timer and
+   radar round at the edges; story episode 0 (`0,0,marker:14`: the map, the pre-battle screen, loading, the fight with
+   "Lock on!", "FIGHT!", "First Attack!", combo counters and "Kaikosen", "CLEAR!!") with every 2D element whole, the
+   map and other screens identical with and without; the scripted beam struggle (TOOLS.md) at 43:18: the button prompt's
+   burst round at its player's edge, the attacks' names, "First Attack!" and the damage at their sides; 60 fps check mode
+   exact at flips 1700 and 1800; unit tests (`hud-packets`). "HUD in proportion" is a setting again, on by default (its
+   earlier keys are ignored). Not yet looked at: super attacks' cut-ins, split-screen fights. Waiting for the user's look
+   in play.
 6. **A hardware-rasterised GS renderer with any resolution and a scale per axis** (as PCSX2's): the largest path, only if
    1 and 2 fall short. The native fight passes are a start.

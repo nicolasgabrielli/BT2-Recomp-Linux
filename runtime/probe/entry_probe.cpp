@@ -4,6 +4,7 @@
 #endif
 #include "host/viewer_window.h"
 #include "gs/textures/gs_texture_names.h"
+#include "ee/hud_packets.h"
 #include "probe_state.h"
 #include "game_starter.h"
 #include "online_session.h"
@@ -506,7 +507,7 @@ int main(int argc, char** argv) {
         {   // An aspect ratio patch (16:9, 21:9...) draws the game wider; the window shows it so.
             for (const GamePatch* patch : parseGamePatches(game_patches)) if (patch->aspect_width) {
                 viewer.setAspect(patch->aspect_width, patch->aspect_height);
-                // BT2_HUD_IN_PROPORTION=1 (the setting "HUD in proportion", beta): the HUD narrowed to its shape.
+                // BT2_HUD_IN_PROPORTION=1 (the setting "HUD in proportion"): the fight's HUD narrowed to its shape.
                 hud_stretch = hudStretch(patch, std::getenv("BT2_HUD_IN_PROPORTION") && std::string_view(std::getenv("BT2_HUD_IN_PROPORTION")) == "1");
             }
             // BT2_PICTURE_LIMIT=<pictures a second> (the setting "Frame rate limit"): pictures beyond it are not shown.
@@ -674,7 +675,7 @@ int main(int argc, char** argv) {
                                                                sixty == "replay", pictures > 1);
                 in_between->scan_replay = sixty == "check"; // "In-between" pictures drawn all the way to the newer frame.
                 if (const char* view = std::getenv("BT2_ONLINE_VIEW")) in_between->hideView(3 - unsigned(std::atoi(view))); // As the main renderer (below).
-                runtime.take_vif1_transfer = [](std::vector<std::uint32_t>& words) { return in_between->takeVif1Transfer(words); };
+                runtime.take_vif1_transfer = [](std::vector<std::uint32_t>& words, const std::vector<std::pair<std::size_t, std::size_t>>& hud) { return in_between->takeVif1Transfer(words, hud); };
                 runtime.gs_sink.on_input = [&runtime](std::span<const std::uint8_t> data) { in_between->gsInput(data, runtime.vif1_running); };
                 sixty_fps::counting = true;
                 sixty_fps::field_picture = [&runtime, viewer_mode] {
@@ -917,8 +918,8 @@ int main(int argc, char** argv) {
                 struct StartInBetween {
                     EeRuntime& runtime;unsigned flip;
                     ~StartInBetween() {
-                        // The HUD's layout for the next frame: in fights only.
-                        runtime.gs_sink.hud_stretch = sixty_fps::fight_waits > 0 ? hud_stretch : 1.0f;
+                        // The HUD's layout for the next frame (only the fight HUD's packets are narrowed: ee/hud_packets.h).
+                        runtime.gs_sink.hud_stretch = hud_stretch;
                         if (!in_between) {sixty_fps::fight_waits = 0;return;}
                         static std::deque<std::array<std::uint64_t, 15>> shown;
                         shown.push_back(runtime.gs_privileged);if (shown.size() > 4) shown.pop_front();
@@ -1200,6 +1201,9 @@ int main(int argc, char** argv) {
                 title_start(rdram, ctx, base);
             });
         }
+        // The fight HUD's packets told apart from the rest of the game's 2D (ee/hud_packets.h), for "HUD in proportion" (which
+        // the in-game menu can turn on while the game runs).
+        if (!hud_packets::install(runtime)) std::cerr << "HUD in proportion: the game's code differs; the HUD stays stretched." << std::endl;
         // BT2_STRUGGLE_BUTTONS=1 (the setting "Beam struggles by buttons"): Square and Cross push in a beam struggle.
         if (const char* buttons = std::getenv("BT2_STRUGGLE_BUTTONS"); buttons && std::string_view(buttons) == "1")
             std::cerr << (struggle_buttons::install(runtime) ? "Beam struggles by buttons: on." : "Beam struggles by buttons: the game's code differs; off.") << std::endl;
@@ -1243,10 +1247,10 @@ int main(int argc, char** argv) {
         // count reached and returns at once, so the fight steps once per field. Shows whether the engine steps by
         // a fixed amount (the fight then runs at double speed) or by the time passed.
         // BT2_FIGHT_UNCAPPED=<flip>: from that flip on (0: from the start).
-        // The 60 fps pictures and the HUD's layout count the same wait: a frame that waited is a fight frame. Counted in every player's session
+        // The 60 fps pictures count the same wait: a frame that waited is a fight frame. Counted in every player's session
         // too, where the in-game menu can turn them on while the game runs.
         const char* uncapped = std::getenv("BT2_FIGHT_UNCAPPED");
-        if (uncapped || sixty_fps::counting || (player && !std::getenv("BT2_NET")) || std::getenv("BT2_SETTINGS_CHANGE") || hud_stretch > 1) {
+        if (uncapped || sixty_fps::counting || (player && !std::getenv("BT2_NET")) || std::getenv("BT2_SETTINGS_CHANGE")) {
             if (uncapped && std::getenv("BT2_PLAYER_SETTINGS")) throw std::runtime_error("BT2_FIGHT_UNCAPPED is for tool runs, not a player's session");
             static PS2Runtime::RecompiledFunction original_wait = nullptr;
             static unsigned from_flip = UINT32_MAX;if (uncapped) from_flip = static_cast<unsigned>(std::stoul(uncapped));

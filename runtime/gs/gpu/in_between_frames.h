@@ -59,7 +59,8 @@ public:
     // Recording, from the runtime's hooks: a VIF1 transfer before it runs (its vector taken, a spare buffer given
     // back; the transfer then runs from the recorded words), and each GS input (`from_vif1`: produced by the VIF1
     // transfer that runs now).
-    std::span<const std::uint32_t> takeVif1Transfer(std::vector<std::uint32_t>& words);
+    // `hud`: the list's words that are the fight HUD's DIRECT blocks (ee/hud_packets.h), sent on its route again.
+    std::span<const std::uint32_t> takeVif1Transfer(std::vector<std::uint32_t>& words,const std::vector<std::pair<std::size_t,std::size_t>>& hud);
     void gsInput(std::span<const std::uint8_t> data,bool from_vif1);
 
     // After a display flip's own work (the main renderer's flip and picture): the frame recorded since
@@ -134,6 +135,7 @@ private:
     // An event's GS data: the transfers one after another, `ends` where each ends.
     struct Event {
         bool vif1=false;std::vector<std::uint32_t> words;std::vector<std::uint8_t> output;std::vector<std::size_t> ends;
+        std::vector<std::pair<std::size_t,std::size_t>> hud; // The HUD's DIRECT blocks, as ranges of `words`.
         // The list's unpacks and DIRECT blocks, walked when first needed (as the newer frame, then kept for its turn
         // as the older).
         mutable bool walked=false;mutable std::optional<Vif1Walk> blocks;
@@ -187,6 +189,9 @@ private:
     std::pair<unsigned,unsigned> picture_{0,0},first_picture_{0,0}; // The last scanout's size, and the job's first picture's.
     std::uint32_t recent_=~0u; // Whether each of the last 32 pictures was ready at its field (newest in bit 0).
     void send(std::span<const std::uint8_t> data,GsCommandSink::Route route=GsCommandSink::Route::other);
+    // A VIF1 list's DIRECT block sent on the HUD's route when the event marks it so (`list`: the list being run, the
+    // event's words or a blend laid out as they are).
+    void sendDirect(std::span<const std::uint8_t> data,const Event& event,std::span<const std::uint32_t> list);
     // BT2_IN_BETWEEN_GIF_DUMP=<first flip>:<flips>:<file>: the GS data of the in-between pictures of the frames started
     // at those flips (the flips BT2_SIXTY_FPS_SNAPSHOT counts), in BT2_GIF_DUMP's form (tools/graphics/gpu/gif_dump_draws.py
     // lists the draws), to compare them draw by draw with the main pictures around them. The thread's.

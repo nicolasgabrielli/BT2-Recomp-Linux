@@ -28,9 +28,13 @@ Then (the same evening): **smooth 2D art**, the game's 2D textures upscaled on t
 (`parallel_gs_texture_upscale.patch`, `runtime/gs/gpu/texture_upscale.*`; "Smooth 2D art", on): the HUD and menu
 portraits without steps, 60 fps check mode exact, no measurable GPU time. Not yet seen by the user.
 
-**Next:** [the plan beyond 4x](../plans/graphics/QUALITY_BEYOND_4X_PLAN.md), item 5 (the HUD from the game's code).
-Publishing v0.3.2-linux (built from an earlier commit; the release notes in `docs/guides/release/`) waits for the
-user's word; a later package would carry 8x and smooth 2D art.
+Then: **the HUD in proportion from the game's code** (`runtime/ee/hud_packets.*`: the four HUD functions' packets go
+on `Route::hud`, the only ones narrowed): story text and the map untouched, 60 fps check mode exact; on by default.
+Not yet seen by the user.
+
+**Next:** the user's look at 8x, smooth 2D art and the HUD in play; then a release with them (v0.3.2-linux was built from
+an earlier commit and waits for the user's word). Open: super attacks' cut-ins and split-screen fights with the HUD
+rule; the plan beyond 4x's items 1 and 6.
 
 Before it (2026-12-04, night): **picture settings applied while the game runs**, after the user's report on v0.3-linux (21:9, a higher resolution and 60 fps changed in the in-game menu did nothing): resolution (dynamic super-sampling), aspect ratio, 60 fps battles (the second renderer made mid-game: a hang fixed), frame rate limit, VSync and variable refresh change at once ([release plan](../plans/launcher/LINUX_RELEASE_PLAN.md), "Applied while the game runs"). Checked in two scripted fights (`BT2_SETTINGS_CHANGE`), 35/35 tests in Debug and Release, battle run `aeff76be1011da3b`. Built as **v0.3.1-linux** (2026-12-05; tag local, `dist/BT2-Recomp-v0.3.1-linux-x64.tar.gz` and its signature; container tests 35/35, battle run `aeff76be1011da3b`, installed and run from a clean folder; [notes](../guides/release/RELEASE_NOTES_v0.3.1-linux.md)); publishing and pushing wait for the user's word. Next, at the user's request (2026-12-05): real ultrawide (the HUD and menus not stretched), more than 60 fps in fights (the plan's 2b), higher resolutions.
 

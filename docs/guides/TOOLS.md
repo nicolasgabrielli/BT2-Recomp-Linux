@@ -536,9 +536,10 @@ Each of these is also a player setting in the launcher.
 - **`BT2_MENUS_STRETCHED=1`** (the setting "Menus at 4:3" off) stretches menus, films and loading screens to a wider
   picture; by default frames without a 3D scene are shown at the game's shape with side bars ("Picture shape at flip"
   in the log at each change).
-- **`BT2_HUD_IN_PROPORTION=1`** (the setting "HUD in proportion", beta) draws the fight's HUD at its own proportions at
-  the screen's edges with a wider picture (`runtime/gs/cpu/hud_layout.*`); without it the HUD is stretched with the
-  picture.
+- **`BT2_HUD_IN_PROPORTION=1`** (the setting "HUD in proportion", on for players) draws the fight's HUD at its own
+  proportions at the screen's edges with a wider picture; without it the HUD is stretched with the picture. The HUD's
+  packets are the ones the game's four HUD functions write (`runtime/ee/hud_packets.*`), narrowed by
+  `runtime/gs/cpu/hud_layout.*`; the rest of the 2D is drawn as the game draws it.
 - **`BT2_GAME_PATCHES=<name>[,<name>]`** applies optional patches to the game after it is loaded
   (`runtime/ee/game_patches.cpp`): `widescreen` (16:9) and `aspect-16:10`, `aspect-21:9`, `aspect-32:9`, or
   `aspect-<width>:<height>` for any shape from 1:1 to 4:1 (`aspect-screen`: the display's). Each patched word's
@@ -571,7 +572,11 @@ Each of these is also a player setting in the launcher.
   texture, scissor, alpha and test settings, plus copies, display registers, and where each draw ends
   (`until <transfer>:<quadword>`). `--area` adds the pixels each draw covers (the shading work); `--registers` adds
   each draw's PRIM, colour, TEXA, COLCLAMP, DTHE, PABE, FBA and TEST, and the words of small uploads such as palettes.
-  Draws after the last flip are listed under "after the last flip".
+  Draws after the last flip are listed under "after the last flip". `--sources <file>` (a `BT2_DIRECT_SOURCES` file of
+  the same run) adds the EE address of each VIF1 DIRECT draw's data and of its DMA tag (`from ... tag ...`).
+- **`BT2_DIRECT_SOURCES=<file>:<first flip>:<flips>`** writes each VIF1 DIRECT block of those flips: the flip, the EE
+  address of its data, its quadwords, a hash of its bytes and its DMA tag's address. With a store or word watch on such
+  an address it finds the code that builds a 2D element (how the fight HUD's packets were found).
 - **`BT2_GS_PEEK=<transfer>[,...]:<path prefix>`** with **`BT2_GS_PEEK_BUFFERS=<block>,<width>,<psm>[;...]`** (hex
   block address, width in units of 64 pixels, the pixel format number) saves those buffers just before those
   transfers, as `<prefix>-<transfer>-<block>.ppm` and `-alpha.ppm` (the alpha, shown over black and white). It needs a

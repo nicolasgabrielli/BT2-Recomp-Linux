@@ -106,6 +106,7 @@ set(BT2_EE_RUNTIME_SOURCES
     runtime/ee/online_lock_on.cpp
     runtime/ee/guest_image.cpp
     runtime/ee/struggle_buttons.cpp
+    runtime/ee/hud_packets.cpp
     runtime/services/disc_service.cpp
     runtime/services/fileio_service.cpp
     runtime/services/memory_card_service.cpp
@@ -358,6 +359,9 @@ add_test(NAME post-reset-sif COMMAND bt2-post-sif-tests)
 add_executable(bt2-native-function-tests runtime/tests/native_function_tests.cpp)
 bt2_ee_target(bt2-native-function-tests)
 add_test(NAME native-functions COMMAND bt2-native-function-tests)
+add_executable(bt2-hud-packets-tests runtime/tests/hud_packets_tests.cpp)
+bt2_target_defaults(bt2-hud-packets-tests)
+add_test(NAME hud-packets COMMAND bt2-hud-packets-tests)
 add_executable(bt2-struggle-buttons-tests runtime/tests/struggle_buttons_tests.cpp)
 bt2_ee_target(bt2-struggle-buttons-tests)
 add_test(NAME struggle-buttons COMMAND bt2-struggle-buttons-tests)

@@ -4,14 +4,14 @@
 #include <span>
 #include <vector>
 
-// The fight's HUD at its own proportions on a wider picture (docs/plans/launcher/LINUX_RELEASE_PLAN.md, 2c). An aspect
-// ratio patch widens the game's 3D view, and the window shows the 4:3 frame `stretch` times wider; the game's 2D over
-// the scene (gauges, portraits, the timer, the radar) is stretched with it. Read from a fight's GS data (2026-12-05):
-// that 2D comes in VIF1's DIRECT blocks, drawn into the frame the 3D scene is drawn into, with the depth test ALWAYS (or
-// off) and depth writes off, while the scene and the effects placed in it come from VU1 or test depth. Full-frame
-// passes (blur, depth of field, fades) are as wide as the frame.
+// The fight's HUD at its own proportions on a wider picture (docs/plans/launcher/LINUX_RELEASE_PLAN.md, 2c;
+// docs/plans/graphics/QUALITY_BEYOND_4X_PLAN.md, item 5). An aspect ratio patch widens the game's 3D view, and the window
+// shows the 4:3 frame `stretch` times wider; the game's 2D over the scene is stretched with it. The HUD's DIRECT blocks
+// are told apart by the code that writes them (ee/hud_packets.h: GsCommandSink::Route::hud); within them, the draws
+// into the frame the 3D scene is drawn into with the depth test ALWAYS (or off) and depth writes off are the HUD's 2D
+// (the radar's scratch buffer and full-frame passes stay as they are).
 //
-// hudLayout rewrites such draws in a copy of a DIRECT transfer: each primitive narrower than 90% of the frame is drawn
+// hudLayout rewrites such draws in a copy of a HUD transfer: each primitive narrower than 90% of the frame is drawn
 // `stretch` times narrower, anchored to the frame's left edge, right edge or middle by where its centre lies (within
 // 1/40 of the width of the middle: the timer; else the nearer edge: each fighter's gauges and portrait, the radar), so on
 // the wider picture it has its 4:3 shape at the same place against the screen's edges.

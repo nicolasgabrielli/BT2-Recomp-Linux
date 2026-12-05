@@ -35,15 +35,15 @@ public:
     // if any part is refused, so a rejected group changes nothing.
     void transfer(std::span<const std::uint8_t> data) {transferAll(std::span<const std::span<const std::uint8_t>>(&data,1));}
     // Where a transfer comes from, for the HUD's layout (hud_stretch): VU1's kicks (PATH1), VIF1's DIRECT blocks (PATH2),
-    // or anything else (PATH3, startup packets, replays).
-    enum class Route {other,kick,direct};
+    // the fight HUD's DIRECT blocks (ee/hud_packets.h), or anything else (PATH3, startup packets, replays).
+    enum class Route {other,kick,direct,hud};
     void transferFrom(Route route,std::span<const std::uint8_t> data) {
         route_=route;struct Reset {Route& r;~Reset(){r=Route::other;}} reset{route_};
         transfer(data);
     }
     // The picture's width over 4:3's when an aspect ratio patch shows it wider (1: as the game draws it). Above 1 the
-    // game's 2D over the scene in DIRECT transfers is drawn narrower in a copy of the transfer, which is checked and handed
-    // on in its place (gs/cpu/hud_layout.h); the game's own data is never changed.
+    // fight HUD's DIRECT transfers (Route::hud) are drawn narrower in a copy, which is checked and handed on in its place
+    // (gs/cpu/hud_layout.h); the game's own data is never changed.
     float hud_stretch=1;
     unsigned scene_draws=0; // GIF tags of VU1's 3D scene (depth tested and written), counted until the caller clears it.
     void transferAll(std::span<const std::span<const std::uint8_t>> group);

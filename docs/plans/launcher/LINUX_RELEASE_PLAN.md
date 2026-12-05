@@ -165,6 +165,9 @@ At a wider shape the game's 2D (the fight's gauges and radar, the menus) is stre
   draws alone cannot tell such 2D from the HUD. The setting is now "HUD in proportion (beta)", off (`BT2_HUD_IN_PROPORTION=1`
   on; the first key `hud_in_proportion` is ignored, so files that had it on start with it off). A sound version needs the
   game's own HUD drawing found (its functions or their packets), not guessed from the draws.
+- **The sound version (2026-12-05, evening):** the HUD's packets found by the code that writes them
+  ([plan beyond 4x](../graphics/QUALITY_BEYOND_4X_PLAN.md), item 5): only they are narrowed, so story text and the map
+  stay as the game draws them. "HUD in proportion" (UI) is on by default again, under a new key (`hud_proportional`).
 - **Menus at 4:3** (2026-12-05): a frame without VU1's 3D scene (no depth-tested, depth-written draw: menus, films,
   loading screens) is shown at the game's own shape with bars at the sides after three such frames in a row, the wide
   shape back at the first frame with a scene (the sink counts the scene's draws, `ViewerWindow::setGameShape` places the

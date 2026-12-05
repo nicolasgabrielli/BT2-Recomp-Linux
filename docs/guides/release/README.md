@@ -105,10 +105,10 @@ the game plays.
   even in the middle of a fight.
 - Aspect ratio: 4:3 (the original), 16:9, 16:10, 21:9, 32:9 or Screen (your
   screen's exact shape, ultrawide included). The fight is
-  shown wider, not stretched; the fight's gauges and radar keep their shape
-  at the screen's edges with "HUD in proportion (beta)" in the UI tab (off by
-  default: story text can move with it); menus, films and
-  loading screens are shown at 4:3 with bars at the sides (Menus at 4:3).
+  shown wider, not stretched; the fight's gauges, portraits, timer, radar
+  and combo counter keep their shape at the screen's edges (HUD in
+  proportion, UI tab, on); menus, films and loading screens are shown at 4:3
+  with bars at the sides (Menus at 4:3).
 - Frame rate limit (30 to 240 pictures a second, or none) and VSync (Auto,
   On, Off) under Settings > Video. The game always keeps its
   own speed.

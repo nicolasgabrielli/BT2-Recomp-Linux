@@ -192,7 +192,7 @@ int runGame(const fs::path& root,const fs::path& settings_path,const Settings& s
     setSwitch("BT2_HD_BUTTONS",settings.playstation_buttons?nullptr:"xbox");
     setSwitch("BT2_SUPER_SAMPLING",std::to_string(settings.super_sampling).c_str());
     setSwitch("BT2_GAME_PATCHES",aspect_choices[settings.aspect].patch); // The aspect ratio (ee/game_patches.h); 4:3 has none.
-    setSwitch("BT2_HUD_IN_PROPORTION",settings.hud_in_proportion?"1":nullptr); // gs/cpu/hud_layout.h (beta)
+    setSwitch("BT2_HUD_IN_PROPORTION",settings.hud_in_proportion?"1":nullptr); // ee/hud_packets.h, gs/cpu/hud_layout.h
     setSwitch("BT2_MENUS_STRETCHED",settings.menus_four_three?nullptr:"1"); // probe/entry_probe.cpp
     setSwitch("BT2_PICTURE_LIMIT",settings.frame_limit?std::to_string(settings.frame_limit).c_str():nullptr); // host/viewer_window.h
     setSwitch("BT2_VSYNC",settings.vsync?vsync_modes[settings.vsync]:nullptr); // gs/gpu/gpu_window_presenter.cpp

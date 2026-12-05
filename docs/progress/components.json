@@ -36,7 +36,7 @@
       "items": [
         {"name": "HD textures", "status": "working", "note": "Streamed, lit bodies"},
         {"name": "Super-sampling", "status": "working", "note": "To 64x on AMD; 2D smoothed"},
-        {"name": "Widescreen", "status": "working", "note": "16:9, gameplay unchanged"},
+        {"name": "Widescreen", "status": "working", "note": "To 32:9, HUD at the edges"},
         {"name": "60 fps battles", "status": "working", "note": "Even on VRR, 7.5 ms to screen"},
         {"name": "Online battle", "status": "working", "note": "Lockstep, connection codes"}
       ]

@@ -1,6 +1,11 @@
 #include "ee/frame_profile.h"
 #include "ee_runtime.h"
 #include "dma_chain.h"
+#include "ee/hud_packets.h"
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <string>
 
 // EeRuntime guest memory access and memory-mapped I/O (DMA, GIF/VIF1, timers, GS privileged registers).
 // Kept out of the header so edits rebuild this unit, not every generated unit that includes it.
@@ -76,6 +81,44 @@ void EeRuntime::frameGifChainStart(std::uint32_t value) {
     ++g.starts;++g.chain_starts;dma_cis|=4; // CIS2.
 }
 
+namespace {
+// BT2_DIRECT_SOURCES=<file>:<first flip>:<flips> (diagnostics): each VIF1 DIRECT block of those flips, as one line: the
+// flip, the EE address of its data, its quadwords, an FNV-1a hash of its bytes and the address of its DMA tag; gif_dump_draws.py --sources finds the
+// same blocks in a GIF dump of those flips by their hashes and names each draw's source in memory (the fight's HUD
+// packets told apart from other 2D by where the game builds them).
+struct DirectSources {
+    std::ofstream out;unsigned from=0,to=0;
+    DirectSources() {
+        const char* setting=std::getenv("BT2_DIRECT_SOURCES");
+        if(!setting)return;
+        const std::string text=setting;const auto last=text.rfind(':'),middle=text.rfind(':',last-1);
+        if(last==std::string::npos || middle==std::string::npos || middle==0)throw std::runtime_error("BT2_DIRECT_SOURCES: <file>:<first flip>:<flips>");
+        from=unsigned(std::stoul(text.substr(middle+1,last-middle-1)));to=from+unsigned(std::stoul(text.substr(last+1)));
+        out.open(text.substr(0,middle));
+        if(!out)throw std::runtime_error("BT2_DIRECT_SOURCES: cannot write the file");
+    }
+    bool wanted(unsigned flip) const {return out.is_open() && flip>=from && flip<to;}
+    void write(unsigned flip,std::uint32_t address,std::uint32_t tag,std::span<const std::uint8_t> data) {
+        std::uint64_t hash=0xcbf29ce484222325ull;
+        for(const auto b:data) {hash^=b;hash*=0x100000001b3ull;}
+        char line[112];std::snprintf(line,sizeof line,"%u %08x %zu %016llx %08x\n",flip,address,data.size()/16,static_cast<unsigned long long>(hash),tag);
+        out<<line;
+    }
+};
+DirectSources& directSources() {static DirectSources sources;return sources;}
+// The EE address of word `index` of a VIF1 list: in the data of the tag whose words it lies in (`tags`: each tag's first
+// word index; its data follows the tag's two words).
+// The EE address of word `index` of a VIF1 list, and of the DMA tag it follows: in the data of the tag whose words it
+// lies in (`tags`: each tag's first word index; its data follows the tag's two words).
+std::pair<std::uint32_t,std::uint32_t> directAddress(const DmaChain& chain,const std::vector<std::pair<std::size_t,std::uint32_t>>& tags,std::size_t index,const std::uint8_t* ram) {
+    std::size_t n=0;
+    while(n+1<tags.size() && tags[n+1].first<=index)++n;
+    const auto& segment=chain.segments[n];
+    if(index<tags[n].first+2)return {segment.tag,segment.tag}; // The tag's own words.
+    return {std::uint32_t(segment.data.data()-ram)+std::uint32_t((index-tags[n].first-2)*4),segment.tag};
+}
+}
+
 void EeRuntime::frameVif1Start(std::uint32_t value) {
     auto& v=frame_vif1;
     if(value!=0x145 || v.qwc)throw std::runtime_error("Unsupported VIF1 DMA start");
@@ -100,9 +143,29 @@ void EeRuntime::frameVif1Start(std::uint32_t value) {
     };
     const auto codes=vif1.codes,directs=vif1.directs;const auto direct_qwords=vif1.direct_qwords;
     const Vu1::Kick to_gs=[this](std::span<const std::uint8_t> data) {FrameProfile::Scope timed(frame_profile.gs),of_vu1(frame_profile.vu1_gs);gs_sink.transferFrom(GsCommandSink::Route::kick,data);};
-    const Vu1::Kick direct_to_gs=[this](std::span<const std::uint8_t> data) {FrameProfile::Scope timed(frame_profile.gs);gs_sink.transferFrom(GsCommandSink::Route::direct,data);};
+    // The HUD's packets in this list (ee/hud_packets.h), as ranges of its words: their DIRECT blocks go on the HUD's
+    // route, here and in the 60 fps renderer's replays of the list.
+    // A tag the HUD's code wrote that refers to data elsewhere (REF: packets built once, as the combo counter's) makes
+    // that data the HUD's too.
+    hud_packets::Words hud;
+    for(std::size_t n=0;n<chain.segments.size();++n) {
+        const auto& segment=chain.segments[n];
+        if(segment.data.empty())continue;
+        const std::uint32_t from=std::uint32_t(segment.data.data()-memory_.data()),to=from+std::uint32_t(segment.data.size());
+        const std::size_t first=tags[n].first+2;
+        if(!hud_packets::within(segment.tag&0x1FFFFFF,(segment.tag&0x1FFFFFF)+16).empty()) {hud.emplace_back(first,first+segment.data.size()/4);continue;}
+        for(const auto& [a,b]:hud_packets::within(from,to))hud.emplace_back(first+(a-from)/4,first+(b-from+3)/4);
+    }
     if(on_vif1_transfer)on_vif1_transfer(words);
-    const std::span<const std::uint32_t> list=take_vif1_transfer?take_vif1_transfer(words):std::span<const std::uint32_t>(words);
+    const std::span<const std::uint32_t> list=take_vif1_transfer?take_vif1_transfer(words,hud):std::span<const std::uint32_t>(words);
+    const Vu1::Kick direct_to_gs=[&](std::span<const std::uint8_t> data) {
+        const auto* first=reinterpret_cast<const std::uint8_t*>(list.data());
+        const bool in_list=data.data()>=first && data.data()<first+list.size()*4;
+        if(directSources().wanted(gs_display_flips) && list.data()==words.data() && in_list)
+            {const auto [address,tag]=directAddress(chain,tags,std::size_t(data.data()-first)/4,memory_.data());directSources().write(gs_display_flips,address,tag,data);}
+        const bool is_hud=in_list && hud_packets::inWords(hud,std::size_t(data.data()-first)/4);
+        FrameProfile::Scope timed(frame_profile.gs);gs_sink.transferFrom(is_hud?GsCommandSink::Route::hud:GsCommandSink::Route::direct,data);
+    };
     try {FrameProfile::Scope timed(frame_profile.vif1);vif1.check(list);vif1_running=true;struct Done {bool& flag;~Done(){flag=false;}} done{vif1_running};vif1.run(list,direct_to_gs,to_gs);}
     catch(const Vif1Unsupported& u) {
         std::uint32_t tag=v.tadr;
@@ -111,6 +174,14 @@ void EeRuntime::frameVif1Start(std::uint32_t value) {
     } catch(const std::runtime_error& e) {
         // The GS model refused a packet or a microprogram reached an instruction that is not modelled.
         std::cerr<<"VIF1 display list stopped: "<<e.what()<<'\n';blocked(0x50000000,v.tadr);
+    }
+    // The HUD's packets this list sent are forgotten (the buffer is written again for a later frame).
+    for(const auto& segment:chain.segments) {
+        hud_packets::sent(segment.tag&0x1FFFFFF,(segment.tag&0x1FFFFFF)+16);
+        if(!segment.data.empty()) {
+            const std::uint32_t from=std::uint32_t(segment.data.data()-memory_.data());
+            hud_packets::sent(from,from+std::uint32_t(segment.data.size()));
+        }
     }
     v.tadr=chain.next_tadr;v.tags+=unsigned(chain.segments.size());v.codes+=vif1.codes-codes;
     v.directs+=vif1.directs-directs;v.direct_qwords+=vif1.direct_qwords-direct_qwords;

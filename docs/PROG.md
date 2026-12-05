@@ -5,7 +5,7 @@ to Linux. The game's own code is translated into C++ and runs as an ordinary PC 
 in for the PS2. It is not an emulator. The [implementation plan](project/IMPLEMENTATION_PLAN.md) explains the approach.
 
 <!-- progress-summary:start -->
-![BT2 port status](progress/dashboard.svg?v=ffa735c3)
+![BT2 port status](progress/dashboard.svg?v=737ae6f2)
 
 | Part of the game | Status | What this means |
 | --- | --- | --- |
@@ -71,6 +71,11 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-05 (evening): the HUD in proportion, for real.** At wider shapes the fight's gauges, portraits, timer, radar
+  and combo counter keep their shape at the screen's edges, while story text, the story map and other 2D stay as the
+  game draws them: the HUD's packets are now found by the game code that writes them (four functions), not guessed from
+  the drawing, which had torn story text apart. "HUD in proportion" is on by default
+  ([plan beyond 4x](plans/graphics/QUALITY_BEYOND_4X_PLAN.md), item 5). Not yet seen by the user.
 - **2026-12-05 (evening): smooth 2D art.** Above 1x the game's text, HUD, menus and portraits are drawn from their
   pictures made four times as large on the graphics card, with diagonal edges smoothed instead of in pixel steps
   ("Smooth 2D art", on by default; the fight's gauges and the menus' portraits show it most). Done as the renderer

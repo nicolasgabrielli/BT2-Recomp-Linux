@@ -116,6 +116,7 @@ class Draws:
         self.touching_y = touching_y
         self.lines = []
         self.place = (0, 0)  # The current GIF tag: transfer record (from the dump's start), quadword.
+        self.sources = {}  # Transfer record -> the EE address of its data (--sources).
 
     def context(self):
         prim = self.regs.get('PRIM', 0)
@@ -149,9 +150,14 @@ class Draws:
             self.lines.append(f"  draw {PRIM_NAMES[prim & 7]} x{len(self.vertices)} ctx{ctx}"
                               f" rect {min(xs):.2f},{min(ys):.2f}..{max(xs):.2f},{max(ys):.2f}{tex}"
                               f" {'fst' if bits(prim, 8, 1) else 'stq'} until {self.place[0]}:{self.place[1]}{area}"
+                              f"{self.source_text()}"
                               f"\n      {self.state_text}")
         self.vertices = []
         self.key = None
+
+    def source_text(self):
+        source = self.sources.get(self.place[0])
+        return '' if source is None else f" from {source[0]:#x} tag {source[1]:#x}"
 
     def vertex(self, x, y):
         key = self.state_key()
@@ -257,11 +263,19 @@ def main():
     parser.add_argument('--touching-y', type=float, help='only draws whose rectangle reaches this screen line')
     parser.add_argument('--area', action='store_true',
                         help='also the pixels each draw covers, overlaps counted (the shading work)')
+    parser.add_argument('--sources', help="a BT2_DIRECT_SOURCES file of the same run: each VIF1 DIRECT draw's EE address")
     parser.add_argument('--registers', action='store_true',
                         help="also each draw's PRIM, colour, TEXA, COLCLAMP, DTHE, PABE, FBA and TEST, and small uploads' words")
     args = parser.parse_args()
     data = open(args.dump, 'rb').read()
     draws = Draws(args.touching_y, args.registers, args.area)
+    # BT2_DIRECT_SOURCES lines: flip, address, quadwords, FNV-1a 64 of the bytes, the DMA tag's address; a transfer with the same bytes is that
+    # block (the sink hands DIRECT blocks on as they are).
+    sources = {}
+    if args.sources:
+        for line in open(args.sources):
+            _, address, _, digest, tag = line.split()
+            sources.setdefault(int(digest, 16), (int(address, 16), int(tag, 16)))
     privileged = {}
     at = 0
     record = 0
@@ -270,6 +284,12 @@ def main():
         at += 1
         if kind == b'T':
             size, = struct.unpack_from('<I', data, at)
+            if sources:
+                digest = 0xcbf29ce484222325
+                for b in data[at + 4:at + 4 + size]:
+                    digest = ((digest ^ b) * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF
+                if digest in sources:
+                    draws.sources[record] = sources[digest]
             draws.transfer(data[at + 4:at + 4 + size], record)
             record += 1
             at += 4 + size

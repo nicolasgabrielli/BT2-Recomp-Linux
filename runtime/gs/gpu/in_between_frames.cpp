@@ -1,4 +1,5 @@
 #include "gs/gpu/in_between_frames.h"
+#include "ee/hud_packets.h"
 #include "host/thread_priority.h"
 #include "host/thread_time.h"
 #include <algorithm>
@@ -155,10 +156,10 @@ InBetweenFrames::Event& InBetweenFrames::Frame::next(bool vif1) {
     return e;
 }
 
-std::span<const std::uint32_t> InBetweenFrames::takeVif1Transfer(std::vector<std::uint32_t>& words) {
+std::span<const std::uint32_t> InBetweenFrames::takeVif1Transfer(std::vector<std::uint32_t>& words,const std::vector<std::pair<std::size_t,std::size_t>>& hud) {
     // The event's words are not written again until its frame is recycled (events lie in a deque: they stay put).
     auto& e=recording_.next(true);
-    e.words.swap(words);
+    e.words.swap(words);e.hud=hud;
     if(previous_fight_)hand();
     return e.words;
 }
@@ -195,6 +196,13 @@ void InBetweenFrames::send(std::span<const std::uint8_t> data,GsCommandSink::Rou
     sink_.transferFrom(route,data);
 }
 
+void InBetweenFrames::sendDirect(std::span<const std::uint8_t> data,const Event& event,std::span<const std::uint32_t> list) {
+    const auto* first=reinterpret_cast<const std::uint8_t*>(list.data());
+    const bool hud=!event.hud.empty() && data.data()>=first && data.data()<first+list.size()*4
+                   && hud_packets::inWords(event.hud,std::size_t(data.data()-first)/4);
+    send(data,hud?GsCommandSink::Route::hud:GsCommandSink::Route::direct);
+}
+
 // On the thread: the newer frame's input with its lists blended against the older frame's, run on a copy of
 // VIF1/VU1 as the frame started and drawn over the main renderer's GS state as it started. The VIF1 transfers
 // pair in order and each pair must pair code for code; no in-between picture across a camera cut
@@ -214,7 +222,6 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
         stream_.split.take+=since(begin);
     }
     const Vu1::Kick to_gs=[this](std::span<const std::uint8_t> data){send(data,GsCommandSink::Route::kick);};
-    const Vu1::Kick direct_to_gs=[this](std::span<const std::uint8_t> data){send(data,GsCommandSink::Route::direct);};
     for(const auto* e:events) {
         if(!e->vif1) {
             const auto at=Clock::now();
@@ -242,7 +249,8 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
         } else stream_.paired=false;
         const auto run_begin=Clock::now();
         stream_.split.blend+=std::chrono::duration<double>(run_begin-blend_begin).count();
-        stream_.vif1->run(mid?std::span<const std::uint32_t>(blended_):std::span<const std::uint32_t>(e->words),direct_to_gs,to_gs);
+        const std::span<const std::uint32_t> list=mid?std::span<const std::uint32_t>(blended_):std::span<const std::uint32_t>(e->words);
+        stream_.vif1->run(list,[this,e,list](std::span<const std::uint8_t> data){sendDirect(data,*e,list);},to_gs);
         stream_.split.run+=since(run_begin);
     }
     const auto submit_begin=Clock::now();
@@ -327,14 +335,13 @@ bool InBetweenFrames::drawAt(const Frame& frame,const Job& job,float t) {
     mirror_.takeState(primary_,frame.slot);
     Vif1 vif1(*frame.start);vif1.vu.hash_kicks=false;
     const Vu1::Kick to_gs=[this](std::span<const std::uint8_t> data){send(data,GsCommandSink::Route::kick);};
-    const Vu1::Kick direct_to_gs=[this](std::span<const std::uint8_t> data){send(data,GsCommandSink::Route::direct);};
     std::size_t m=0;
     for(std::size_t n=0;n<frame.used;++n) {
         const auto& e=frame.events[n];
         if(!e.vif1) {e.eachOutput([this](std::span<const std::uint8_t> data){send(data);});continue;}
         if(m>=stream_.pairings.size() || !stream_.pairings[m])return false;
         blendVif1(blended_,*stream_.pairings[m],stream_.older[m]->words,e.words,t);++m;
-        vif1.run(blended_,direct_to_gs,to_gs);
+        vif1.run(blended_,[this,&e](std::span<const std::uint8_t> data){sendDirect(data,e,blended_);},to_gs);
     }
     mirror_.submit();
     picture_=mirror_.vsync(job.privileged,job.crt_mode,job.field);
