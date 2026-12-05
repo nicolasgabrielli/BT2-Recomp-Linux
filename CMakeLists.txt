@@ -186,7 +186,9 @@ string(REGEX REPLACE "\\.git$" "" bt2_repository "${bt2_repository}")
 if(bt2_repository STREQUAL bt2_origin)
     set(bt2_repository "")
 endif()
-set(BT2_VERSION "${bt2_describe}" CACHE STRING "The version this build reports (git describe)")
+# Taken again at every configure (not cached): a release build reports the tag it was built from.
+unset(BT2_VERSION CACHE)
+set(BT2_VERSION "${bt2_describe}")
 set(BT2_UPDATE_REPOSITORY "${bt2_repository}" CACHE STRING "The GitHub repository (owner/name) the updater asks for releases; empty: none")
 
 # Native translations of VU1 microprograms, when tools/vu1/translate_programs.py has generated them

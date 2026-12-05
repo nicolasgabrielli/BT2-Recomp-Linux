@@ -86,7 +86,9 @@ def main():
     p.add_argument('--build',default='build/probe',help='The build folder (default: %(default)s).')
     a=p.parse_args()
     version=git('describe','--tags','--always','--dirty')
-    name=f'BT2-Recomp-{version}'+('-linux-x64' if LINUX else '')
+    # Linux: BT2-Recomp-<version>-linux-x64, the updater's suffix (runtime/host/updater.h); a tag that already ends in
+    # "-linux" (this fork's) is not repeated.
+    name=f'BT2-Recomp-{version}'+(('-x64' if version.endswith('-linux') else '-linux-x64') if LINUX else '')
     folder=a.out/name;zipped=a.out/(name+('.tar.gz' if LINUX else '.zip'))
     build=ROOT/a.build/a.config
     if LINUX:

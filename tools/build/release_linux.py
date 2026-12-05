@@ -56,7 +56,7 @@ def main():
              '--report',str(ROOT/'work/bt2-generation/release-battle.json')])
         run('packaging',[sys.executable,str(ROOT/'tools/build/package.py'),'--build',BUILD])
         version=subprocess.run(['git','describe','--tags','--always','--dirty'],cwd=ROOT,capture_output=True,text=True,check=True).stdout.strip()
-        archive=ROOT/'dist'/f'BT2-Recomp-{version}-linux-x64.tar.gz'
+        archive=ROOT/'dist'/(f'BT2-Recomp-{version}'+('-x64' if version.endswith('-linux') else '-linux-x64')+'.tar.gz')
         sys.path.insert(0,str(ROOT/'tools/build'));import release_key
         if release_key.KEY.exists() and release_key.header_key()!=bytes(32):
             run('signing',[sys.executable,str(ROOT/'tools/build/release_key.py'),'--sign',str(archive)])
