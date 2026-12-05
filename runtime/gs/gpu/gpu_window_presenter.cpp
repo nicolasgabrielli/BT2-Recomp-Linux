@@ -297,19 +297,25 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
         // its time. A fixed refresh rounds it to whole refreshes instead (at 144 Hz a field's picture stays 2 or 3
         // refreshes, 13.9 or 20.8 ms: uneven motion) and queues it behind the last (docs/plans/graphics/
         // HIGH_FRAME_RATE_PLAN.md, the user's report of 2026-11-03).
-        static const bool variable_refresh=std::getenv("BT2_VARIABLE_REFRESH") && std::string_view(std::getenv("BT2_VARIABLE_REFRESH"))=="1";
-        if(s.wsi->uses_dxgi() && !variable_refresh)s.wsi->set_present_mode(Vulkan::PresentMode::SyncToVBlank);
+        applied_vsync_=~0u; // The present mode is chosen below, for this swapchain.
+    }
+    // The present mode, again whenever the settings "VSync" or "Variable refresh rate" change (setVsync, from the in-game
+    // menu): the swapchain is made again at the next frame.
+    if(const unsigned setting=vsync_;setting!=applied_vsync_) {
+        applied_vsync_=setting;
+        const unsigned vsync=setting&3u;const bool variable_refresh=(setting&4u)!=0;
+        if(vsync==1)s.wsi->set_present_mode(Vulkan::PresentMode::SyncToVBlank); // On: wait for the refresh (FIFO).
+        else if(vsync==2)s.wsi->set_present_mode(Vulkan::PresentMode::UnlockedForceTearing); // Off: at once (IMMEDIATE; may tear).
+        else if(s.wsi->uses_dxgi())s.wsi->set_present_mode(variable_refresh?Vulkan::PresentMode::UnlockedMaybeTear:Vulkan::PresentMode::SyncToVBlank);
+        else {
 #ifndef _WIN32
-        // Linux: the compositor shows the newest picture at its next refresh (MAILBOX), which neither tears nor holds
-        // the device, as Windows' flip model does; with "Variable refresh rate" a picture may go out at once (IMMEDIATE
-        // where the driver has it), the display following the pictures.
-        s.wsi->set_present_mode(variable_refresh?Vulkan::PresentMode::UnlockedMaybeTear:Vulkan::PresentMode::UnlockedNoTearing);
+            // Linux: the compositor shows the newest picture at its next refresh (MAILBOX), which neither tears nor holds
+            // the device, as Windows' flip model does; with "Variable refresh rate" a picture may go out at once
+            // (IMMEDIATE where the driver has it), the display following the pictures.
+            s.wsi->set_present_mode(variable_refresh?Vulkan::PresentMode::UnlockedMaybeTear:Vulkan::PresentMode::UnlockedNoTearing);
+#else
+            s.wsi->set_present_mode(Vulkan::PresentMode::UnlockedMaybeTear);
 #endif
-        // BT2_VSYNC (the setting "VSync"): "on" waits for the display's refresh (FIFO: no tearing, a little more delay),
-        // "off" never waits (IMMEDIATE where the driver has it: may tear). Unset: the choice above.
-        if(const char* vsync=std::getenv("BT2_VSYNC")) {
-            if(std::string_view(vsync)=="on")s.wsi->set_present_mode(Vulkan::PresentMode::SyncToVBlank);
-            else if(std::string_view(vsync)=="off")s.wsi->set_present_mode(Vulkan::PresentMode::UnlockedForceTearing);
         }
     }
     s.platform->size(client_width,client_height);

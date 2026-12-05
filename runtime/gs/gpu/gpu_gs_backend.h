@@ -35,6 +35,10 @@ public:
     // With 16 samples, scanouts at four times the resolution (one sample per pixel) instead of twice
     // (tools/graphics/gpu/parallel_gs_quad_scanout.patch); from the next scanout, any thread.
     void setQuadResolution(bool on);
+    // The samples per pixel while the game runs (the in-game menu's "Resolution"), on the thread that makes this
+    // renderer's calls. GS memory is made for 16 samples at the start (paraLLEl-GS's dynamic super-sampling, about
+    // 144 MB), so any number fits; the samples start again from the game's pixels and fill in as the game draws.
+    void setSuperSampling(unsigned super_sampling);
     // Pictures kept for showing later (the delayed pictures of 60 fps battles): the last scanout into one of
     // held_slots slots, and the window shows `source`'s held picture in `slot` (showHeld with slot -1: its
     // last scanout again, as showPictureOf).

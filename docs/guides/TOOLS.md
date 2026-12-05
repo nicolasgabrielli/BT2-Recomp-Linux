@@ -512,8 +512,13 @@ Each of these is also a player setting in the launcher.
   - `dof-weight`: the depth of field's strength, set by `BT2_DOF_STRENGTH=<percent>`; on when that is below 100. The
     setting "Light depth of field" sets 25.
   - `alpha-fill`: a check pass, off by default.
+- **`BT2_SETTINGS_CHANGE=<flip>:<setting = value>[;<setting = value>...][|<flip>:...]`** changes the picture settings
+  at those flips as the in-game menu changes them while the game runs (`super_sampling`, `aspect_ratio`, `sixty_fps`,
+  `frame_limit`, `vsync`, `variable_refresh`; the settings file's names), each change over the one before. For
+  checking the live changes in a test run ([release plan](../plans/launcher/LINUX_RELEASE_PLAN.md), "Applied while
+  the game runs").
 - **`BT2_GAME_PATCHES=<name>[,<name>]`** applies optional patches to the game after it is loaded
-  (`runtime/ee/game_patches.cpp`). There is one so far, `widescreen`. Each patched word's
+  (`runtime/ee/game_patches.cpp`): `widescreen` (16:9) and `aspect-16:10`, `aspect-21:9`, `aspect-32:9`. Each patched word's
   original is checked first. An instruction a patch changes must be listed in `config/game_patches.json`, so that
   `prepare_runtime.py` makes the generated code read it from memory; then run `prepare_runtime.py` and build.
 - **Window.** The window shows each picture through a swapchain (`gs/gpu/gpu_window_presenter.cpp`);

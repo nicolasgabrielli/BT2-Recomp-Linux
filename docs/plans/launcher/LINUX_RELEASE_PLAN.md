@@ -16,7 +16,7 @@ recompiled code on paraLLEl-GS. Features are taken over by what they do for the 
 | --- | --- | --- |
 | Releases for Linux and Windows, built in a container (glibc 2.35+) | Linux: `tools/build/release_linux.py` (Ubuntu 22.04 container, SDL3 shipped). Windows: `tools/build/package.py` | 1 |
 | A setup window: choose the disc image, it is checked, Play | The launcher's Play asks for the disc image the first time (the desktop's file dialog), checks it is SLUS-21441 and links it into `data`; `install.sh` puts the game in the applications menu | 1 |
-| Internal resolution 1x to 8x | Super-sampling 1x to 16x, which draws at 1x (640 x 448) or from 4x on at 2x (1280 x 896); the value now says which | done |
+| Internal resolution 1x to 8x | "Resolution": 1x (640 x 448), 2x (1280 x 896), 4x (2560 x 1792), each also with smoother edges; changed while the game runs | 2, done |
 | 4:3, 16:9, 21:9 and wider, the fight not stretched | 4:3, 16:9, 16:10, 21:9, 32:9 (the setting "Aspect ratio"): the fight and the story map wider, menus and the HUD stretched | 2, done |
 | Frame rate meter | The setting "Frame rate display" | done before |
 | (FPS limit) | "Frame rate limit": 30, 60, 120, 144 or 240 pictures a second at most, or none; "VSync": auto, on, off | 2, done |
@@ -24,7 +24,7 @@ recompiled code on paraLLEl-GS. Features are taken over by what they do for the 
 | Rebindable keyboard and controllers, two players | The same | done before |
 | Clashes counted by Square | "Beam struggles by buttons" | done before |
 | PCSX2 texture packs | "HD textures" | done before |
-| The settings over the game (F1, START + SELECT) | The in-game menu (Escape, the PS button, both sticks or Start + Select) | done before |
+| The settings over the game (F1, START + SELECT), applied at once | The in-game menu (Escape, the PS button, both sticks or Start + Select); the picture settings apply at once | 2, done |
 | An updater: checks GitHub, downloads, checks the signature, restarts into the new version | The same (Linux releases): `host/updater.h`, "Update" on the launcher's first screen | 3, done |
 | Stages and songs from outside the disc | To do | 4 |
 | Lua script mods drawing over the picture | To do | 4 |
@@ -76,6 +76,33 @@ frames (`gs/gpu/in_between_frames.*`, `vu/vif1_blend.*`), about 12 to 15 ms of p
 developer's PC. 120 needs three pictures a frame and 240 seven: more than one thread can draw in a frame's 33 ms. The
 work: the blend at any fraction, several in-between renderers working at once, their pictures timed a quarter or an
 eighth of a frame apart. Measure first how far a second renderer thread goes.
+
+### Applied while the game runs (2026-12-04)
+
+The user's report on v0.3-linux: 21:9, a higher resolution and 60 fps changed in the in-game menu did nothing (they
+were taken at the start only). Now the menu's every change goes to the runtime (`PlayerSession::on_picture_settings`,
+`apply_picture_settings` in `probe/entry_probe.cpp`), outside online battles:
+
+- **Aspect ratio:** every shape's patch taken off the game's memory (`revertGamePatch`: original words back where its
+  words are), the new one put on, the window's shape changed. The factors are loaded by instructions the generated code
+  reads from memory, so the next frame uses them.
+- **Resolution:** paraLLEl-GS made with dynamic super-sampling (its GS memory for 16 samples from the start, about
+  144 MB a renderer), and `GpuGsBackend::setSuperSampling` changes the samples; their detail starts again from the
+  game's pixels and fills in as it draws. 4x needs 16 samples and a picture shown taller than 896 pixels.
+- **Frame rate limit, VSync, variable refresh:** the presenter changes its present mode at the next picture.
+- **60 fps battles:** the second renderer made or ended while the game runs. Made mid-game it hung: its setup moves the
+  shared device to a new frame, which waits for the main renderer's open command buffer, which closes only when the
+  game's thread goes on. It is now set up while the main renderer and the presenter stand still
+  (`GpuGsMirror::attachShared`), and leaves the main renderer's list the same way. Fight frames are counted in every
+  player's session (they mark which frames get an in-between picture).
+- **Checked** (Release, a scripted fight, `BT2_SETTINGS_CHANGE=<flip>:<setting = value>;...|<flip>:...`, the same
+  function the menu calls): at flip 500 21:9 with 60 fps, a 144 limit and VSync on; at 900 back to 4:3 with 60 fps and
+  VSync off. 389 in-between pictures drawn and all shown, none late; the 21:9 picture shows the scene in proportion.
+  A second fight: at flip 500 16 samples with 60 fps, at 900 4 samples; the pictures 640 x 448, then 2560 x 1792 (the
+  4x scanout, clean), then 1280 x 896, the in-between renderer made again at each resolution (all its pictures shown).
+  The gate's battle run unchanged (`aeff76be1011da3b`), 35 of 35 tests in Debug and Release.
+- Still from the next start: HD textures, low input lag, HD outline, light depth of field, button art, fast loading,
+  quick start (each says so).
 
 ## Phase 3: the updater (2026-12-04)
 

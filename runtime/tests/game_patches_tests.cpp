@@ -39,6 +39,13 @@ int main() {
     for(const auto& w:ultra.words)put(other,w.address,w.original);
     applyGamePatch(other,ultra);
     check(word(other,ultra.words[8].address)==ultra.words[8].patched,"21:9 applies");
+    // Changed while the game runs: 21:9 taken off, 16:9 put on; then back to the original.
+    for(const auto& patch:gamePatches())revertGamePatch(other,patch);
+    bool originals=true;for(const auto& w:ultra.words)originals=originals && word(other,w.address)==w.original;
+    check(originals,"every aspect patch taken off leaves the original words");
+    applyGamePatch(other,wide);
+    check(word(other,wide.words[0].address)==wide.words[0].patched,"another shape applies after it");
+    check(aspectPatch(21,9)==&ultra && aspectPatch(16,9)==&wide && !aspectPatch(4,3),"each shape's patch by its shape");
     std::vector<std::uint8_t> small(16);
     check(throws([&]{applyGamePatch(small,wide);}),"an address outside the memory is refused");
     std::cout<<"Game patch tests passed\n";

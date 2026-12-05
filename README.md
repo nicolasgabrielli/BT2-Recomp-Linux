@@ -85,14 +85,14 @@ More: [full progress](docs/PROG.md) · [comparison with PCSX2](docs/plans/valida
 
 ## Enhancements
 
-All of these are optional. Turn them on in the launcher, or in the in-game menu (Escape, or the PS button on a PlayStation controller); they take effect the next time the game starts.
+All of these are optional. Turn them on in the launcher, or in the in-game menu (Escape, or the PS button on a PlayStation controller). The picture settings (resolution, aspect ratio, 60 fps battles, frame rate limit, VSync and variable refresh) change at once, even in the middle of a fight; the others take effect the next time the game starts.
 
 **None of them changes how the game plays.** Fights keep the original speed and physics. If your PC can't keep up with an enhancement, the enhancement steps back instead of slowing the game down.
 
 | Enhancement | What it does |
 | --- | --- |
 | **HD textures** | Replaces the game's textures with sharper ones from a PCSX2 texture pack. The fighters' bodies get HD textures too, lit by the game as usual. Supported pack: [Sal9im's AI-upscaled pack](https://gbatemp.net/threads/dragon-ball-z-tenkaichi-budokai-2-slus-21441-ai-upscaled-texture-pack.658938/) (not included). Put its folder in `data/textures`. |
-| **Super-sampling** | A sharper, smoother picture: each pixel is drawn 2 to 16 times. From 4x up, the picture is twice the PS2's resolution (1280 x 896). |
+| **Resolution** | 1x (the PS2's 640 x 448), 2x (1280 x 896) or 4x (2560 x 1792), each also with smoother edges (super-sampling: each pixel drawn 2 to 16 times). 4x needs fullscreen or a window taller than 896 pixels; on a 4K screen the 4x picture is scaled up to fill it. |
 | **Aspect ratio** | 4:3 (the original), 16:9, 16:10, 21:9 or 32:9: fights, cut-scenes and the story map are shown wider, not stretched. The menus and the gauges are stretched. |
 | **Frame rate limit and VSync** | At most 30, 60, 120, 144 or 240 pictures a second (or no limit), and VSync Auto, On or Off. The game keeps its own speed either way. |
 | **60 fps battles** | Adds a picture between each two of the game's 30 frames a second. The fight itself still runs exactly as on the PS2. |

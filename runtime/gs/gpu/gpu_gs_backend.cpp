@@ -101,9 +101,15 @@ GpuGsBackend::~GpuGsBackend() {
         std::erase_if(state_->shared_from->state_->palette_targets,[this](const State::PaletteTarget& t){return t.names==state_->names;});
 }
 
-void GpuGsBackend::init(unsigned super_sampling) {
+namespace {
+void checkSuperSampling(unsigned super_sampling) {
     if(super_sampling!=1 && super_sampling!=2 && super_sampling!=4 && super_sampling!=8 && super_sampling!=16)
         throw std::runtime_error("GPU GS: super-sampling must be 1, 2, 4, 8 or 16");
+}
+}
+
+void GpuGsBackend::init(unsigned super_sampling) {
+    checkSuperSampling(super_sampling);
     if(!Vulkan::Context::init_loader(nullptr))throw std::runtime_error("GPU GS: Vulkan loader unavailable");
     auto state=std::make_unique<State>();
     // 0: the game's thread and the GS thread, one at a time; 1: the second renderer's (gpu_gs_mirror.h); 2: the
@@ -133,6 +139,7 @@ void GpuGsBackend::init(unsigned super_sampling) {
     state->device->init_frame_contexts(frame_contexts);
     ParallelGS::GSOptions options;options.super_sampling=ParallelGS::SuperSampling(super_sampling);
     options.super_sampled_textures=superSampledTextures(super_sampling);
+    options.dynamic_super_sampling=true; // setSuperSampling.
     state->high_resolution=super_sampling>=4;
     if(!state->gs.init(state->device.get(),options))throw std::runtime_error("GPU GS: paraLLEl-GS initialization failed");
     // Its flushes only submit: the device changes its frame at a flip, a readback or a picture shown
@@ -186,6 +193,7 @@ void GpuGsBackend::initShared(GpuGsBackend& primary,unsigned super_sampling) {
     state->context=primary.state_->context;state->device=primary.state_->device;
     ParallelGS::GSOptions options;options.super_sampling=ParallelGS::SuperSampling(super_sampling);
     options.super_sampled_textures=superSampledTextures(super_sampling);
+    options.dynamic_super_sampling=true; // setSuperSampling.
     // Its work on the async compute queue runs beside the main renderer's on the graphics queue instead of after
     // it (docs/plans/ee/PERFORMANCE_PLAN.md, item 4d); its scanouts stay on the graphics queue.
     // BT2_IN_BETWEEN_GRAPHICS_QUEUE=1 keeps it on the graphics queue (for comparisons). The native pass "fighters"
@@ -208,6 +216,11 @@ void GpuGsBackend::initShared(GpuGsBackend& primary,unsigned super_sampling) {
 
 void GpuGsBackend::showPictureOf(const GpuGsBackend* source) {state_->shown_from=source==this?nullptr:source;state_->shown_slot=-1;}
 void GpuGsBackend::setQuadResolution(bool on) {state_->quad_resolution=on;}
+void GpuGsBackend::setSuperSampling(unsigned super_sampling) {
+    checkSuperSampling(super_sampling);
+    state_->gs.set_super_sampling_rate(ParallelGS::SuperSampling(super_sampling),true,superSampledTextures(super_sampling)); // Ordered, as init's.
+    state_->high_resolution=super_sampling>=4;
+}
 void GpuGsBackend::holdPicture(unsigned slot) {state_->held.at(slot)=state_->picture;}
 void GpuGsBackend::showHeld(const GpuGsBackend* source,int slot) {state_->shown_from=source==this?nullptr:source;state_->shown_slot=slot;}
 

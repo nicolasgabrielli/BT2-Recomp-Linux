@@ -90,8 +90,11 @@ the game plays.
 - HD textures: put a PCSX2 texture pack for this game in its own folder
   inside "data/textures" (data\textures on Windows). Then switch on HD
   textures in Settings > Graphics.
-- A sharper picture (super-sampling: from 4x on the game is drawn at
-  1280 x 896), and 60 fps battles.
+- Resolution: 1x (640 x 448), 2x (1280 x 896) or 4x (2560 x 1792, in
+  fullscreen or a window taller than 896 pixels), and 60 fps battles.
+- The picture settings (resolution, aspect ratio, 60 fps battles, frame rate
+  limit, VSync, variable refresh) change at once in the in-game menu (Escape),
+  even in the middle of a fight.
 - Aspect ratio: 4:3 (the original), 16:9, 16:10, 21:9 or 32:9. The fight is
   shown wider, not stretched; the menus and the gauges are stretched.
 - Frame rate limit (30 to 240 pictures a second, or none) and VSync (Auto,

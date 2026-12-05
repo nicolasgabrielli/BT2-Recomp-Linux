@@ -44,6 +44,10 @@ public:
     // The picture under the in-game menu when it opens; without it, the last picture given to shown().
     // Set when pictures are shown on the GPU, which then reads the last one back only for the menu.
     std::function<DisplayFrame()> picture_source;
+    // The picture settings that change while the game runs (the resolution, the aspect ratio, the frame rate limit,
+    // VSync and variable refresh, 60 fps battles): applied by the runtime (probe/entry_probe.cpp) after every change in
+    // the in-game menu.
+    std::function<void(const Settings&)> on_picture_settings;
 
     // Once per field: the controller state for the game. Opens the in-game menu when its combination
     // is pressed (the game stands still meanwhile) and follows the fast forward key and button.
@@ -143,6 +147,7 @@ private:
         window_.setScaling(settings.integer_scaling?ViewerWindow::Scaling::Integer:ViewerWindow::Scaling::Stretch);
         window_.setLayout(settings.window_scale,settings.fullscreen);
         mixer_.master_percent=settings.master_volume;mixer_.music_percent=settings.music_volume;mixer_.speech_percent=settings.voice_volume;mixer_.extra_percent=settings.effects_volume;
+        if(on_picture_settings)on_picture_settings(settings);
         if(!settings.show_frame_rate && !fast_){frame_rate_.clear();window_.setStatus(statusLine());}
     }
     void setFast(bool on) {

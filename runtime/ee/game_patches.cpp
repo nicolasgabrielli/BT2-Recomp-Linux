@@ -75,6 +75,19 @@ void applyGamePatch(std::span<std::uint8_t> memory,const GamePatch& patch) {
     }
 }
 
+void revertGamePatch(std::span<std::uint8_t> memory,const GamePatch& patch) {
+    for(const auto& word:patch.words) {
+        if(word.address%4 || word.address+4>memory.size())throw std::runtime_error("Game patch "+std::string(patch.name)+" names an address outside main RAM");
+        std::uint32_t value;std::memcpy(&value,memory.data()+word.address,4);
+        if(value==word.patched)std::memcpy(memory.data()+word.address,&word.original,4);
+    }
+}
+
+const GamePatch* aspectPatch(unsigned width,unsigned height) {
+    for(const auto& patch:patchTable())if(patch.aspect_width==width && patch.aspect_height==height)return &patch;
+    return nullptr;
+}
+
 std::vector<const GamePatch*> parseGamePatches(std::string_view list) {
     std::vector<const GamePatch*> chosen;
     if(list.empty())return chosen;

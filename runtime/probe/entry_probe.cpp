@@ -573,7 +573,8 @@ int main(int argc, char** argv) {
             throw std::runtime_error("BT2_GPU_GS must be on: the GPU renderer is the only renderer");
         {
             // BT2_SUPER_SAMPLING=<1|2|4|8|16>: samples per pixel; 4 or more scan out at twice the resolution.
-            const unsigned super_sampling = std::getenv("BT2_SUPER_SAMPLING") ? static_cast<unsigned>(std::stoul(std::getenv("BT2_SUPER_SAMPLING"))) : 1u;
+            // Changed while the game runs by the in-game menu (apply_picture_settings below).
+            static unsigned super_sampling = std::getenv("BT2_SUPER_SAMPLING") ? static_cast<unsigned>(std::stoul(std::getenv("BT2_SUPER_SAMPLING"))) : 1u;
             gpu_mirror.attach(runtime.gs_sink, super_sampling);
             probe_gs_memory = [] {return gpu_mirror.readVram();}; // BT2_REPLAY_CALL's GS memory (call_replay.cpp).
             // The names follow the renderer on the GS thread (gs/gpu/gpu_gs_mirror.h), not the game's sink.
@@ -620,12 +621,15 @@ int main(int argc, char** argv) {
                 runtime.take_vif1_transfer = nullptr;runtime.gs_sink.on_input = nullptr; // field_picture checks in_between.
                 in_between_started = false;in_between.reset();
             };
-            if (const char* sixty = std::getenv("BT2_SIXTY_FPS")) {
+            // Switched on at the start (BT2_SIXTY_FPS) or from the in-game menu while the game runs (player_session.h): the
+            // second renderer starts from the main one's state at the next fight frame.
+            static std::function<void(std::string_view)> start_sixty_fps;
+            start_sixty_fps = [&runtime, viewer_mode](std::string_view sixty) {
                 if (std::getenv("BT2_VIF1_DUMP") || std::getenv("BT2_VIF1_REPLACE")) throw std::runtime_error("BT2_SIXTY_FPS excludes BT2_VIF1_DUMP and BT2_VIF1_REPLACE");
                 in_between = std::make_unique<InBetweenFrames>(gpu_mirror, runtime.vif1, super_sampling,
                                                                std::getenv("BT2_HD_TEXTURES") != nullptr || std::getenv("BT2_TEXTURE_OVERRIDES") != nullptr,
-                                                               std::string_view(sixty) == "replay");
-                in_between->scan_replay = std::string_view(sixty) == "check"; // "In-between" pictures drawn all the way to the newer frame.
+                                                               sixty == "replay");
+                in_between->scan_replay = sixty == "check"; // "In-between" pictures drawn all the way to the newer frame.
                 if (const char* view = std::getenv("BT2_ONLINE_VIEW")) in_between->hideView(3 - unsigned(std::atoi(view))); // As the main renderer (below).
                 runtime.take_vif1_transfer = [](std::vector<std::uint32_t>& words) { return in_between->takeVif1Transfer(words); };
                 runtime.gs_sink.on_input = [&runtime](std::span<const std::uint8_t> data) { in_between->gsInput(data, runtime.vif1_running); };
@@ -690,12 +694,66 @@ int main(int argc, char** argv) {
                     if (gpu_mirror.presentPictureOf(in_between->renderer(), field)) {++in_between->shown;sixty_fps::direct_shown = true;}
                 };
                 std::cerr << "60 fps battles: in-between pictures on" << (in_between->replay_only ? " (replay check)" : "") << std::endl;
-            }
+            };
+            // Switched off from the in-game menu: as a failure ends them, without the failure.
+            static const auto stop_sixty_fps = [&runtime] {
+                if (!in_between) return;
+                runtime.take_vif1_transfer = nullptr;runtime.gs_sink.on_input = nullptr;
+                gpu_mirror.showPictureOf(nullptr); // The window no longer shows its pictures before they go.
+                in_between_started = false;delayed_main = {};in_between.reset();
+                std::cerr << "60 fps battles: off at flip " << runtime.gs_display_flips << std::endl;
+            };
+            if (const char* sixty = std::getenv("BT2_SIXTY_FPS")) start_sixty_fps(sixty);
             // The window shows the renderer's picture on the GPU, without reading it back (host/window_presenter.h);
             // BT2_VIEWER_GDI=1 reads each picture back and draws it with GDI as before.
             if (viewer_mode && !std::getenv("BT2_VIEWER_GDI")) {
                 viewer.setPresenter(&gpu_mirror.windowPresenter());
                 if (player) player->picture_source = [] { return gpu_mirror.readback(); };
+            }
+            // The picture settings the in-game menu changes while the game runs (host/player_session.h): the resolution
+            // (samples per pixel), the aspect ratio's patch put into the game's memory (or taken off) and the window's shape,
+            // the frame rate limit, VSync and variable refresh, and the 60 fps battles' second renderer. Not in an online
+            // battle, where both games must stay the same.
+            static std::function<void(const Settings&)> apply_picture_settings;
+            apply_picture_settings = [&runtime](const Settings& s) {
+                if (s.super_sampling != super_sampling) {
+                    try {
+                        stop_sixty_fps(); // Its renderer is made again below, at the new resolution.
+                        gpu_mirror.setSuperSampling(s.super_sampling);super_sampling = s.super_sampling;
+                    } catch (const std::exception& e) {std::cerr << "Resolution: " << e.what() << std::endl;}
+                }
+                const AspectChoice& aspect = aspect_choices[s.aspect];
+                try {
+                    for (const auto& patch : gamePatches()) if (patch.aspect_width) revertGamePatch(runtime.memory(), patch);
+                    if (const GamePatch* patch = aspectPatch(aspect.width, aspect.height)) applyGamePatch(runtime.memory(), *patch);
+                    viewer.setAspect(s.aspect ? aspect.width : 0, s.aspect ? aspect.height : 0);
+                } catch (const std::exception& e) {std::cerr << "Aspect ratio: " << e.what() << std::endl;}
+                viewer.setPictureLimit(s.frame_limit);
+                viewer.setVsync(s.vsync, s.variable_refresh);
+                try {
+                    if (s.sixty_fps && !in_between) start_sixty_fps("1");
+                    else if (!s.sixty_fps && in_between) stop_sixty_fps();
+                } catch (const std::exception& e) {std::cerr << "60 fps battles: " << e.what() << std::endl;}
+                std::cerr << "Picture settings at flip " << runtime.gs_display_flips << ": " << super_sampling << " samples per pixel, aspect "
+                          << aspect.name << ", frame rate limit " << s.frame_limit << ", VSync " << vsync_modes[s.vsync]
+                          << (s.variable_refresh ? " with variable refresh" : "") << ", 60 fps battles " << (in_between ? "on" : "off") << std::endl;
+            };
+            if (player && !std::getenv("BT2_NET")) player->on_picture_settings = apply_picture_settings;
+            // BT2_SETTINGS_CHANGE=<flip>:<key = value>[;<key = value>...][|<flip>:...] (tests): at those flips the picture
+            // settings change as the in-game menu changes them, each change over the one before (from the player's settings,
+            // or the defaults in a tool run).
+            static std::map<unsigned, std::string> settings_changes;
+            if (const char* changes = std::getenv("BT2_SETTINGS_CHANGE")) {
+                const std::string all(changes);
+                for (std::size_t from = 0; from < all.size();) {
+                    const auto to = std::min(all.find('|', from), all.size());
+                    const std::string text = all.substr(from, to - from);const auto colon = text.find(':');
+                    if (colon == std::string::npos) throw std::runtime_error("BT2_SETTINGS_CHANGE is <flip>:<key = value>[;...][|<flip>:...]");
+                    std::string lines;
+                    for (std::size_t at = colon + 1; at <= text.size();) {const auto end = std::min(text.find(';', at), text.size());lines += text.substr(at, end - at) + "\n";at = end + 1;}
+                    settings_changes[static_cast<unsigned>(std::stoul(text.substr(0, colon)))] = lines;
+                    from = to + 1;
+                }
             }
             // BT2_LOW_INPUT_LAG=1 (the setting "Low input lag"; host/early_picture.h): at the end of a field that flipped,
             // the next picture (drawn by then) goes out, at the moment such pictures are usually ready, before the field's
@@ -748,6 +806,10 @@ int main(int argc, char** argv) {
             }
             runtime.on_display_flip = [&runtime, viewer_mode] {
                 const auto flip = runtime.gs_display_flips;
+                if (const auto change = settings_changes.find(flip); change != settings_changes.end()) {
+                    static std::string changed = (player ? player->settings : Settings{}).text();
+                    changed += change->second;apply_picture_settings(Settings::parse(changed));
+                }
                 // Low input lag: whether the picture after this flip may go out at the end of its field (not in fast
                 // forward, not in a fight with 60 fps, whose in-between picture needs that time), and whether this
                 // flip's own picture already went out so (host/early_picture.h).
@@ -1086,9 +1148,10 @@ int main(int argc, char** argv) {
         // count reached and returns at once, so the fight steps once per field. Shows whether the engine steps by
         // a fixed amount (the fight then runs at double speed) or by the time passed.
         // BT2_FIGHT_UNCAPPED=<flip>: from that flip on (0: from the start).
-        // The 60 fps pictures count the same wait: a frame that waited is a fight frame.
+        // The 60 fps pictures count the same wait: a frame that waited is a fight frame. Counted in every player's session
+        // too, where the in-game menu can turn them on while the game runs.
         const char* uncapped = std::getenv("BT2_FIGHT_UNCAPPED");
-        if (uncapped || sixty_fps::counting) {
+        if (uncapped || sixty_fps::counting || (player && !std::getenv("BT2_NET")) || std::getenv("BT2_SETTINGS_CHANGE")) {
             if (uncapped && std::getenv("BT2_PLAYER_SETTINGS")) throw std::runtime_error("BT2_FIGHT_UNCAPPED is for tool runs, not a player's session");
             static PS2Runtime::RecompiledFunction original_wait = nullptr;
             static unsigned from_flip = UINT32_MAX;if (uncapped) from_flip = static_cast<unsigned>(std::stoul(uncapped));

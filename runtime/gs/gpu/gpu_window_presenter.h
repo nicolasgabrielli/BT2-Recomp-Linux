@@ -19,7 +19,10 @@
 #include "context.hpp"
 #include "device.hpp"
 #include <array>
+#include <atomic>
 #include <condition_variable>
+#include <cstdlib>
+#include <string_view>
 #include <deque>
 #include <exception>
 #include <functional>
@@ -42,12 +45,20 @@ public:
               const DisplayFrame& status,Rect status_at) override;
     void presentAt(std::chrono::steady_clock::time_point at) override {std::lock_guard guard(lock_);next_at_=at;}
     void freeRun(bool free_run) override {std::lock_guard guard(lock_);free_run_=free_run;}
+    // The settings "VSync" (0 the port's choice, 1 on, 2 off) and "Variable refresh rate": from the next picture.
+    // BT2_VSYNC and BT2_VARIABLE_REFRESH give the first.
+    void setVsync(unsigned mode,bool variable_refresh) override {vsync_=mode|(variable_refresh?4u:0u);}
     // From any thread: `picture` shown with the window's layout as last shown, `after` the picture before it was
     // presented. False before any picture was shown (no layout yet).
     bool showPicture(Vulkan::ImageHandle picture,std::chrono::steady_clock::duration after);
     bool showAgain(const DisplayFrame& status) override;
     static constexpr unsigned thread_index=2; // The thread's command pools (gpu_gs_backend.h).
 private:
+    std::atomic<unsigned> vsync_{[] { // The mode, plus 4 with variable refresh.
+        const char* v=std::getenv("BT2_VSYNC");const char* vrr=std::getenv("BT2_VARIABLE_REFRESH");
+        return (v && std::string_view(v)=="on"?1u:v && std::string_view(v)=="off"?2u:0u)|(vrr && std::string_view(vrr)=="1"?4u:0u);
+    }()};
+    unsigned applied_vsync_=~0u; // On the presenter's thread: the vsync_ its swapchain was set to.
     struct Request {
         void* window=nullptr;std::optional<DisplayFrame> frame;Vulkan::ImageHandle picture;Rect at;
         unsigned client_width=0,client_height=0;bool smooth=false;DisplayFrame status;Rect status_at;

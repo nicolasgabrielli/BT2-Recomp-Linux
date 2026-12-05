@@ -28,11 +28,11 @@ struct Settings {
     bool fullscreen=false;
     unsigned window_scale=2;        // Window size as a multiple of the game's picture; the launcher offers what fits the screen.
     bool show_frame_rate=false;
-    bool variable_refresh=false;    // Pictures presented without waiting for the display's refresh, for VRR displays (gs/gpu/gpu_window_presenter.cpp), from the next start.
+    bool variable_refresh=false;    // Pictures presented without waiting for the display's refresh, for VRR displays (gs/gpu/gpu_window_presenter.cpp).
     bool low_input_lag=true;        // Each picture shown as soon as the game has drawn it, a frame before its flip (host/early_picture.h), from the next start.
     unsigned master_volume=100,music_volume=100,voice_volume=100,effects_volume=100; // Percent.
     bool hd_textures=false;         // The texture pack in data/textures (host/game_folders.h), from the next start.
-    unsigned super_sampling=1;      // Samples per pixel (1, 2, 4, 8, 16); 4 and more draw at twice the resolution. From the next start.
+    unsigned super_sampling=1;      // Samples per pixel (1, 2, 4, 8, 16); 4 and more draw at twice the resolution, 16 at four times.
     unsigned aspect=0;              // The picture's shape, an index into aspect_choices (above), from the next start.
     unsigned frame_limit=0;         // Pictures shown at most per second (frame_limits; 0: no limit), from the next start.
     unsigned vsync=0;               // vsync_modes: 0 the port's choice, 1 wait for the refresh, 2 do not (may tear). From the next start.

@@ -63,7 +63,7 @@ int main() {
             const auto hub=menu_screens::settingsHub(group_host,e,[]{},true);
             check(labels(hub)==std::vector<std::string>{"Graphics","Controls","Sound","Game files"} && hub.first_look && hub.entries[0].card,"the settings as four cards");
             check(!menu_screens::settingsHub(group_host,e,[]{},false).entries[0].card,"in the in-game menu, a list");
-            check(labels(menu_screens::graphics(group_host,e,[]{}))==std::vector<std::string>{"Fullscreen","HD textures","Super-sampling","Aspect ratio","60 fps battles","Frame rate limit","More"},"graphics: the main choices");
+            check(labels(menu_screens::graphics(group_host,e,[]{}))==std::vector<std::string>{"Fullscreen","HD textures","Resolution","Aspect ratio","60 fps battles","Frame rate limit","More"},"graphics: the main choices");
             check(labels(menu_screens::graphicsMore(group_host,e,[]{}))==std::vector<std::string>{"Window size","Integer scaling","VSync","Variable refresh rate","Low input lag","HD outline",
                   "Light depth of field","Button art","Frame rate display"},"the rest under More");
             // Fast loading is with the game's files, not fast forward; beam struggles by buttons with the controls.

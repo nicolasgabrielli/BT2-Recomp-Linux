@@ -218,11 +218,11 @@ inline MenuScreen graphicsMore(MenuHost& host,Settings& s,std::function<void()> 
     MenuEntry vsync;vsync.label="VSync";
     vsync.value=[&s]{return std::string(s.vsync==0?"Auto":s.vsync==1?"On":"Off");};
     vsync.adjust=[&s,changed](int direction){s.vsync=(s.vsync+3+unsigned(direction>0?1:2))%3;changed();};
-    vsync.note="Auto: no tearing without holding the game back. On: wait for the display's refresh. Off: show at once (may tear). From the next start.";
+    vsync.note="Auto: no tearing without holding the game back. On: wait for the display's refresh. Off: show at once (may tear).";
     screen.entries.push_back(vsync);
-    screen.entries.push_back(toggle("Variable refresh rate",s.variable_refresh,changed,"For FreeSync, G-Sync or VRR displays: each picture shown the moment it is ready. Leave off on other displays (they would tear). From the next start."));
+    screen.entries.push_back(toggle("Variable refresh rate",s.variable_refresh,changed,"For FreeSync, G-Sync or VRR displays: each picture shown the moment it is ready. Leave off on other displays (they would tear). Applies at once."));
     screen.entries.push_back(toggle("Low input lag",s.low_input_lag,changed,"Each picture shown as soon as the game has drawn it, a frame sooner after a button. From the next start."));
-    MenuEntry outline=toggle("HD outline",s.hd_outline,changed,"With super-sampling: the fighters' ink outline drawn at the full resolution, smooth instead of in the game's pixel steps. From the next start.");
+    MenuEntry outline=toggle("HD outline",s.hd_outline,changed,"Above 1x: the fighters' ink outline drawn at the full resolution, smooth instead of in the game's pixel steps. From the next start.");
     outline.available=[&s]{return s.super_sampling>1;};
     screen.entries.push_back(outline);
     screen.entries.push_back(toggle("Light depth of field",s.light_depth_of_field,changed,"The fights' distance blurred at a quarter of the game's strength, so distant detail shows. Off: the game's own blur. From the next start."));
@@ -250,13 +250,24 @@ inline MenuScreen graphics(MenuHost& host,Settings& s,std::function<void()> chan
         else hd.note="No pack in data/textures: put the pack's folder there (the folder that holds \"replacements\").";
     }
     screen.entries.push_back(hd);
-    MenuEntry samples;samples.label="Super-sampling";
-    // With the resolution the game is drawn at: from 4x on, twice the PS2's in each direction.
-    samples.value=[&s]{return (s.super_sampling==1?std::string("Off"):std::to_string(s.super_sampling)+"x")+(s.super_sampling>=4?"  (1280 x 896)":"  (640 x 448)");};
+    // The resolution the game is drawn at: paraLLEl-GS's samples per pixel (super-sampling). 4 samples draw at twice the
+    // PS2's resolution, 16 at four times it where the picture is shown taller than 896 pixels (fullscreen on most screens;
+    // probe/entry_probe.cpp, the scanout); 2 and 8 smooth the edges of 1x and 2x. Changed while the game runs
+    // (GpuGsBackend::setSuperSampling).
+    MenuEntry samples;samples.label="Resolution";
+    samples.value=[&s] {
+        switch(s.super_sampling) {
+        case 1:return std::string("1x (640 x 448)");
+        case 2:return std::string("1x, smoother edges");
+        case 4:return std::string("2x (1280 x 896)");
+        case 8:return std::string("2x, smoother edges");
+        default:return std::string("4x (2560 x 1792)");
+        }
+    };
     samples.adjust=[&s,changed](int direction) { // 1, 2, 4, 8, 16, round.
         s.super_sampling=direction<0?(s.super_sampling==1?16:s.super_sampling/2):(s.super_sampling==16?1:s.super_sampling*2);changed();
     };
-    samples.note="Smoother edges, finer textures; 16x is the sharpest. From the next start.";
+    samples.note="How sharp the game is drawn: 4x is 2560 x 1792 (in a window or screen taller than 896 pixels; else 2x). Higher needs a stronger graphics card. Applies at once.";
     screen.entries.push_back(samples);
     MenuEntry aspect;aspect.label="Aspect ratio";
     aspect.value=[&s]{return std::string(aspect_choices[s.aspect].name)+(s.aspect==0?" (original)":"");};
@@ -264,9 +275,9 @@ inline MenuScreen graphics(MenuHost& host,Settings& s,std::function<void()> chan
         const unsigned count=unsigned(std::size(aspect_choices));
         s.aspect=(s.aspect+count+(direction>0?1u:count-1u))%count;changed();
     };
-    aspect.note="Wider screens: the game draws a wider view of the fight and the map, not stretched; menus and the HUD are. From the next start.";
+    aspect.note="Wider screens: the game draws a wider view of the fight and the map, not stretched; menus and the HUD are. Applies at once.";
     screen.entries.push_back(aspect);
-    screen.entries.push_back(toggle("60 fps battles",s.sixty_fps,changed,"A picture between each two of the fight's 30 frames per second; the fight itself is unchanged. From the next start."));
+    screen.entries.push_back(toggle("60 fps battles",s.sixty_fps,changed,"A picture between each two of the fight's 30 frames per second; the fight itself is unchanged. Applies at once."));
     MenuEntry limit;limit.label="Frame rate limit";
     limit.value=[&s]{return s.frame_limit?std::to_string(s.frame_limit)+" fps":std::string("None");};
     limit.adjust=[&s,changed](int direction) {
@@ -274,7 +285,7 @@ inline MenuScreen graphics(MenuHost& host,Settings& s,std::function<void()> chan
         unsigned at=0;while(at<count && frame_limits[at]!=s.frame_limit)++at;
         s.frame_limit=frame_limits[(at%count+count+(direction>0?1u:count-1u))%count];changed();
     };
-    limit.note="Pictures shown at most per second, to save power; the game keeps its own speed. None: every picture it draws. From the next start.";
+    limit.note="Pictures shown at most per second, to save power; the game keeps its own speed. None: every picture it draws. Applies at once.";
     screen.entries.push_back(limit);
     screen.entries.push_back(menuAction("More",[&host,&s,changed]{host.menu.open(graphicsMore(host,s,changed));},
         "Window size, integer scaling, VSync, variable refresh, low input lag, HD outline, depth of field, button art, frame rate display."));
@@ -352,7 +363,7 @@ inline MenuScreen settingsHub(MenuHost& host,Settings& s,std::function<void()> c
         if(cards) {e.card=true;e.card_text=text;}
         screen.entries.push_back(std::move(e));
     };
-    group("Graphics","Picture, HD\n60 fps",[&host,&s,changed,pack]{host.menu.open(graphics(host,s,changed,pack));},"Fullscreen, HD textures, super-sampling, aspect ratio, frame rate limit, 60 fps battles, and more.");
+    group("Graphics","Picture, HD\n60 fps",[&host,&s,changed,pack]{host.menu.open(graphics(host,s,changed,pack));},"Fullscreen, HD textures, resolution, aspect ratio, frame rate limit, 60 fps battles, and more.");
     group("Controls","Buttons, pads\nFast forward",[&host,&s,changed]{host.menu.open(controls(host,s,changed));},"Button mapping, sticks, fast forward, the in-game menu, a second controller.");
     group("Sound","Volumes",[&host,&s,changed]{host.menu.open(sound(s,changed));},"Master, music and effects volume.");
     group("Game files","Disc, memory card\nLoading",[&host,&s,changed,files]{host.menu.open(gameFiles(s,changed,files?files():std::vector<MenuEntry>{}));},

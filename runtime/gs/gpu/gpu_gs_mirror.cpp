@@ -9,9 +9,15 @@ void GpuGsMirror::attach(GsCommandSink& cpu,unsigned super_sampling) {
 
 void GpuGsMirror::attachShared(GsCommandSink& cpu,GpuGsMirror& primary,unsigned super_sampling) {
     primary.drain();
-    gpu_.initShared(primary.gpu_,super_sampling);
-    startThread(cpu,1);
-    primary_=&primary;primary.followers_.push_back(this);
+    // Set up while the main renderer and the window's presenter stand still: the new renderer's setup moves the shared
+    // device to its next frame, which waits for every open command buffer, and while the game runs (the in-game menu
+    // turning 60 fps battles on) the main renderer keeps one open until the game's thread, the one waiting here, goes
+    // on. The pause submits the main renderer's work; the presenter changes frames only inside such a pause.
+    primary.whilePaused([&] {
+        gpu_.initShared(primary.gpu_,super_sampling);
+        startThread(cpu,1);
+        primary_=&primary;primary.followers_.push_back(this);
+    });
 }
 
 void GpuGsMirror::whileFollowersPaused(const std::function<void()>& fn,std::size_t from) {
@@ -81,7 +87,12 @@ std::pair<unsigned,unsigned> GpuGsMirror::vsync(const std::array<std::uint64_t,1
 
 GpuGsMirror::~GpuGsMirror() {
     try {drain();} catch(const std::exception& e) {std::cerr<<"GPU GS: "<<e.what()<<std::endl;}
-    if(primary_)std::erase(primary_->followers_,this);
+    // Off the main renderer's list while its GS thread stands still: the presenter goes through the list inside that
+    // pause, and a follower may leave while the game runs (the in-game menu turning 60 fps battles off).
+    if(primary_) {
+        const auto leave=[this]{std::erase(primary_->followers_,this);};
+        if(primary_->thread_)primary_->thread_->whilePaused([]{},leave);else leave();
+    }
     if(!gpu_.ready())return; // The renderer never started (no Vulkan driver, no device): nothing of it to close.
     gpu_.closeWindowPresenter(); // Its thread pauses the GS thread.
     thread_.reset();
