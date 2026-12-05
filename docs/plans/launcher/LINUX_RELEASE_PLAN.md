@@ -181,7 +181,9 @@ the tag `v0.3.2-linux` (local) on `1807341`, `dist/BT2-Recomp-v0.3.2-linux-x64.t
 its signature (valid). The first container build stopped: GCC 12 needs `<bit>` included for `std::bit_cast` in the game
 patch tests (GCC 16 brings it in by itself); fixed, the tag moved to the fix. In the container 36 of 36 tests, on this
 PC the battle run `aeff76be1011da3b`; installed into a throwaway home from the archive, the runtime ran to its budget at
-the Screen shape. v0.3.1-linux (built, never published) is superseded. Release notes:
+the Screen shape. v0.3.1-linux (built, never published) is superseded. Built again after the user's play (the tag moved
+to `5d04f7e`: saves in one place, the HUD a beta, settings as tabs): in the container 36 of 36 tests, the battle run
+`aeff76be1011da3b`, the signature valid, installed from the archive and run. Release notes:
 [RELEASE_NOTES_v0.3.2-linux.md](../../guides/release/RELEASE_NOTES_v0.3.2-linux.md). Publishing: the user's word.
 
 ## Phase 3: the updater (2026-12-04)
