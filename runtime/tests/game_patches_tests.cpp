@@ -1,5 +1,6 @@
 // Optional game patches (runtime/ee/game_patches.h) on a synthetic memory image (no game data).
 #include "ee/game_patches.h"
+#include <bit>
 #include <cstring>
 #include <iostream>
 #include <stdexcept>
