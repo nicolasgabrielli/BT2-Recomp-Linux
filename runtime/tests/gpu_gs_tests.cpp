@@ -149,7 +149,7 @@ void nativeAlphaFill(GpuGsBackend& gpu) {
 #ifdef _WIN32
         _putenv_s("BT2_NATIVE_PASSES",value);
 #else
-        setenv("BT2_NATIVE_PASSES",value,1);
+        if(*value)setenv("BT2_NATIVE_PASSES",value,1);else unsetenv("BT2_NATIVE_PASSES"); // Empty takes it away, as on Windows.
 #endif
     };
     gpu.flush();gpu.keepState(1);
@@ -183,7 +183,7 @@ void nativeInkEdges(GpuGsBackend& gpu) {
 #ifdef _WIN32
         _putenv_s("BT2_NATIVE_PASSES",value);
 #else
-        setenv("BT2_NATIVE_PASSES",value,1);
+        if(*value)setenv("BT2_NATIVE_PASSES",value,1);else unsetenv("BT2_NATIVE_PASSES"); // Empty takes it away, as on Windows.
 #endif
     };
     passes("none");GpuGsBackend emulated;emulated.initShared(gpu);
@@ -228,17 +228,17 @@ void nativeInkEdges(GpuGsBackend& gpu) {
 // texture (a ramp) is uploaded at block 0x100, the frame (page 0, 64 x 32) and the depth buffer (page 2) are filled,
 // then a quad added to the frame and 300 layers of it alpha-blended (about a screen of area, so the pass takes them)
 // cover x 8..40, y 4..28, half of it behind the depth buffer's value.
-void nativeGlow(GpuGsBackend& gpu) {
+void nativeGlow(GpuGsBackend& gpu,unsigned samples=16) {
     auto require=[](bool ok,const char* what){if(!ok)throw std::runtime_error(std::string("Native glow: ")+what);};
     const auto passes=[](const char* value) {
 #ifdef _WIN32
         _putenv_s("BT2_NATIVE_PASSES",value);
 #else
-        setenv("BT2_NATIVE_PASSES",value,1);
+        if(*value)setenv("BT2_NATIVE_PASSES",value,1);else unsetenv("BT2_NATIVE_PASSES"); // Empty takes it away, as on Windows.
 #endif
     };
-    passes("none");GpuGsBackend emulated;emulated.initShared(gpu,16);
-    passes("glow");GpuGsBackend native;native.initShared(gpu,16);GpuGsBackend single;single.initShared(gpu,1);
+    passes("none");GpuGsBackend emulated;emulated.initShared(gpu,samples);
+    passes("glow");GpuGsBackend native;native.initShared(gpu,samples);GpuGsBackend single;single.initShared(gpu,1);
     passes("");
     // The texture: an IMAGE transfer of 8 x 8 PSMCT32 texels (16 quadwords).
     std::vector<std::uint8_t> upload=packet({{0x50,(0x100ull<<32)|(1ull<<48)},{0x51,0},{0x52,8|(8ull<<32)},{0x53,0}});
@@ -291,17 +291,17 @@ void nativeGlow(GpuGsBackend& gpu) {
 // bilinear sprite and drawn back by a triangle strip, as BT2 does on Namek, here without the game's wave or tint. The
 // frame's rows alternate white and black: through the copy each pair of rows becomes grey (the renderer); the pass reads
 // the frame's own samples, so the strip gives the rows back exactly. Not at 1x.
-void nativeUnderwater(GpuGsBackend& gpu) {
+void nativeUnderwater(GpuGsBackend& gpu,unsigned samples=16) {
     auto require=[](bool ok,const char* what){if(!ok)throw std::runtime_error(std::string("Native underwater: ")+what);};
     const auto passes=[](const char* value) {
 #ifdef _WIN32
         _putenv_s("BT2_NATIVE_PASSES",value);
 #else
-        setenv("BT2_NATIVE_PASSES",value,1);
+        if(*value)setenv("BT2_NATIVE_PASSES",value,1);else unsetenv("BT2_NATIVE_PASSES"); // Empty takes it away, as on Windows.
 #endif
     };
-    passes("none");GpuGsBackend emulated;emulated.initShared(gpu,16);
-    passes("underwater");GpuGsBackend native;native.initShared(gpu,16);GpuGsBackend single;single.initShared(gpu,1);
+    passes("none");GpuGsBackend emulated;emulated.initShared(gpu,samples);
+    passes("underwater");GpuGsBackend native;native.initShared(gpu,samples);GpuGsBackend single;single.initShared(gpu,1);
     passes("");
     const auto xy=[](unsigned x,unsigned y){return std::uint64_t(x*16)|(std::uint64_t(y*16)<<16);};
     const std::uint64_t frame=0|(8ull<<16),copy=0x150|(8ull<<16); // Page 0 and block 0x2a00, both 512 wide, PSMCT32.
@@ -371,6 +371,22 @@ void ct24Upload(GpuGsBackend& gpu) {
     if(wrong)throw std::runtime_error("24-bit upload: "+std::to_string(wrong)+" of "+std::to_string(width*height)+" words wrong:"+shown);
 }
 
+// The window's filter for a picture shown at another size (present_scale.h): made smaller (2.56 times, as the 8x picture
+// on a 1440-line screen) rows alternating white and black become an even grey, every source row weighed (a filter that
+// skips rows, as a bilinear blit, leaves stripes); enlarged, a flat colour stays the same colour.
+void presentScale(GpuGsBackend& gpu) {
+    DisplayFrame stripes;stripes.width=256;stripes.height=256;stripes.bgra.resize(256*256);
+    for(unsigned y=0;y<256;++y)for(unsigned x=0;x<256;++x)stripes.bgra[y*256+x]=y%2?0xFF000000u:0xFFFFFFFFu;
+    const auto smaller=gpu.scaledPicture(stripes,256,100);
+    for(unsigned y=2;y<98;++y)for(unsigned x=0;x<256;x+=17) {
+        const unsigned level=smaller.bgra[y*256+x]&0xFF;
+        if(level<96 || level>160)throw std::runtime_error("Window scaling: rows made smaller to "+std::to_string(level)+" at "+std::to_string(x)+", "+std::to_string(y)+", not an even grey");
+    }
+    DisplayFrame flat;flat.width=64;flat.height=64;flat.bgra.assign(64*64,0xFF806040u);
+    const auto larger=gpu.scaledPicture(flat,96,80);
+    for(const auto p:larger.bgra)if((p&0xFFFFFFu)!=0x806040u)throw std::runtime_error("Window scaling: a flat colour enlarged changed");
+}
+
 int main() try {
     hdTexturePackFiles();
     GpuGsBackend gpu;
@@ -412,13 +428,31 @@ int main() try {
     // The sink checks the packet's framing and passes it on; it draws nothing.
     GsCommandSink validator;validator.transfer(sprite);
     if(validator.transfers!=1)throw std::runtime_error("The sink lost the transfer");
+    presentScale(gpu);
     secondRenderer(gpu);
     nativeAlphaFill(gpu);
     nativeInkEdges(gpu);
     nativeGlow(gpu);
     nativeUnderwater(gpu);
     ct24Upload(gpu);
+    // 64 samples (8x) on a renderer made for them, where the graphics card draws them (subgroups of 64 lanes): the
+    // passes' samples on the 8 x 8 grid, and GS memory sized at the start.
+    bool eight=false;
+    {
+        GpuGsBackend wide;wide.init(64);
+        if(wide.superSampling()==64) {
+            nativeGlow(wide,64);
+            nativeUnderwater(wide,64);
+            if(wide.setSuperSampling(16)!=16 || wide.setSuperSampling(64)!=64)throw std::runtime_error("8x: down and up again");
+            eight=true;
+        }
+        else if(wide.superSampling()!=16)throw std::runtime_error("8x asked on a card without it: 16 drawn");
+        GpuGsBackend narrow;narrow.init(16);
+        if(narrow.setSuperSampling(64)!=16)throw std::runtime_error("8x asked of GS memory made for 16: 16 drawn");
+    }
     hdTexturePackLoading(gpu); // Last: the pack stays on the renderer.
-    std::cout<<"GPU GS draws the sprite and the strip as expected; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; HD textures load on their thread\n";
+    std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; "
+             <<(eight?"at 8x the glow and underwater passes too, and 8x and 4x change places; ":"8x not drawn by this card (4x in its place); ")
+             <<"HD textures load on their thread\n";
     return 0;
 } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

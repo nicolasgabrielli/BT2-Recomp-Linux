@@ -41,7 +41,7 @@ bool dofWeight(const NativeRenderPass& pass,NativeContext& context) {
     const std::uint32_t strength=dofStrength();
     if(strength>=256)return false;
     const auto& rp=pass.rp;
-    if(pass.sampling_rate_x_log2!=pass.sampling_rate_y_log2 || pass.sampling_rate_x_log2>2
+    if(pass.sampling_rate_x_log2!=pass.sampling_rate_y_log2 || pass.sampling_rate_x_log2>3
        || (pass.sampling_rate_x_log2 && !pass.super_sample_reference))return false;
     if(rp.num_instances!=1 || rp.num_textures!=1 || rp.feedback_mode!=RenderPass::None || !rp.num_primitives)return false;
     const auto& frame=rp.instances[0].fb.frame.desc;

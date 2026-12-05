@@ -5,7 +5,7 @@ to Linux. The game's own code is translated into C++ and runs as an ordinary PC 
 in for the PS2. It is not an emulator. The [implementation plan](project/IMPLEMENTATION_PLAN.md) explains the approach.
 
 <!-- progress-summary:start -->
-![BT2 port status](progress/dashboard.svg?v=fc124425)
+![BT2 port status](progress/dashboard.svg?v=cf85796d)
 
 | Part of the game | Status | What this means |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ in for the PS2. It is not an emulator. The [implementation plan](project/IMPLEME
 | Story mode | 🟢 Tested | Partly played. All 200 story parts and 73 towns have been run. |
 | Sound | 🟢 Tested | Music, voices and effects are mixed the way the game's own sound driver mixes them. Checked by listening. |
 | Saves | ✅ Matches the original | Save files are identical, byte for byte, to the ones the original game writes. |
-| Enhancements | 🟢 Tested | HD textures, super-sampling up to 16x, widescreen, 60 fps battles, fast loading and quick start. |
+| Enhancements | 🟢 Tested | HD textures, super-sampling up to 16x (64x on AMD cards, new), widescreen, 60 fps battles, fast loading and quick start. |
 | Online battle | 🟢 Tested | Two players on different PCs fight over the internet, joined by a code. Played between two homes. |
 
 **Code:** all 11,139 functions of the game's main program, and the 494 in its `DBZP.BIN` file, are compiled to
@@ -71,6 +71,12 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-05 (evening): 8x resolution.** The renderer draws 64 samples per pixel on AMD graphics cards: the setting
+  "Resolution" has 8x (5120 x 3584) for ultrawide and 4K screens, sharper edges than 4x where the picture is wide. The
+  renderer's core summed only 16 of a pixel's samples (the first try drew the stage dark); fixed in a paraLLEl-GS patch,
+  with the port's own passes (outline, glow, depth of field, under water) on the 8 x 8 grid and a window filter that
+  makes a large picture smaller without skipping lines. About five times 4x's work: for fights at 30
+  ([plan beyond 4x](plans/graphics/QUALITY_BEYOND_4X_PLAN.md), item 2). Not yet seen by the user.
 - **2026-12-05: settings as tabs, saves in one place.** The settings window has tabs like Tenkaichi3Decomp's (Video,
   Effects, Audio, Controls, UI, Misc, L1/R1); on Linux every copy of the game keeps its memory cards in one folder; the
   larger picture work left is [planned](plans/graphics/QUALITY_BEYOND_4X_PLAN.md).

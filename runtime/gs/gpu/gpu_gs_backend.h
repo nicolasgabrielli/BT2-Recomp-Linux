@@ -22,8 +22,9 @@ public:
     GpuGsBackend();
     ~GpuGsBackend();
     // Creates the Vulkan device and the GS; throws a named error when no usable device exists.
-    // `super_sampling` (1, 2, 4, 8 or 16 samples per pixel): with 4 or more the scanout is at twice the
-    // resolution, built from the samples (docs/plans/graphics/IMAGE_QUALITY_PLAN.md).
+    // `super_sampling` (1, 2, 4, 8, 16 or 64 samples per pixel): with 4 or more the scanout is at twice the
+    // resolution, built from the samples (docs/plans/graphics/IMAGE_QUALITY_PLAN.md). 64 ("8x") is drawn where the
+    // graphics card has subgroups of 64 lanes (tools/graphics/gpu/parallel_gs_64_samples.patch), else 16.
     void init(unsigned super_sampling=1);
     // Whether init (or initShared) finished: a device and a GS to draw with.
     bool ready() const {return state_!=nullptr;}
@@ -34,13 +35,16 @@ public:
     void initShared(GpuGsBackend& primary,unsigned super_sampling=1,bool graphics_queue=false);
     // The window shows `source`'s last scanout (null or this: its own).
     void showPictureOf(const GpuGsBackend* source);
-    // With 16 samples, scanouts at four times the resolution (one sample per pixel) instead of twice
-    // (tools/graphics/gpu/parallel_gs_quad_scanout.patch); from the next scanout, any thread.
-    void setQuadResolution(bool on);
+    // The most the scanout magnifies the game's picture, 2, 4 or 8: with 16 samples four times is one sample per pixel
+    // (tools/graphics/gpu/parallel_gs_quad_scanout.patch), with 64 eight times (parallel_gs_64_samples.patch); fewer
+    // samples stop at twice. From the next scanout, any thread.
+    void setScanoutScale(unsigned most);
     // The samples per pixel while the game runs (the in-game menu's "Resolution"), on the thread that makes this
     // renderer's calls. GS memory is made for 16 samples at the start (paraLLEl-GS's dynamic super-sampling, about
-    // 144 MB), so any number fits; the samples start again from the game's pixels and fill in as the game draws.
-    void setSuperSampling(unsigned super_sampling);
+    // 144 MB), or 64 when started at 64 (about 530 MB); up to that any number fits, more is drawn as that many (said in
+    // the log). The samples start again from the game's pixels and fill in as the game draws. Returns the samples drawn.
+    unsigned setSuperSampling(unsigned super_sampling);
+    unsigned superSampling() const; // The samples per pixel drawn now.
     // Pictures kept for showing later (the delayed pictures of 60 fps battles): the last scanout into one of
     // held_slots slots, and the window shows `source`'s held picture in `slot` (showHeld with slot -1: its
     // last scanout again, as showPictureOf).
@@ -56,6 +60,9 @@ public:
     unsigned picturesReplaced() const;    // The window's in-between pictures replaced by newer ones while waiting.
     // GIF data in 128-bit units, as the GIF receives it on PATH3.
     void transfer(std::span<const std::uint8_t> data);
+    // A picture resampled as the window resamples one it shows at another size by less than twice (present_scale.h),
+    // read back: for the filter's test.
+    DisplayFrame scaledPicture(const DisplayFrame& picture,unsigned width,unsigned height);
     // Completes queued work and returns GS memory (4 MB, GS address order) for comparison.
     std::span<const std::uint32_t> readVram();
     // The renderer's state on the GPU (GS memory with its super-samples, and the CLUT) kept in one of

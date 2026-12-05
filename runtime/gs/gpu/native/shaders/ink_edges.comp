@@ -106,8 +106,9 @@ uint blended(uint source, uint destination, uint blend, uint flags)
 // unless TCC.
 uint textured(ivec2 at, uint side, uint s, uint flags, uint vertex)
 {
-	ivec2 inside = at & ivec2(int(side) - 1);
-	uint neighbour = uint(inside.y & 1) | (uint(inside.x & 1) << 1u) | (uint(inside.y >> 1) << 2u) | (uint(inside.x >> 1) << 3u);
+	uvec2 inside = uvec2(at & ivec2(int(side) - 1));
+	uint neighbour = (inside.y & 1u) | ((inside.x & 1u) << 1u) | ((inside.y & 2u) << 1u) | ((inside.x & 2u) << 2u) |
+	                 ((inside.y & 4u) << 2u) | ((inside.x & 4u) << 3u);
 	uvec2 texel = uvec2(at >> int(findLSB(side))) & pass.texture.xy;
 	uint t = palette(id_at(texel, side == 1u ? s : neighbour));
 	return (t & 0xFFFFFFu) | (((flags & FLAG_TCC) != 0u ? t : vertex) & 0xFF000000u);
@@ -135,9 +136,10 @@ void main()
 		uint flags = layer.state.w;
 		uint vertex = layer.state.y;
 		uint source = vertex;
-		// Samples lie on a side x side grid (x: bits 1 and 3 of the index, y: bits 0 and 2); at 1x the sample is the pixel.
-		uint side = pass.memory.y == 16u ? 4u : (pass.memory.y == 4u ? 2u : 1u);
-		ivec2 sub = ivec2(((s >> 1u) & 1u) | ((s >> 2u) & 2u), (s & 1u) | ((s >> 1u) & 2u));
+		// Samples lie on a side x side grid (x: bits 1, 3 and 5 of the index, y: bits 0, 2 and 4); at 1x the sample is
+		// the pixel.
+		uint side = pass.memory.y == 64u ? 8u : (pass.memory.y == 16u ? 4u : (pass.memory.y == 4u ? 2u : 1u));
+		ivec2 sub = ivec2(((s >> 1u) & 1u) | ((s >> 2u) & 2u) | ((s >> 3u) & 4u), (s & 1u) | ((s >> 1u) & 2u) | ((s >> 2u) & 4u));
 		if ((flags & FLAG_TEXTURED) != 0u)
 		{
 			// The ids a game pixel apart as the game compares them, with every read moved half a game pixel left:

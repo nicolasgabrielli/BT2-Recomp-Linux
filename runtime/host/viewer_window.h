@@ -125,6 +125,11 @@ public:
         const auto [width,height]=clientSize();
         return std::min<unsigned>(height,unsigned(std::uint64_t(width)*448/pictureWidth(640,448)));
     }
+    // Its width so (the renderer's scanout magnifies the game's 640 columns by it).
+    unsigned fittedWidth() const {
+        const auto [width,height]=clientSize();
+        return std::min<unsigned>(width,unsigned(std::uint64_t(height)*pictureWidth(640,448)/448));
+    }
     // The client area in pixels (640 x 448 times the scale before the window exists).
     std::pair<unsigned,unsigned> clientSize() const {
         RECT client{0,0,LONG(pictureWidth(640*scale_,448*scale_)),LONG(448*scale_)};

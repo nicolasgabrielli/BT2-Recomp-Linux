@@ -36,7 +36,7 @@ struct Settings {
     bool low_input_lag=true;        // Each picture shown as soon as the game has drawn it, a frame before its flip (host/early_picture.h), from the next start.
     unsigned master_volume=100,music_volume=100,voice_volume=100,effects_volume=100; // Percent.
     bool hd_textures=false;         // The texture pack in data/textures (host/game_folders.h), from the next start.
-    unsigned super_sampling=1;      // Samples per pixel (1, 2, 4, 8, 16); 4 and more draw at twice the resolution, 16 at four times.
+    unsigned super_sampling=1;      // Samples per pixel (1, 2, 4, 8, 16, 64); 4 and more draw at twice the resolution, 16 at four times, 64 at eight.
     unsigned aspect=0;              // The picture's shape, an index into aspect_choices (above), from the next start.
     unsigned frame_limit=0;         // Pictures shown at most per second (frame_limits; 0: no limit), from the next start.
     unsigned vsync=0;               // vsync_modes: 0 the port's choice, 1 wait for the refresh, 2 do not (may tear). From the next start.
@@ -156,8 +156,9 @@ struct Settings {
             }
             else if(key=="playstation_buttons")s.playstation_buttons=number(0,1);
             else if(key=="super_sampling") {
-                s.super_sampling=number(1,16);
-                if(s.super_sampling&(s.super_sampling-1))throw std::runtime_error("Setting super_sampling is not 1, 2, 4, 8 or 16: "+value);
+                s.super_sampling=number(1,64);
+                if((s.super_sampling&(s.super_sampling-1)) || s.super_sampling==32)
+                    throw std::runtime_error("Setting super_sampling is not 1, 2, 4, 8, 16 or 64: "+value);
             }
             else if(key=="fast_forward_key")s.fast_forward_key=number(0,255);
             else if(key=="fast_forward_button")s.fast_forward_button=button(true);

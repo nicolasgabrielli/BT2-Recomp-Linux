@@ -68,6 +68,17 @@ int main() {
             check(window.tabs==std::vector<std::string>{"Video","Effects","Audio","Controls","UI","Misc"} && window.tab==0 && window.title=="Settings","the settings as six tabs");
             check(labels(window)==std::vector<std::string>{"Fullscreen","Resolution","Aspect ratio","Battle frame rate","Frame rate limit","VSync","Variable refresh rate",
                   "Low input lag","Window size","Integer scaling","Frame rate display"},"video");
+            {
+                // Resolution: 1x to 8x round, 8x being 64 samples per pixel.
+                auto video=tab(0);
+                auto& resolution=*std::find_if(video.entries.begin(),video.entries.end(),[](const MenuEntry& m){return m.label=="Resolution";});
+                e.super_sampling=16;resolution.adjust(1);
+                check(e.super_sampling==64 && resolution.value()=="8x (5120 x 3584)","8x after 4x");
+                resolution.adjust(1);check(e.super_sampling==1,"1x after 8x");
+                resolution.adjust(-1);check(e.super_sampling==64,"back to 8x");
+                resolution.adjust(-1);check(e.super_sampling==16 && resolution.value()=="4x (2560 x 1792)","4x before 8x");
+                e.super_sampling=1;
+            }
             check(labels(tab(1))==std::vector<std::string>{"HD textures","HD outline","Light depth of field","Button art"},"effects");
             check(labels(tab(2))==std::vector<std::string>{"Master volume","Music","Voices","Effects"},"audio");
             const auto controls=labels(tab(3));
@@ -101,7 +112,9 @@ int main() {
             check(found.value()=="On" && found.note.find("\"Pack 2\"")!=std::string::npos,"the pack found is named");
             e.hd_textures=false;check(none.value()=="Off","off is off");
         }
-        check(refused([]{Settings::parse("super_sampling = 3\n");}) && refused([]{Settings::parse("super_sampling = 32\n");}),"super-sampling is 1, 2, 4, 8 or 16");
+        check(refused([]{Settings::parse("super_sampling = 3\n");}) && refused([]{Settings::parse("super_sampling = 32\n");})
+              && refused([]{Settings::parse("super_sampling = 128\n");}) && Settings::parse("super_sampling = 64\n").super_sampling==64,
+              "super-sampling is 1, 2, 4, 8, 16 or 64");
         // The aspect ratio by its name; an older file's "widescreen = 1" is 16:9. The frame rate limit and VSync by their values.
         check(Settings::parse("widescreen = 1\n").aspect==1 && Settings::parse("widescreen = 0\n").aspect==0,"older files' widescreen is 16:9");
         check(Settings::parse("aspect_ratio = 21:9\n").aspect==3 && refused([]{Settings::parse("aspect_ratio = 5:4\n");}),"aspect ratios by name");

@@ -43,8 +43,8 @@ bool underwaterDraw(const RegisterState& registers) {
 
 bool underwater(const NativeRenderPass& pass,NativeContext& context) {
     const auto& rp=pass.rp;
-    // With super-sampling on a square grid only (4x, 16x).
-    if(!pass.sampling_rate_x_log2 || pass.sampling_rate_x_log2!=pass.sampling_rate_y_log2 || pass.sampling_rate_x_log2>2
+    // With super-sampling on a square grid only (4, 16 or 64 samples).
+    if(!pass.sampling_rate_x_log2 || pass.sampling_rate_x_log2!=pass.sampling_rate_y_log2 || pass.sampling_rate_x_log2>3
        || !pass.super_sample_reference)return false;
     if(rp.num_instances!=1 || rp.num_textures!=1 || rp.has_aa1 || rp.has_scanmsk || rp.feedback_mode!=RenderPass::None || !rp.num_primitives)
         return false;

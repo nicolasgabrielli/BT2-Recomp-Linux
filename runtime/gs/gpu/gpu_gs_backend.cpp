@@ -1,6 +1,7 @@
 #include "gs/gpu/gpu_gs_backend.h"
 #include "gs/gpu/hd_texture_image.h"
 #include "gs/gpu/gpu_window_presenter.h"
+#include "gs/gpu/present_scale.h"
 #include "gs/gpu/native/native_passes.h"
 #include "gs/textures/gs_texture_names.h"
 #include "host/display_frame.h"
@@ -43,7 +44,7 @@ struct GpuGsBackend::State {
     std::shared_ptr<HdTexturePack> pack; // After the GS: destroyed first. Shared with a second renderer on the device.
     bool high_resolution=false,timestamps=false;unsigned scanouts=0;
     unsigned samples=1; // Super-sampling now (init, setSuperSampling): which part of GS memory a state copy moves.
-    std::atomic<bool> quad_resolution{false};
+    std::atomic<unsigned> scanout_scale{2}; // setScanoutScale.
     Vulkan::ImageHandle picture; // The last scanout.
     std::array<Vulkan::ImageHandle,GpuGsBackend::held_slots> held; // holdPicture.
     int shown_slot=-1; // showHeld: the held picture the window shows (-1: the last scanout).
@@ -104,8 +105,18 @@ GpuGsBackend::~GpuGsBackend() {
 
 namespace {
 void checkSuperSampling(unsigned super_sampling) {
-    if(super_sampling!=1 && super_sampling!=2 && super_sampling!=4 && super_sampling!=8 && super_sampling!=16)
-        throw std::runtime_error("GPU GS: super-sampling must be 1, 2, 4, 8 or 16");
+    if(super_sampling!=1 && super_sampling!=2 && super_sampling!=4 && super_sampling!=8 && super_sampling!=16 && super_sampling!=64)
+        throw std::runtime_error("GPU GS: super-sampling must be 1, 2, 4, 8, 16 or 64");
+}
+// The samples paraLLEl-GS draws for `asked`: no more than the device can (64 needs subgroups of 64 lanes: AMD's) and GS
+// memory holds (64 only when the renderer was made at 64, init). Said in the log when fewer.
+unsigned drawnSamples(const ParallelGS::GSInterface& gs,unsigned asked) {
+    const unsigned drawn=std::min({asked,unsigned(gs.get_max_supported_super_sampling()),gs.get_super_sampling_capacity()});
+    if(drawn<asked)
+        std::fprintf(stderr,"GPU GS: %u samples per pixel asked, %u drawn (%s)\n",asked,drawn,
+            drawn<unsigned(gs.get_max_supported_super_sampling())?"GS memory was made for fewer at the start: from the next start"
+                                                                :"the most this graphics card draws");
+    return drawn;
 }
 }
 
@@ -141,8 +152,11 @@ void GpuGsBackend::init(unsigned super_sampling) {
     ParallelGS::GSOptions options;options.super_sampling=ParallelGS::SuperSampling(super_sampling);
     options.super_sampled_textures=superSampledTextures(super_sampling);
     options.dynamic_super_sampling=true; // setSuperSampling.
-    state->high_resolution=super_sampling>=4;state->samples=super_sampling;
+    // GS memory for 16 samples (about 144 MB), or 64 when the game starts at 8x (about 530 MB): changed to 8x while the
+    // game runs, it waits for the next start.
+    options.dynamic_super_sampling_limit=super_sampling==64?ParallelGS::SuperSampling::X64:ParallelGS::SuperSampling::X16;
     if(!state->gs.init(state->device.get(),options))throw std::runtime_error("GPU GS: paraLLEl-GS initialization failed");
+    state->samples=drawnSamples(state->gs,super_sampling);state->high_resolution=state->samples>=4;
     // Its flushes only submit: the device changes its frame at a flip, a readback or a picture shown
     // (flush, readback, the window presenter), never in the middle of a frame on the GS thread, where it
     // would wait for the second renderer's open work and for the GPU while holding the device.
@@ -195,6 +209,8 @@ void GpuGsBackend::initShared(GpuGsBackend& primary,unsigned super_sampling,bool
     ParallelGS::GSOptions options;options.super_sampling=ParallelGS::SuperSampling(super_sampling);
     options.super_sampled_textures=superSampledTextures(super_sampling);
     options.dynamic_super_sampling=true; // setSuperSampling.
+    // GS memory as large as the primary's: the state copies (keepState, takeState) move it whole.
+    options.dynamic_super_sampling_limit=ParallelGS::SuperSampling(primary.state_->gs.get_super_sampling_capacity());
     // Its work on the async compute queue runs beside the main renderer's on the graphics queue instead of after
     // it (docs/plans/ee/PERFORMANCE_PLAN.md, item 4d); its scanouts stay on the graphics queue.
     // BT2_IN_BETWEEN_GRAPHICS_QUEUE=1 keeps it on the graphics queue (for comparisons). The native pass "fighters"
@@ -205,8 +221,8 @@ void GpuGsBackend::initShared(GpuGsBackend& primary,unsigned super_sampling,bool
     // 2 ms and every picture went out on time (the developer's RX 9070 XT, 2026-12-05).
     options.compute_queue=!graphics_queue && !std::getenv("BT2_IN_BETWEEN_GRAPHICS_QUEUE") && !nativePassEnabled("fighters");
     if(options.compute_queue)state->queue=Vulkan::CommandBuffer::Type::AsyncCompute;
-    state->high_resolution=super_sampling>=4;state->samples=super_sampling;
     if(!state->gs.init(state->device.get(),options))throw std::runtime_error("GPU GS: paraLLEl-GS initialization failed (second renderer)");
+    state->samples=drawnSamples(state->gs,super_sampling);state->high_resolution=state->samples>=4;
     // Its flushes only submit: the primary moves the shared device to its next frame context, so this
     // renderer can flush while the primary's frame is open.
     state->gs.set_frame_boundaries(false);
@@ -220,12 +236,15 @@ void GpuGsBackend::initShared(GpuGsBackend& primary,unsigned super_sampling,bool
 }
 
 void GpuGsBackend::showPictureOf(const GpuGsBackend* source) {state_->shown_from=source==this?nullptr:source;state_->shown_slot=-1;}
-void GpuGsBackend::setQuadResolution(bool on) {state_->quad_resolution=on;}
-void GpuGsBackend::setSuperSampling(unsigned super_sampling) {
+void GpuGsBackend::setScanoutScale(unsigned most) {state_->scanout_scale=most;}
+unsigned GpuGsBackend::setSuperSampling(unsigned super_sampling) {
     checkSuperSampling(super_sampling);
-    state_->gs.set_super_sampling_rate(ParallelGS::SuperSampling(super_sampling),true,superSampledTextures(super_sampling)); // Ordered, as init's.
-    state_->high_resolution=super_sampling>=4;state_->samples=super_sampling;
+    const unsigned drawn=drawnSamples(state_->gs,super_sampling);
+    state_->gs.set_super_sampling_rate(ParallelGS::SuperSampling(drawn),true,superSampledTextures(drawn)); // Ordered, as init's.
+    state_->high_resolution=drawn>=4;state_->samples=drawn;
+    return drawn;
 }
+unsigned GpuGsBackend::superSampling() const {return state_->samples;}
 void GpuGsBackend::holdPicture(unsigned slot) {state_->held.at(slot)=state_->picture;}
 void GpuGsBackend::showHeld(const GpuGsBackend* source,int slot) {state_->shown_from=source==this?nullptr:source;state_->shown_slot=slot;}
 
@@ -472,7 +491,7 @@ std::pair<unsigned,unsigned> GpuGsBackend::vsync(unsigned field) {
     info.dst_stage=VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
     info.dst_access=VK_ACCESS_2_TRANSFER_READ_BIT;
     info.force_progressive=true;info.anti_blur=true;info.high_resolution_scanout=state_->high_resolution;
-    info.quad_resolution_scanout=state_->quad_resolution;
+    info.quad_resolution_scanout=state_->scanout_scale>=4;info.octo_resolution_scanout=state_->scanout_scale>=8;
     const auto result=state_->gs.vsync(info);
     state_->picture=result.image;
     if(!result.image)return {0,0};
@@ -506,6 +525,32 @@ DisplayFrame GpuGsBackend::readback() {
     device.unmap_host_buffer(*buffer,Vulkan::MEMORY_ACCESS_READ_BIT);
     markFrameChange();
     device.next_frame_context();
+    return frame;
+}
+
+DisplayFrame GpuGsBackend::scaledPicture(const DisplayFrame& picture,unsigned width,unsigned height) {
+    auto& device=*state_->device;
+    auto info=Vulkan::ImageCreateInfo::immutable_2d_image(picture.width,picture.height,VK_FORMAT_B8G8R8A8_UNORM);
+    info.usage=VK_IMAGE_USAGE_TRANSFER_SRC_BIT;info.initial_layout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    const Vulkan::ImageInitialData data{picture.bgra.data(),0,0};
+    const auto source=device.create_image(info,&data);
+    Vulkan::ImageHandle copy,scaled;
+    Vulkan::BufferCreateInfo buffer_info{};
+    buffer_info.domain=Vulkan::BufferDomain::CachedHost;
+    buffer_info.size=VkDeviceSize(width)*height*4;
+    buffer_info.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    const auto buffer=device.create_buffer(buffer_info);
+    auto cmd=device.request_command_buffer();
+    scaleSharp(device,*cmd,*source,width,height,copy,scaled);
+    cmd->copy_image_to_buffer(*buffer,*scaled,0,{0,0,0},{width,height,1},0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1});
+    cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_HOST_BIT,VK_ACCESS_2_HOST_READ_BIT);
+    Vulkan::Fence fence;
+    device.submit(cmd,&fence);
+    fence->wait();
+    DisplayFrame frame;frame.width=width;frame.height=height;frame.bgra.resize(std::size_t(width)*height);
+    const auto* rgba=static_cast<const std::uint32_t*>(device.map_host_buffer(*buffer,Vulkan::MEMORY_ACCESS_READ_BIT));
+    for(std::size_t i=0;i<frame.bgra.size();++i) {const auto p=rgba[i];frame.bgra[i]=0xFF000000u|((p&0xFF)<<16)|(p&0xFF00)|((p>>16)&0xFF);}
+    device.unmap_host_buffer(*buffer,Vulkan::MEMORY_ACCESS_READ_BIT);
     return frame;
 }
 

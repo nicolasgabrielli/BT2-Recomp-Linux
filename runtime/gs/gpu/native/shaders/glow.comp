@@ -6,7 +6,7 @@
 // pixel and triangle, where the renderer takes its texture. GS memory as paraLLEl-GS holds it: per 32-bit word the resolved value, the super-sample reference one plane
 // on, sample s at plane s + 2; a pixel keeps samples only where they differ and is resolved as the renderer does.
 layout(local_size_x = 8, local_size_y = 8) in;
-// Samples per pixel, 4 or 16, a constant: the loops over samples unroll and the samples stay in registers.
+// Samples per pixel, 4, 16 or 64, a constant: the loops over samples unroll and the samples stay in registers.
 layout(constant_id = 0) const uint SAMPLES = 16u;
 
 layout(set = 0, binding = 0, std430) buffer GSMemory { uint words[]; };
@@ -80,12 +80,16 @@ uint word_at(uint block, uint width, uvec2 p, uint block_xor)
 	return (block * 64u + ((p.y >> 5u) * width + (p.x >> 6u)) * 2048u + b * 64u + pixel) & 0xFFFFFu;
 }
 
-// Sample s's place in the pixel as the renderer lays it out (bits 0 and 2 are y, bits 1 and 3 are x), in 1/16 pixels.
+// Sample s's place in the pixel as the renderer lays it out (bits 0, 2 and 4 are y, bits 1, 3 and 5 are x), in 1/16
+// pixels.
 ivec2 sample_offset(uint s, uint side)
 {
-	uint x = ((s >> 1u) & 1u) | ((s >> 2u) & 2u), y = (s & 1u) | ((s >> 1u) & 2u);
+	uint x = ((s >> 1u) & 1u) | ((s >> 2u) & 2u) | ((s >> 3u) & 4u), y = (s & 1u) | ((s >> 1u) & 2u) | ((s >> 2u) & 4u);
 	return ivec2(x, y) * int(16u / side);
 }
+
+// A set of samples (up to 64): bit s of word s / 32.
+bool has(uvec2 set, uint s) { return (set[s >> 5u] & (1u << (s & 31u))) != 0u; }
 
 // The edge from a to b at p, positive inside for a counter-clockwise triangle. Evaluated with its ends in one order
 // whichever way round it is asked for, then signed: two triangles sharing an edge get exactly opposite values, so the
@@ -118,7 +122,7 @@ void main()
 		return;
 	uvec2 p = pass.area.xy + local;
 	uint plane = pass.memory.x;
-	const uint side = SAMPLES == 4u ? 2u : 4u;
+	const uint side = SAMPLES == 4u ? 2u : (SAMPLES == 16u ? 4u : 8u);
 
 	uint ci = word_at(pass.buffers.x, pass.buffers.y, p, 0u);
 	uint zi = word_at(pass.buffers.z, pass.buffers.w, p, 0x18u);
@@ -190,10 +194,10 @@ void main()
 			continue;
 
 		// The pixel's covered samples.
-		uint covered = (1u << SAMPLES) - 1u;
+		uvec2 covered = uvec2(SAMPLES >= 32u ? ~0u : (1u << SAMPLES) - 1u, SAMPLES >= 64u ? ~0u : 0u);
 		if (!inside)
 		{
-			covered = 0u;
+			covered = uvec2(0u);
 			for (uint s = 0u; s < SAMPLES; s++)
 			{
 				ivec2 q = base + sample_offset(s, side);
@@ -206,9 +210,9 @@ void main()
 					in_all = in_all && (at > 0.0 || (at == 0.0 && owns_tie(to[k] - from[k])));
 				}
 				if (in_all)
-					covered |= 1u << s;
+					covered[s >> 5u] |= 1u << (s & 31u);
 			}
-			if (covered == 0u)
+			if (all(equal(covered, uvec2(0u))))
 				continue;
 		}
 		// Where the renderer takes the texture: at the pixel (its first sample), or, for coordinates per sample (a
@@ -217,9 +221,9 @@ void main()
 		if ((triangles[n].info.x & FLAG_PER_SAMPLE) != 0u)
 		{
 			for (uint s = 0u; s < SAMPLES; s++)
-				if ((covered & (1u << s)) != 0u)
+				if (has(covered, s))
 					centre += vec2(sample_offset(s, side));
-			centre /= float(bitCount(covered));
+			centre /= float(bitCount(covered.x) + bitCount(covered.y));
 		}
 
 		// Vertex weights at a point o (1/16 pixels from the first sample), linear in o: edge v1-v2 weighs v0, and so on
@@ -264,7 +268,7 @@ void main()
 		}
 		for (uint s = 0u; s < SAMPLES; s++)
 		{
-			if ((covered & (1u << s)) == 0u)
+			if (!has(covered, s))
 				continue;
 			if (z_test)
 			{
@@ -302,15 +306,11 @@ void main()
 		words[ci + (s + 2u) * plane] = colour[s];
 		sum[s] = unpackUnorm4x8(colour[s]);
 	}
-	// The renderer's resolve: sums of samples a half, a quarter ... of the samples apart, as sample 0 sees them.
+	// The renderer's resolve: sums of samples a half, a quarter ... of the samples apart, as sample 0 sees them (the
+	// sums below the stride are all that sample 0's later sums read).
 	for (uint stride = SAMPLES >> 1u; stride >= 1u; stride >>= 1u)
-	{
-		vec4 next[SAMPLES];
-		for (uint s = 0u; s < SAMPLES; s++)
-			next[s] = sum[s] + sum[s ^ stride];
-		for (uint s = 0u; s < SAMPLES; s++)
-			sum[s] = next[s];
-	}
+		for (uint s = 0u; s < stride; s++)
+			sum[s] = sum[s] + sum[s + stride];
 	words[ci] = packUnorm4x8(sum[0] / float(SAMPLES));
 	words[ci + plane] = ~0u;
 }

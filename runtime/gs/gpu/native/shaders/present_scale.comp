@@ -1,8 +1,11 @@
 #version 450
 // The window's picture scaled by a factor that is not a whole multiple (gs/gpu/gpu_window_presenter.cpp): Lanczos-2
 // (sinc(x) sinc(x / 2) over the 4 x 4 source pixels around the point) in place of the bilinear stretch, which softened
-// every edge of the 4x picture on a 4K screen (1.5 x 1.2). Each result is held within the colours of the 2 x 2 pixels
-// nearest the point, so the filter's negative lobes cannot ring around hard edges (the outlines, the HUD's borders).
+// every edge of the 4x picture on a 4K screen (1.5 x 1.2). Made smaller along an axis (the 8x picture, 5120 x 3584, on a
+// 3440 x 1440 screen), the filter is stretched by the reduction, so each result weighs every source pixel under it
+// instead of skipping lines. Each result is held within the colours of the source pixels under the filter's middle
+// (the 2 x 2 nearest the point when enlarging), so its negative lobes cannot ring around hard edges (the outlines, the
+// HUD's borders).
 // Built into present_scale_spv.h by tools/graphics/gpu/build_native_shaders.py.
 layout(local_size_x = 8, local_size_y = 8) in;
 
@@ -33,34 +36,48 @@ vec3 fetch(ivec2 p)
 	return texelFetch(source, clamp(p, ivec2(0), scale.source_size - 1), 0).rgb;
 }
 
+// Source pixels per axis at most under the filter: 4 when enlarging, 4 x the reduction when making smaller.
+const int MOST = 24;
+
 void main()
 {
 	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
 	if (any(greaterThanEqual(p, scale.size)))
 		return;
 	vec2 at = (vec2(p) + 0.5) * scale.step - 0.5;
-	vec2 base = floor(at);
-	vec2 f = at - base;
-	ivec2 b = ivec2(base);
-	float wx[4], wy[4];
+	// The filter's width in source pixels: 1 enlarging, the reduction making smaller (at most MOST / 4).
+	vec2 width = clamp(scale.step, vec2(1.0), vec2(float(MOST) / 4.0));
+	ivec2 first = ivec2(floor(at - 2.0 * width)) + 1;
+	ivec2 count = min(ivec2(floor(at + 2.0 * width)) - first + 1, ivec2(MOST));
+	float wx[MOST], wy[MOST];
 	float sx = 0.0, sy = 0.0;
-	for (int i = 0; i < 4; i++)
+	for (int i = 0; i < count.x; i++)
 	{
-		wx[i] = lanczos2(f.x - float(i - 1));
-		wy[i] = lanczos2(f.y - float(i - 1));
+		wx[i] = lanczos2((float(first.x + i) - at.x) / width.x);
 		sx += wx[i];
-		sy += wy[i];
 	}
-	vec3 sum = vec3(0.0);
-	for (int j = 0; j < 4; j++)
+	for (int j = 0; j < count.y; j++)
+	{
+		wy[j] = lanczos2((float(first.y + j) - at.y) / width.y);
+		sy += wy[j];
+	}
+	vec3 sum = vec3(0.0), lo = vec3(1.0), hi = vec3(0.0);
+	for (int j = 0; j < count.y; j++)
 	{
 		vec3 row = vec3(0.0);
-		for (int i = 0; i < 4; i++)
-			row += wx[i] * fetch(b + ivec2(i - 1, j - 1));
+		bool middle_row = abs(float(first.y + j) - at.y) < width.y;
+		for (int i = 0; i < count.x; i++)
+		{
+			vec3 c = fetch(first + ivec2(i, j));
+			row += wx[i] * c;
+			if (middle_row && abs(float(first.x + i) - at.x) < width.x)
+			{
+				lo = min(lo, c);
+				hi = max(hi, c);
+			}
+		}
 		sum += wy[j] * row;
 	}
 	sum /= sx * sy;
-	vec3 a = fetch(b), c = fetch(b + ivec2(1, 0)), d = fetch(b + ivec2(0, 1)), e = fetch(b + ivec2(1, 1));
-	vec3 lo = min(min(a, c), min(d, e)), hi = max(max(a, c), max(d, e));
 	imageStore(target, p, vec4(clamp(sum, lo, hi), 1.0));
 }

@@ -611,7 +611,8 @@ int main(int argc, char** argv) {
         if (const char* gpu_mode = std::getenv("BT2_GPU_GS"); gpu_mode && std::string_view(gpu_mode) != "on")
             throw std::runtime_error("BT2_GPU_GS must be on: the GPU renderer is the only renderer");
         {
-            // BT2_SUPER_SAMPLING=<1|2|4|8|16>: samples per pixel; 4 or more scan out at twice the resolution.
+            // BT2_SUPER_SAMPLING=<1|2|4|8|16|64>: samples per pixel; 4 or more scan out at twice the resolution (16 and 64
+            // more, by the window: the scanout below).
             // Changed while the game runs by the in-game menu (apply_picture_settings below).
             static unsigned super_sampling = std::getenv("BT2_SUPER_SAMPLING") ? static_cast<unsigned>(std::stoul(std::getenv("BT2_SUPER_SAMPLING"))) : 1u;
             gpu_mirror.attach(runtime.gs_sink, super_sampling);
@@ -773,7 +774,7 @@ int main(int argc, char** argv) {
                 if (s.super_sampling != super_sampling) {
                     try {
                         stop_sixty_fps(); // Its renderer is made again below, at the new resolution.
-                        gpu_mirror.setSuperSampling(s.super_sampling);super_sampling = s.super_sampling;
+                        gpu_mirror.setSuperSampling(s.super_sampling);super_sampling = s.super_sampling; // Fewer drawn when GS memory or the card holds fewer (in the log).
                     } catch (const std::exception& e) {std::cerr << "Resolution: " << e.what() << std::endl;}
                 }
                 const AspectChoice& aspect = aspect_choices[s.aspect];
@@ -802,7 +803,7 @@ int main(int argc, char** argv) {
                     else if (in_between && !in_between->replay_only && !in_between->scan_replay && !delay_fights && !std::getenv("BT2_PICTURE_AT_DEADLINE"))
                         in_between->pictures = sixty_fps::pictures; // From the next frame.
                 } catch (const std::exception& e) {std::cerr << "Battle frame rate: " << e.what() << std::endl;}
-                std::cerr << "Picture settings at flip " << runtime.gs_display_flips << ": " << super_sampling << " samples per pixel, aspect "
+                std::cerr << "Picture settings at flip " << runtime.gs_display_flips << ": " << gpu_mirror.superSampling() << " samples per pixel, aspect "
                           << aspect.name << " (" << aspect_width << ":" << aspect_height << "), frame rate limit " << s.frame_limit << ", VSync " << vsync_modes[s.vsync]
                           << (s.variable_refresh ? " with variable refresh" : "") << ", battles at " << (in_between ? 30u * (in_between->pictures + 1) : 30u) << " fps" << std::endl;
             };
@@ -952,13 +953,22 @@ int main(int argc, char** argv) {
                     if (in_between && in_between_ready) if (const auto shot = shots.find(in_between_flip); shot != shots.end()) writePpm(shot->second, in_between->renderer().readback());
                 }
                 // The scanout's resolution follows the window: with 16 samples, four times the game's once the
-                // picture is shown taller than twice it (BT2_SCANOUT_QUAD=1 also without a window, for pictures). Set at
-                // every flip, for both renderers alike (the in-between pictures are scanned out on their own thread).
-                static const bool quad_always = std::getenv("BT2_SCANOUT_QUAD") && std::string_view(std::getenv("BT2_SCANOUT_QUAD")) == "1";
-                if ((viewer_mode && viewer.gpuPresented()) || quad_always) {
-                    const bool quad = quad_always || viewer.fittedHeight() > 2 * 448;
-                    gpu_mirror.setQuadResolution(quad);
-                    if (in_between) in_between->renderer().setQuadResolution(quad);
+                // picture is shown taller than twice it; with 64, eight times once it is shown wider or taller than four
+                // times it (an ultrawide or 4K screen). BT2_SCANOUT_SCALE=4 or 8 sets it also without a window, for
+                // pictures. Set at every flip, for both renderers alike (the in-between pictures are scanned out on their
+                // own thread).
+                static const unsigned scale_always = [] {
+                    const char* scale = std::getenv("BT2_SCANOUT_SCALE");
+                    if (!scale) return 0u;
+                    if (std::string_view(scale) != "4" && std::string_view(scale) != "8") throw std::runtime_error("BT2_SCANOUT_SCALE: 4 or 8");
+                    return unsigned(std::stoul(scale));
+                }();
+                if ((viewer_mode && viewer.gpuPresented()) || scale_always) {
+                    const unsigned scale = scale_always ? scale_always
+                                         : (viewer.fittedWidth() > 4 * 640 || viewer.fittedHeight() > 4 * 448) ? 8u
+                                         : viewer.fittedHeight() > 2 * 448 ? 4u : 2u;
+                    gpu_mirror.setScanoutScale(scale);
+                    if (in_between) in_between->renderer().setScanoutScale(scale);
                 }
                 const auto snapshot = snapshots.find(flip);
                 // In fast forward a picture is read back and shown only once per field period of the clock.

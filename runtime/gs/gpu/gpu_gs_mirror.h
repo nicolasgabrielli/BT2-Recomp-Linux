@@ -40,8 +40,9 @@ public:
     // The window shows `source`'s pictures (null: this renderer's).
     // Which picture the window presenter shows; only the presenter reads it, so the GS thread is not waited for.
     void showPictureOf(const GpuGsMirror* source) {gpu_.showPictureOf(source?&source->gpu_:nullptr);}
-    void setQuadResolution(bool on) {gpu_.setQuadResolution(on);} // gpu_gs_backend.h
-    void setSuperSampling(unsigned samples) {const auto hold=use();gpu_.setSuperSampling(samples);} // gpu_gs_backend.h
+    void setScanoutScale(unsigned most) {gpu_.setScanoutScale(most);} // gpu_gs_backend.h
+    unsigned setSuperSampling(unsigned samples) {const auto hold=use();return gpu_.setSuperSampling(samples);} // gpu_gs_backend.h
+    unsigned superSampling() const {return gpu_.superSampling();} // The samples per pixel drawn.
     void holdPicture(unsigned slot) {const auto hold=use();gpu_.holdPicture(slot);} // gpu_gs_backend.h
     GsRenderThread::Totals renderThreadTotals() {return thread_?thread_->totals():GsRenderThread::Totals{};} // The GS thread's time.
     // The window shows `source`'s held picture `slot` (null source: this renderer's; slot -1: the last scanout).

@@ -23,7 +23,7 @@ layout(push_constant) uniform Pass
 	uint block;        // The frame's base pointer in 64-word blocks.
 	uint width;        // Its width in 64-pixel units.
 	uint plane;        // Words per plane of GS memory.
-	uint side;         // Samples per pixel along each axis (2 or 4).
+	uint side;         // Samples per pixel along each axis (2, 4 or 8).
 	uvec2 size;        // The frame's area in pixels (from 0, 0).
 	uint mode;         // 0: copy the samples; 1: draw.
 	uint count;        // Triangles.
@@ -41,10 +41,10 @@ uint ct32_word(uvec2 p)
 	return (pass.block * 64u + ((p.y >> 5u) * pass.width + (p.x >> 6u)) * 2048u + block * 64u + pixel) & 0xFFFFFu;
 }
 
-// Sample s's place in the pixel as the renderer lays it out (bits 0 and 2 are y, bits 1 and 3 are x), in samples.
+// Sample s's place in the pixel as the renderer lays it out (bits 0, 2 and 4 are y, bits 1, 3 and 5 are x), in samples.
 uvec2 sample_place(uint s)
 {
-	return uvec2(((s >> 1u) & 1u) | ((s >> 2u) & 2u), (s & 1u) | ((s >> 1u) & 2u));
+	return uvec2(((s >> 1u) & 1u) | ((s >> 2u) & 2u) | ((s >> 3u) & 4u), (s & 1u) | ((s >> 1u) & 2u) | ((s >> 2u) & 4u));
 }
 
 vec4 source_at(ivec2 g)
@@ -96,7 +96,7 @@ void main()
 		return;
 	}
 	bool multi = words[i + pass.plane] == ~0u;
-	uint v[16];
+	uint v[64];
 	bool any_drawn = false;
 	vec4 tint = unpackUnorm4x8(pass.colour) * 255.0;
 	for (uint s = 0u; s < samples; s++)
@@ -131,21 +131,17 @@ void main()
 		words[i + pass.plane] = 0u;
 		return;
 	}
-	vec4 sum[16];
+	vec4 sum[64];
 	for (uint s = 0u; s < samples; s++)
 	{
 		words[i + (s + 2u) * pass.plane] = v[s];
 		sum[s] = unpackUnorm4x8(v[s]);
 	}
-	// The renderer's resolve: sums of samples a half, a quarter ... of the samples apart, as sample 0 sees them.
+	// The renderer's resolve: sums of samples a half, a quarter ... of the samples apart, as sample 0 sees them (the
+	// sums below the stride are all that sample 0's later sums read).
 	for (uint stride = samples >> 1u; stride >= 1u; stride >>= 1u)
-	{
-		vec4 next[16];
-		for (uint s = 0u; s < samples; s++)
-			next[s] = sum[s] + sum[s ^ stride];
-		for (uint s = 0u; s < samples; s++)
-			sum[s] = next[s];
-	}
+		for (uint s = 0u; s < stride; s++)
+			sum[s] = sum[s] + sum[s + stride];
 	words[i] = packUnorm4x8(sum[0] / float(samples));
 	words[i + pass.plane] = ~0u;
 }

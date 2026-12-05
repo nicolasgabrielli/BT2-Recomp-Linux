@@ -39,7 +39,8 @@ is outside this project's rules (AGENTS.md). What can be taken is the result for
 
 ## The work left, in order
 
-1. **More horizontal resolution for wide shapes: jittered replays.** The second renderer already replays a fight frame
+1. **More horizontal resolution for wide shapes: jittered replays** (8x, item 2, gives it on AMD cards; this stays the
+   path for cards without subgroups of 64 lanes). The second renderer already replays a fight frame
    from the main renderer's state (`InBetweenFrames::drawAt`). Replaying the frame at t = 1 with XYOFFSET moved by half a
    4x sample (2 units of 1/16 pixel) and putting the two scanouts' columns side by side gives 4096 columns: 8x
    horizontally, matched to 43:18. Steps: the jittered replay and its scanout; the combined image in the presenter;
@@ -47,18 +48,27 @@ is outside this project's rules (AGENTS.md). What can be taken is the result for
    frame: about 4.5 ms of processor and its GPU time on the developer's PC); with 120/240 only the flip's own pictures.
    Check: 60 fps check mode's comparison generalised (the jittered replay against a reference made of the main
    renderer's samples where they coincide).
-2. **paraLLEl-GS beyond 16 samples.** Read and tried on 2026-12-05. 8 x 4 does not fit: the sample grid is taken from
-   the vertical count (`SAMPLING_RATE_DIM_LOG2 = NUM_SAMPLES_Y_LOG2`), so more samples across than down breaks its
-   layouts. 8 x 8 (64 samples, "8x", 5120 x 3584) looks designed for: the ubershader lays 64 lanes out as one pixel's 8 x 8
-   samples, the counts are specialization constants, and this project already rebuilds a paraLLEl-GS shader with
-   `glslc` (the scanout, `sample_circuit_scanout.hpp`). Needs subgroups of 64 lanes (AMD; not NVIDIA's 32). Tried with
-   the C++ side only (`SuperSampling::X64`, the 8 x 8 pattern bits, `MaxSamples` 64): the fighters drew, but the stage
-   went dark with scattered bright samples and the hair dotted; with per-sample textures off it was worse (the fighters'
-   shading broke too). Found: the phase table packs each sample's texture layer in 4 bits (`bitfieldExtract(lut.x, 0,
-   4)` in the ubershader: 16 layers at most); the rest of the fault is deeper in the core (binning, triangle setup, or
-   the lanes the pipelines get). Reverted. Doing it means changing and rebuilding the ubershader (its variants with
-   `glslc`, overriding the bank's words as the scanout's are), the phase table's format (RGBA32 to hold 6-bit layers
-   and offsets), then the remaining 16-sample assumptions one by one, each with 60 fps check mode and pictures.
+2. **paraLLEl-GS beyond 16 samples — 8x built 2026-12-05** (the user: "fix the renderer so all this is possible").
+   8 x 4 does not fit (the sample grid is taken from the vertical count, `SAMPLING_RATE_DIM_LOG2 = NUM_SAMPLES_Y_LOG2`);
+   8 x 8 (64 samples, "8x", 5120 x 3584) does: the ubershader lays 64 lanes out as one pixel's 8 x 8 samples and the
+   raster's 1/8 pixel steps hold the grid. The first try (the C++ side only) drew the stage dark: the ubershader's
+   reductions over a pixel's samples stopped at 16 lanes (the ballot of samples that differ, the colour average divided
+   by 64 over 16 samples, the depth minimum). `tools/graphics/gpu/parallel_gs_64_samples.patch` widens them and the
+   phase table (8-bit sample IDs in four words), adds the scanout at eight times (one sample per pixel) and four (2 x 2
+   samples averaged), and makes GS memory for 64 only when the game starts at 8x (about 530 MB against 144; chosen while
+   playing, 8x waits for the next start). The ubershader's variant without feedback is rebuilt from the patched source
+   (`tools/graphics/gpu/build_parallel_gs_shaders.py`, which also reproduces the earlier replacement headers exactly);
+   the native passes (outline, glow, depth of field, under water) take the 8 x 8 grid; "fighters" (off by default) leaves
+   64 samples to the renderer. Needs subgroups of 64 lanes (AMD; other cards draw 16, said in the log). The window picks
+   eight times when the picture is shown wider than 2,560 or taller than 1,792 (an ultrawide or 4K screen), and the
+   presenter's Lanczos filter is stretched over each screen pixel's share when the picture is made smaller (the 8x
+   picture on a 1440-line screen; a bilinear blit skipped lines).
+   Checked (2026-12-05, RX 9070 XT): at 16 samples the rebuilt ubershader and the changed passes give the same pictures
+   byte for byte; the scripted fight at 64 within 43.9 dB of 16 (the edges' extra samples); 60 fps check mode at 64
+   exact at flips 700 and 800; Namek under water and the story's opening alike at 4x and 8x; the GPU tests run the glow
+   and underwater passes at 64 and change between 8x and 4x. Cost: the main renderer's shading 3.4 ms a frame at 16,
+   15.9 at 64 (mean of flips 400 to 900, the 95th percentile 18.4); an in-between picture 8.7 ms at 16, 39.3 at 64: 8x is
+   for fights at 30 (at 60 and more most pictures between frames are left out). Waiting for the user's look in play.
 3. **The outline's dashed pieces — done 2026-12-05:** the game finds edges only between neighbours across (its "half a
    pixel up" draw reads the same texel); the pass now also compares up and down above 1x ("HD outline: Continuous",
    the default; [hybrid rendering plan](HYBRID_RENDERING_PLAN.md), step 2). Goku's shoulder and hair at flip 480:

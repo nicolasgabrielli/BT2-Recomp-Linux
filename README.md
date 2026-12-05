@@ -54,7 +54,7 @@ You can turn on optional extras: HD textures, a sharper picture, wide aspect rat
 
 ## Progress
 <!-- progress-summary:start -->
-![BT2 port status](docs/progress/dashboard.svg?v=fc124425)
+![BT2 port status](docs/progress/dashboard.svg?v=cf85796d)
 
 | Part of the game | Status | What this means |
 | --- | --- | --- |
@@ -66,7 +66,7 @@ You can turn on optional extras: HD textures, a sharper picture, wide aspect rat
 | Story mode | 🟢 Tested | Partly played. All 200 story parts and 73 towns have been run. |
 | Sound | 🟢 Tested | Music, voices and effects are mixed the way the game's own sound driver mixes them. Checked by listening. |
 | Saves | ✅ Matches the original | Save files are identical, byte for byte, to the ones the original game writes. |
-| Enhancements | 🟢 Tested | HD textures, super-sampling up to 16x, widescreen, 60 fps battles, fast loading and quick start. |
+| Enhancements | 🟢 Tested | HD textures, super-sampling up to 16x (64x on AMD cards, new), widescreen, 60 fps battles, fast loading and quick start. |
 | Online battle | 🟢 Tested | Two players on different PCs fight over the internet, joined by a code. Played between two homes. |
 
 **Code:** all 11,139 functions of the game's main program, and the 494 in its `DBZP.BIN` file, are compiled to
@@ -92,7 +92,7 @@ All of these are optional. Turn them on in the launcher, or in the in-game menu 
 | Enhancement | What it does |
 | --- | --- |
 | **HD textures** | Replaces the game's textures with sharper ones from a PCSX2 texture pack. The fighters' bodies get HD textures too, lit by the game as usual. Supported pack: [Sal9im's AI-upscaled pack](https://gbatemp.net/threads/dragon-ball-z-tenkaichi-budokai-2-slus-21441-ai-upscaled-texture-pack.658938/) (not included). Put its folder in `data/textures`. |
-| **Resolution** | 1x (the PS2's 640 x 448), 2x (1280 x 896) or 4x (2560 x 1792), each also with smoother edges (super-sampling: each pixel drawn 2 to 16 times). 4x needs fullscreen or a window taller than 896 pixels; on a 4K screen the 4x picture is scaled up to fill it. |
+| **Resolution** | 1x (the PS2's 640 x 448), 2x (1280 x 896), 4x (2560 x 1792) or 8x (5120 x 3584), 1x and 2x also with smoother edges (super-sampling: each pixel drawn 2 to 64 times). 4x needs fullscreen or a window taller than 896 pixels; 8x is for ultrawide and 4K screens, on AMD graphics cards (others draw 4x), with about five times 4x's work (fights at 30 frames a second). |
 | **Aspect ratio** | 4:3 (the original), 16:9, 16:10, 21:9, 32:9, or Screen (exactly your screen's shape, such as an ultrawide 3440 x 1440): fights, cut-scenes and the story map are shown wider, not stretched. The fight's gauges and radar can keep their shape at the screen's edges (HUD in proportion, beta, off by default); menus, films and loading screens are shown at 4:3 with bars at the sides (Menus at 4:3). |
 | **Frame rate limit and VSync** | At most 30, 60, 120, 144 or 240 pictures a second (or no limit), and VSync Auto, On or Off. The game keeps its own speed either way. |
 | **Battle frame rate** | 30 (the original), 60, 120 or 240 pictures a second in fights: pictures drawn between the game's 30 frames a second. The fight itself still runs exactly as on the PS2. 120 and 240 need a display that fast and a strong PC; at most the frame rate limit. |

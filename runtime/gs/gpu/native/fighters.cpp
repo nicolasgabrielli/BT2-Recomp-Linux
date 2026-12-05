@@ -86,6 +86,7 @@ bool fightersDraw(const RegisterState& registers) {
 bool fighters(const NativeRenderPass& pass,NativeContext& context) {
     const auto& rp=pass.rp;
     const std::uint32_t rate=pass.sampling_rate_x_log2;
+    // Up to 16 samples (its shaders lay out 4 x 4; at 64 the renderer draws the pass).
     if(rate!=pass.sampling_rate_y_log2 || rate>2 || (rate && !pass.super_sample_reference))return false;
     if(rp.num_instances!=1 || !rp.num_textures || rp.has_aa1 || rp.has_scanmsk || rp.feedback_mode!=RenderPass::None || !rp.num_primitives)
         return false;

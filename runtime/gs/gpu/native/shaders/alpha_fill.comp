@@ -47,7 +47,7 @@ void main()
 		words[i + pass.plane] = 0u;
 		return;
 	}
-	uint v[16];
+	uint v[64];
 	bool differ = false;
 	for (uint s = 0u; s < pass.samples; s++)
 	{
@@ -60,21 +60,17 @@ void main()
 		words[i + pass.plane] = 0u;
 		return;
 	}
-	vec4 sum[16];
+	vec4 sum[64];
 	for (uint s = 0u; s < pass.samples; s++)
 	{
 		words[i + (s + 2u) * pass.plane] = v[s];
 		sum[s] = unpackUnorm4x8(v[s]);
 	}
-	// The renderer's resolve: sums of samples a half, a quarter ... of the samples apart, as sample 0 sees them.
+	// The renderer's resolve: sums of samples a half, a quarter ... of the samples apart, as sample 0 sees them (the
+	// sums below the stride are all that sample 0's later sums read).
 	for (uint stride = pass.samples >> 1u; stride >= 1u; stride >>= 1u)
-	{
-		vec4 next[16];
-		for (uint s = 0u; s < pass.samples; s++)
-			next[s] = sum[s] + sum[s ^ stride];
-		for (uint s = 0u; s < pass.samples; s++)
-			sum[s] = next[s];
-	}
+		for (uint s = 0u; s < stride; s++)
+			sum[s] = sum[s] + sum[s + stride];
 	words[i] = packUnorm4x8(sum[0] / float(pass.samples));
 	words[i + pass.plane] = ~0u;
 }

@@ -71,14 +71,10 @@ void main()
 		words[ci + (s + 2u) * plane] = colour[s];
 		sum[s] = unpackUnorm4x8(colour[s]);
 	}
+	// The renderer's resolve, as sample 0 sees it (the sums below the stride are all that its later sums read).
 	for (uint stride = SAMPLES >> 1u; stride >= 1u; stride >>= 1u)
-	{
-		vec4 next[SAMPLES];
-		for (uint s = 0u; s < SAMPLES; s++)
-			next[s] = sum[s] + sum[s ^ stride];
-		for (uint s = 0u; s < SAMPLES; s++)
-			sum[s] = next[s];
-	}
+		for (uint s = 0u; s < stride; s++)
+			sum[s] = sum[s] + sum[s + stride];
 	words[ci] = packUnorm4x8(sum[0] / float(SAMPLES));
 	words[ci + plane] = ~0u;
 }

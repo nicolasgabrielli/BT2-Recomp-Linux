@@ -90,8 +90,11 @@ the game plays.
 - HD textures: put a PCSX2 texture pack for this game in its own folder
   inside "data/textures" (data\textures on Windows). Then switch on HD
   textures in Settings > Graphics.
-- Resolution: 1x (640 x 448), 2x (1280 x 896) or 4x (2560 x 1792, in
-  fullscreen or a window taller than 896 pixels).
+- Resolution: 1x (640 x 448), 2x (1280 x 896), 4x (2560 x 1792, in
+  fullscreen or a window taller than 896 pixels) or 8x (5120 x 3584, for
+  ultrawide and 4K screens; AMD graphics cards only, others draw 4x; about
+  five times 4x's work, so play fights at 30 with it). Chosen while playing,
+  8x waits for the next start.
 - Battle frame rate: 30 (the original), 60, 120 or 240 pictures a second in
   fights, drawn between the game's own frames; the fight is unchanged.
 - The picture settings (resolution, aspect ratio, battle frame rate, frame rate
