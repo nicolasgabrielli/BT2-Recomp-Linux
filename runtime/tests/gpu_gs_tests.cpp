@@ -306,6 +306,35 @@ void nativeInkBand(GpuGsBackend& gpu) {
     effects.outline=kept;
 }
 
+// Native pass "alpha-to-depth" (gs/gpu/native/alpha_to_depth.cpp): at 1x it leaves GS memory as the renderer's drawing
+// does. A slanted triangle drawn near with depth writes (the depth buffer at page 32, PSMZ24) and alpha 0x90 over a frame
+// of alpha 0x10 (page 0, 64 x 32); then the frame's alpha copied into the depth buffer's top byte as BT2 copies it (its
+// memory as a PSMCT32 frame writing only alpha, the frame as a texture one texel per pixel); the depth's low 24 bits kept.
+// Its samples kept with super-sampling were checked in a fight's pictures (docs/plans/graphics/QUALITY_BEYOND_4X_PLAN.md,
+// item 7).
+void nativeAlphaToDepth(GpuGsBackend& gpu) {
+    auto require=[](bool ok,const char* what){if(!ok)throw std::runtime_error(std::string("Native alpha to depth: ")+what);};
+    const std::uint64_t frame=1ull<<16,depth_as_frame=32|(1ull<<16)|(0x00FFFFFFull<<32);
+    const std::uint64_t zbuf_write=32|(1ull<<24),zbuf_masked=zbuf_write|(1ull<<32); // Page 32, PSMZ24.
+    const std::uint64_t tex0=0|(1ull<<14)|(6ull<<26)|(5ull<<30)|(1ull<<34)|(1ull<<35); // The frame, PSMCT32, 64 x 32, DECAL.
+    const auto z=[](double x,double y,std::uint32_t depth){return at(x,y)|(std::uint64_t(depth)<<32);};
+    const auto draw=packet({{0x1A,1},{0x18,0x100|(0x100ull<<32)},{0x40,0x001F0000003F0000ULL},
+        {0x4C,frame},{0x4E,zbuf_write},{0x47,0x30000},{0x00,6},{0x01,0x10000000},{0x05,z(0,0,0)},{0x05,z(64,32,0)},
+        {0x00,3},{0x01,0x90FFFFFF},{0x05,z(4,2,0x8000)},{0x05,z(60,6,0x8000)},{0x05,z(10,30,0x8000)},
+        {0x4E,zbuf_masked},{0x4C,depth_as_frame},{0x06,tex0},{0x00,0x116},{0x01,0x80808080},
+        {0x03,texel(0.5,0.5)},{0x05,at(0,0)},{0x03,texel(64.5,32.5)},{0x05,at(64,32)},
+        {0x4C,frame},{0x00,6},{0x01,0x80808080},{0x05,z(40,28,0)},{0x05,z(41,29,0)}}); // Another kind of draw ends the pass.
+    setPasses("none");GpuGsBackend emulated;emulated.initShared(gpu);
+    setPasses("alpha-to-depth");GpuGsBackend native;native.initShared(gpu);
+    setPasses("");
+    for(auto* r:{&emulated,&native})r->transfer(draw);
+    const auto e=emulated.readVram(),n=native.readVram();
+    require(native.nativePassSummary()=="Native passes: alpha-to-depth 1" && emulated.nativePassSummary().empty(),"the pass ran on its renderer only");
+    const auto inside=GsCommandSink::ct32Word(32*32,1,30,5),outside=GsCommandSink::ct32Word(32*32,1,2,30);
+    require(e[inside]>>24==0x90 && e[outside]>>24==0x10,"the emulated copy");
+    require(std::equal(e.begin(),e.end(),n.begin()),"the same GS memory");
+}
+
 // Native pass "glow" (gs/gpu/native/glow.cpp): with super-sampling, textured quads blended into the frame with a depth
 // test draw as the renderer draws them, within one step of the texture filter; at 1x the renderer draws them. An 8 x 8
 // texture (a ramp) is uploaded at block 0x100, the frame (page 0, 64 x 32) and the depth buffer (page 2) are filled,
@@ -562,6 +591,7 @@ int main() try {
     nativeInkEdges(gpu);
     nativeGlareOff(gpu);
     nativeInkBand(gpu);
+    nativeAlphaToDepth(gpu);
     nativeGlow(gpu);
     nativeUnderwater(gpu);
     ct24Upload(gpu);
@@ -581,7 +611,7 @@ int main() try {
         if(narrow.setSuperSampling(64)!=16)throw std::runtime_error("8x asked of GS memory made for 16: 16 drawn");
     }
     hdTexturePackLoading(gpu); // Last: the pack stays on the renderer.
-    std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows; 2D art is upscaled with its diagonals smoothed and 3D is not; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the glare is left out and the ink band cleared or drawn fine; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; "
+    std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows; 2D art is upscaled with its diagonals smoothed and 3D is not; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the glare is left out and the ink band cleared or drawn fine; the ids copied into the depth keep its samples; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; "
              <<(eight?"at 8x the glow and underwater passes too, and 8x and 4x change places; ":"8x not drawn by this card (4x in its place); ")
              <<"HD textures load on their thread\n";
     return 0;

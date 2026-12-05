@@ -43,10 +43,14 @@ showing the Effects tab over the running opening. Gate: 37/37 in Debug and Relea
 (the Python suites but `audio`; the 24 comparisons without captures). Pictures: `work/frames/outline-fine/`,
 `work/frames/live-menu/`. [Plan beyond 4x](../plans/graphics/QUALITY_BEYOND_4X_PLAN.md), item 7.
 
+Then (the same night, "continue"): **the light blocks along the fighters' outline fixed**: the game's copy of the ids into
+the depth buffer's top byte made paraLLEl-GS drop the depth's samples, so the dust drawn behind the fighters met them
+in game-pixel steps; the native pass `alpha-to-depth` copies each sample's alpha and keeps each sample's depth. Found by
+peeking the frame and the depth buffer along flip 1,500. 60 fps check mode exact; GPU test.
+
 **Next:** the user's look in play at the fine outline, the effects and the menu over the game, and at 8x, smooth 2D art and
 the HUD; then a release with them (v0.3.2-linux was built from an earlier commit and waits for the user's word). Open:
-the light blocks a game pixel wide along the fighters' outline against the ground (a game layer drawn at the game's
-resolution, not yet found; item 7, Left); super attacks' cut-ins and split-screen fights with the HUD rule; the plan
+super attacks' cut-ins and split-screen fights with the HUD rule; the plan
 beyond 4x's items 1 and 6.
 
 Before it (2026-12-04, night): **picture settings applied while the game runs**, after the user's report on v0.3-linux (21:9, a higher resolution and 60 fps changed in the in-game menu did nothing): resolution (dynamic super-sampling), aspect ratio, 60 fps battles (the second renderer made mid-game: a hang fixed), frame rate limit, VSync and variable refresh change at once ([release plan](../plans/launcher/LINUX_RELEASE_PLAN.md), "Applied while the game runs"). Checked in two scripted fights (`BT2_SETTINGS_CHANGE`), 35/35 tests in Debug and Release, battle run `aeff76be1011da3b`. Built as **v0.3.1-linux** (2026-12-05; tag local, `dist/BT2-Recomp-v0.3.1-linux-x64.tar.gz` and its signature; container tests 35/35, battle run `aeff76be1011da3b`, installed and run from a clean folder; [notes](../guides/release/RELEASE_NOTES_v0.3.1-linux.md)); publishing and pushing wait for the user's word. Next, at the user's request (2026-12-05): real ultrawide (the HUD and menus not stretched), more than 60 fps in fights (the plan's 2b), higher resolutions.

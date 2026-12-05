@@ -27,6 +27,9 @@ constexpr std::array passes{
     // (docs/plans/graphics/HYBRID_RENDERING_PLAN.md step 2), or thin for the outline "Fine"; with the outlines Fine,
     // Thick and As the game (effect_settings.h).
     NativePass{"ink-edges",outlineEdges,inkEdgesDraw,inkEdges},
+    // The frame's alpha (the material ids) copied into the depth buffer's top byte per sample, so the depth keeps its
+    // samples for the draws tested against it afterwards (alpha_to_depth.cpp); on.
+    NativePass{"alpha-to-depth",always,alphaToDepthDraw,alphaToDepth},
     // The ink outline's band put into the frame's alpha in place of the game's copies: thin with smoothed edges for the
     // outline "Fine", none for "Off" (ink_band.cpp).
     NativePass{"ink-band",outlineBand,inkBandDraw,inkBand},

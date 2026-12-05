@@ -534,6 +534,8 @@ Each of these is also a player setting in the launcher.
   - `ink-band`: the outline's band put into the frame's alpha in place of the game's three copies of the edge buffer:
     per sample from the thin edges, its sides smoothed (`fine`, with super-sampling), or only the clear (`off`).
   - `glare-off`, `depth-tint-off`: the glare's sum and the tint by depth left out (the render pass skipped).
+  - `alpha-to-depth`: the frame's alpha (the material ids) copied into the depth buffer's top byte per sample, the
+    depth's samples kept (the renderer lost them there, which drew light blocks along the fighters' outline). Always on.
   - `glow`: glows such as a super attack's (blended, textured, depth-tested triangles that don't write depth), shaded
     once per game pixel. Only with super-sampling; on by default.
   - `fighters`: the fighters' two layers drawn by the GPU's rasterizer at one pixel per sample. On with 60 fps battles,

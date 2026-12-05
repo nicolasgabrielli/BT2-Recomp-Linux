@@ -76,7 +76,8 @@ film decoder's rounding.
   replaced), with Thick, As the game, Original and Off. The Effects tab turns the game's post-processing off as the
   Tenkaichi 3 port does: Distance blur (Original, Light, Off), Glare, Depth tint, all applied at once. The in-game menu
   opens over the running game, which stays visible behind it ([plan beyond 4x](plans/graphics/QUALITY_BEYOND_4X_PLAN.md),
-  item 7). Not yet seen by the user.
+  item 7). Not yet seen by the user. Then the light blocks along the fighters' outline against the ground are gone: the
+  depth buffer keeps its samples where the game copies the material ids into it (native pass `alpha-to-depth`).
 - **2026-12-05 (evening): the HUD in proportion, for real.** At wider shapes the fight's gauges, portraits, timer, radar
   and combo counter keep their shape at the screen's edges, while story text, the story map and other 2D stay as the
   game draws them: the HUD's packets are now found by the game code that writes them (four functions), not guessed from

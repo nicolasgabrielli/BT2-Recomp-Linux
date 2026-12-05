@@ -47,6 +47,8 @@ bool inkBandDraw(const ParallelGS::RegisterState& registers); // ink_band.cpp
 bool inkBand(const NativeRenderPass& pass,NativeContext& context);
 bool glareDraw(const ParallelGS::RegisterState& registers); // glare.cpp
 bool glareOff(const NativeRenderPass& pass,NativeContext& context);
+bool alphaToDepthDraw(const ParallelGS::RegisterState& registers); // alpha_to_depth.cpp
+bool alphaToDepth(const NativeRenderPass& pass,NativeContext& context);
 bool depthTintDraw(const ParallelGS::RegisterState& registers); // depth_tint.cpp
 bool depthTintOff(const NativeRenderPass& pass,NativeContext& context);
 bool underwaterDraw(const ParallelGS::RegisterState& registers); // underwater.cpp

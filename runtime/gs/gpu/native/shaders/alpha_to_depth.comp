@@ -1,0 +1,59 @@
+#version 450
+// Native pass "alpha-to-depth" (runtime/gs/gpu/native/alpha_to_depth.cpp): a PSMCT32 buffer's alpha byte copied into the
+// top byte of another PSMCT32 view (BT2's depth buffer, whose low 24 bits are depth) over a rectangle, pixel for pixel,
+// the rest of each word kept, per sample: each sample's byte from the source's same sample (the material ids, which the
+// outline is found from per sample), each sample's low 24 bits its own (the depth). The reference word says which bits
+// have samples (all ones for a colour, 0x00FFFFFF for a 24-bit depth buffer): the source's alpha, the target's low bits.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, std430) buffer GSMemory { uint words[]; };
+
+layout(push_constant) uniform Pass
+{
+	uvec2 origin;      // The rectangle's first pixel.
+	uvec2 size;        // Its size in pixels.
+	uint target;       // The written buffer's block and width.
+	uint target_width;
+	uint source;       // The read buffer's block and width.
+	uint source_width;
+	uint plane;        // Words per plane of GS memory.
+	uint samples;      // The pass's samples per pixel.
+	uint reference;    // Non-zero: GS memory has super-sample planes.
+} pass;
+
+uint ct32_word(uint block, uint width, uvec2 p)
+{
+	uint bx = (p.x & 63u) >> 3u, by = (p.y & 31u) >> 3u;
+	uint b = (bx & 1u) | ((by & 1u) << 1u) | ((bx & 2u) << 1u) | ((by & 2u) << 2u) | ((bx & 4u) << 2u);
+	uint px = p.x & 7u, py = p.y & 7u;
+	uint pixel = (px & 1u) | ((py & 1u) << 1u) | ((px & 6u) << 1u) | ((py & 6u) << 3u);
+	return (block * 64u + ((p.y >> 5u) * width + (p.x >> 6u)) * 2048u + b * 64u + pixel) & 0xFFFFFu;
+}
+
+void main()
+{
+	if (any(greaterThanEqual(gl_GlobalInvocationID.xy, pass.size)))
+		return;
+	uvec2 p = pass.origin + gl_GlobalInvocationID.xy;
+	uint t = ct32_word(pass.target, pass.target_width, p);
+	uint s = ct32_word(pass.source, pass.source_width, p);
+	uint alpha = words[s] & 0xFF000000u;
+	words[t] = (words[t] & 0xFFFFFFu) | alpha;
+	if (pass.reference == 0u || pass.samples == 1u)
+		return;
+	bool alpha_sampled = (words[s + pass.plane] >> 24u) == 0xFFu;
+	bool depth_sampled = (words[t + pass.plane] & 0xFFFFFFu) != 0u;
+	if (!alpha_sampled && !depth_sampled)
+	{
+		words[t + pass.plane] = 0u; // One value per pixel.
+		return;
+	}
+	for (uint n = 0u; n < pass.samples; n++)
+	{
+		uint at = t + (n + 2u) * pass.plane;
+		uint low = depth_sampled ? words[at] : words[t];
+		uint a = alpha_sampled ? words[s + (n + 2u) * pass.plane] : alpha;
+		words[at] = (low & 0xFFFFFFu) | (a & 0xFF000000u);
+	}
+	words[t + pass.plane] = ~0u;
+}

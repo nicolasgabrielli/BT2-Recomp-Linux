@@ -153,6 +153,17 @@ is outside this project's rules (AGENTS.md). What can be taken is the result for
    - **Checked:** GPU tests (`glare-off`: the frame without the sum; `ink-band`: Off only clears, Fine full inside an edge,
      none away, between at its sides at 16 samples), menu tests, the CPU fight with every choice (native pass counts in
      the log), 60 fps check mode pixel-exact at flips 1,500 and 1,800 with every new pass on in both renderers.
-   - **Left:** with every effect off, the fighters' outline against the ground still shows light blocks a game pixel
-     wide (all native passes off too, so in the renderer's drawing of a game layer at the game's resolution): not yet
-     found which layer.
+   - **The light blocks along the outline — fixed 2026-12-05 (the user: "continue").** With every effect and native pass
+     off, the fighters' outline against the ground still showed light blocks a game pixel wide. Found with `BT2_GS_PEEK`
+     on flip 1,500 of the CPU fight: the dust drawn after the fighters (large textured quads, depth test greater or equal)
+     met the fighter in game-pixel steps, and the depth buffer had lost its samples between transfers 7,783 and 7,786.
+     There the game copies the frame's alpha (the material ids) into the depth buffer's top byte, drawing into the depth
+     buffer's memory as a PSMCT32 frame that writes only alpha. paraLLEl-GS drew it per sample but took the target's words
+     as a colour: a 24-bit depth buffer's words are marked as having samples for their low 24 bits only
+     (reference 0x00FFFFFF), so each came in as its one resolved value: the ids kept their samples, the depth lost them.
+     The native pass `alpha-to-depth` copies each sample's alpha and keeps each sample's depth
+     (`runtime/gs/gpu/native/alpha_to_depth.cpp`, `shaders/alpha_to_depth.comp`), always on. Two tries on the way, both
+     with ids per pixel (written only to the resolved word, then to every sample): the outline then came out doubled and
+     stepped, as the edge passes find the outline from the ids per sample. Checked: the silhouette against the dust clean
+     at 4x (`work/frames/outline-fine/bloques-antes-despues.png`), the outlines as before, 60 fps check mode exact at
+     flips 1,500 and 1,800, the GPU test (`alpha-to-depth` at 1x: the same GS memory as the renderer's drawing).
