@@ -65,7 +65,13 @@ is outside this project's rules (AGENTS.md). What can be taken is the result for
    unbroken lines where there were dashes.
 4. **2D textures upscaled on upload:** for sprite textures (fonts, the HUD, menus; not the cel ramps or anything read
    by 3D draws), an edge-directed 2x or 4x scale written for the port, through the texture replacement hook that HD packs
-   use. Atlases need their edges kept.
+   use. Atlases need their edges kept. Read on 2026-12-05: the hook (`texture_replacement`, called when paraLLEl-GS
+   caches a texture from GS memory) receives the texture's descriptor and must return a block-compressed image (the
+   format marks a replacement: sampled over the texture's whole rectangle); the pack finds files by the texture's name
+   only. So the scaler needs the texels on the processor (the texture names follow every upload and palette, and can
+   decode a texture), a scale (an edge-directed 4x of the port's own), and a fast BC7 or BC3 encoding (or a patch letting
+   an uncompressed image be a replacement), made on the pack's loader thread like a file's, cached by name. Which
+   textures: the ones drawn by sprites without a depth test (the 2D), decided at the hook from the draw's state.
 5. **The HUD in proportion, done soundly:** find the game's HUD drawing functions (the gauges, portraits, timer,
    radar) and narrow only what they write (their packets' address ranges, or their screen X computation), instead of
    guessing from the draws (2c's rule moved story text and map labels).

@@ -12,8 +12,13 @@ inherent), smooth textures tried and removed (it broke cel shading). History: [D
 in Debug and Release, the battle run `aeff76be1011da3b` (the 31 PCSX2 comparisons need the original developer's
 captures: not run on Linux).
 
-**Next:** [the plan beyond 4x](../plans/graphics/QUALITY_BEYOND_4X_PLAN.md), item 1 (jittered replays: 8x horizontally
-for wide shapes), then the outlines' dashed pieces, 2D upscaling, the HUD from the game's code. Publishing v0.3.2-linux
+Then (2026-12-05, day, "continue"): 64 samples ("8x") tried in paraLLEl-GS and reverted (the stage drew dark: its
+phase table holds 16 layers, more is deeper; [plan](../plans/graphics/QUALITY_BEYOND_4X_PLAN.md), item 2); **the HD
+outline continuous** (edges up and down too above 1x; the dashes gone; "As the game" keeps the old look): pictures, 60 fps
+check mode exact, 36/36 tests in Debug and Release, battle run `aeff76be1011da3b`.
+
+**Next:** [the plan beyond 4x](../plans/graphics/QUALITY_BEYOND_4X_PLAN.md): item 4 (2D textures upscaled, designed in
+the plan), item 5 (the HUD from the game's code), item 1 (jittered replays) or 2 (the ubershader for 64 samples). Publishing v0.3.2-linux
 (built from the latest commit; the release notes in `docs/guides/release/`) waits for the user's word.
 
 Before it (2026-12-04, night): **picture settings applied while the game runs**, after the user's report on v0.3-linux (21:9, a higher resolution and 60 fps changed in the in-game menu did nothing): resolution (dynamic super-sampling), aspect ratio, 60 fps battles (the second renderer made mid-game: a hang fixed), frame rate limit, VSync and variable refresh change at once ([release plan](../plans/launcher/LINUX_RELEASE_PLAN.md), "Applied while the game runs"). Checked in two scripted fights (`BT2_SETTINGS_CHANGE`), 35/35 tests in Debug and Release, battle run `aeff76be1011da3b`. Built as **v0.3.1-linux** (2026-12-05; tag local, `dist/BT2-Recomp-v0.3.1-linux-x64.tar.gz` and its signature; container tests 35/35, battle run `aeff76be1011da3b`, installed and run from a clean folder; [notes](../guides/release/RELEASE_NOTES_v0.3.1-linux.md)); publishing and pushing wait for the user's word. Next, at the user's request (2026-12-05): real ultrawide (the HUD and menus not stretched), more than 60 fps in fights (the plan's 2b), higher resolutions.

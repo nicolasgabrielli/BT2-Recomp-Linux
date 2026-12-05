@@ -29,6 +29,9 @@ v0.3 is installed: unpack `BT2-Recomp-v0.3.2-linux-x64.tar.gz` and run `./instal
 - **Picture settings take effect at once** in the in-game menu (Escape, or the PS button), even in the middle of a
   fight: resolution, aspect ratio, battle frame rate, frame rate limit, VSync and variable refresh. In v0.3 they waited
   for the next start.
+- **Continuous HD outline:** above 1x the fighters' ink outline no longer breaks into dashes on level edges (shoulders,
+  the top of the hair): the game finds edges only between side-by-side pixels, and the outline now also follows those
+  above and below. "HD outline" (Effects): Continuous, As the game (the old look), or Off.
 - **Resolution** names what it draws: 1x (640 x 448), 2x (1280 x 896) or 4x (2560 x 1792), each also with smoother
   edges. 4x needs fullscreen or a window taller than 896 pixels.
 
