@@ -57,6 +57,7 @@ public:
     unsigned droppedLate() const {return dropped_late_;} // In-between pictures left out as late.
     unsigned replacedInBetween() const {return replaced_in_between_;} // In-between pictures replaced while waiting.
     bool showAgain(const DisplayFrame& status) override;
+    void setPanel(DisplayFrame panel) override;
     static constexpr unsigned thread_index=2; // The thread's command pools (gpu_gs_backend.h).
 private:
     std::atomic<unsigned> vsync_{[] { // The mode, plus 4 with variable refresh.
@@ -67,6 +68,7 @@ private:
     struct Request {
         void* window=nullptr;std::optional<DisplayFrame> frame;Vulkan::ImageHandle picture;Rect at;
         unsigned client_width=0,client_height=0;bool smooth=false;DisplayFrame status;Rect status_at;
+        std::shared_ptr<const DisplayFrame> panel; // The in-game menu laid over it (setPanel), or none.
         long long queued_us=0; // When it was handed over (the steady clock), for the latency log.
         std::chrono::steady_clock::time_point due{}; // When it was handed over, or its presentAt time if later.
         bool free_run=false; // Handed over in a free run (freeRun): presented when done, not counted in usualCompletion.
@@ -99,6 +101,7 @@ private:
     std::optional<std::chrono::steady_clock::time_point> next_at_;bool free_run_=false;
     std::optional<Request> layout_; // The last picture's window, placement and status line (show), for showPicture.
     std::optional<Request> last_shown_; // The last picture presented, for showAgain.
+    std::shared_ptr<const DisplayFrame> panel_; // setPanel's, for every picture from then on.
     std::chrono::steady_clock::time_point last_present_{}; // On the thread: when the last picture was presented.
     std::chrono::steady_clock::time_point last_main_present_{}; // On the thread: when the last main picture was.
     std::atomic<unsigned> dropped_late_{0},replaced_in_between_{0};

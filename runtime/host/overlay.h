@@ -30,26 +30,33 @@ inline OverlayResult runOnlineOverlay(ViewerWindow& window,HostInput& input,cons
     return result;
 }
 
-inline OverlayResult runOverlay(Settings& settings,const std::string& settings_path,ViewerWindow& window,HostInput& input,
-                                const DisplayFrame& picture,const std::function<void()>& applied,unsigned close_after_ms,DisplayFrame* last_drawn) {
-    MenuHost host(window,input);host.close_after_ms=close_after_ms;
-    OverlayResult result=OverlayResult::Resume;
-    const std::function<void()> changed=[&] {settings.save(settings_path);applied();};
-    const auto confirmed=[&](const char* title,OverlayResult chosen) {
-        MenuScreen screen;screen.title=title;
+// The in-game menu's screens into `host`: resume, the settings as in the launcher, return to the title, quit. `result` and
+// `settings` must outlive the host's menu; a change is saved to `settings_path`, then `applied` runs.
+inline void openGameMenu(MenuHost& host,Settings& settings,const std::string& settings_path,std::function<void()> applied,OverlayResult& result,
+                         const char* title,const char* resume,const char* resume_note={}) {
+    const std::function<void()> changed=[&settings,settings_path,applied] {settings.save(settings_path);applied();};
+    const auto confirmed=[&host,&result](const char* question,OverlayResult chosen) {
+        MenuScreen screen;screen.title=question;
         screen.entries.push_back(menuAction("No, go back",[&host]{host.menu.close();}));
         screen.entries.push_back(menuAction("Yes",[&host,&result,chosen]{result=chosen;host.finished=true;},"Progress that the game has not saved is lost."));
         host.menu.open(std::move(screen));
     };
-    MenuScreen main;main.title="Paused";
-    main.entries.push_back(menuAction("Resume",[&]{host.finished=true;}));
+    MenuScreen main;main.title=title;
+    main.entries.push_back(menuAction(resume,[&host]{host.finished=true;},resume_note?resume_note:""));
     // The settings as in the launcher (menu_screens::settings), over the game.
-    main.entries.push_back(menuAction("Settings",[&]{host.menu.open(menu_screens::settings(host,settings,changed));},"Video, effects, audio, controls, the HUD and menus."));
-    main.entries.push_back(menuAction("Return to the title screen",[&]{confirmed("Return to the title screen?",OverlayResult::Title);},"Starts the game again; the logos and films pass in fast forward."));
-    main.entries.push_back(menuAction("Quit to the launcher",[&]{confirmed("Quit to the launcher?",OverlayResult::Launcher);}));
-    main.entries.push_back(menuAction("Quit game",[&]{confirmed("Quit the game?",OverlayResult::Quit);}));
+    main.entries.push_back(menuAction("Settings",[&host,&settings,changed]{host.menu.open(menu_screens::settings(host,settings,changed));},"Video, effects, audio, controls, the HUD and menus."));
+    main.entries.push_back(menuAction("Return to the title screen",[confirmed]{confirmed("Return to the title screen?",OverlayResult::Title);},"Starts the game again; the logos and films pass in fast forward."));
+    main.entries.push_back(menuAction("Quit to the launcher",[confirmed]{confirmed("Quit to the launcher?",OverlayResult::Launcher);}));
+    main.entries.push_back(menuAction("Quit game",[confirmed]{confirmed("Quit the game?",OverlayResult::Quit);}));
     host.menu.open(std::move(main));
-    host.menu.on_leave_root=[&]{host.finished=true;}; // Back resumes.
+    host.menu.on_leave_root=[&host]{host.finished=true;}; // Back resumes.
+}
+
+inline OverlayResult runOverlay(Settings& settings,const std::string& settings_path,ViewerWindow& window,HostInput& input,
+                                const DisplayFrame& picture,const std::function<void()>& applied,unsigned close_after_ms,DisplayFrame* last_drawn) {
+    MenuHost host(window,input);host.close_after_ms=close_after_ms;
+    OverlayResult result=OverlayResult::Resume;
+    openGameMenu(host,settings,settings_path,applied,result,"Paused","Resume");
     const bool open=host.run("BT2 Recomp - paused",&picture);
     if(last_drawn)*last_drawn=host.last_drawn;
     if(!open)return OverlayResult::Quit;

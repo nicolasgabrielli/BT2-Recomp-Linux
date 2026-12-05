@@ -20,8 +20,9 @@ struct NativeContext {
 
 struct NativePass {
     const char* name;
-    // WithLighterDof: on when the depth of field is set lighter (BT2_DOF_STRENGTH below 100).
-    enum Default {Off,On,WithLighterDof} on_by_default;
+    // Whether it runs without BT2_NATIVE_PASSES naming it: asked at every render pass and draw, so passes that follow
+    // the player's effect settings (effect_settings.h) start and stop as those change.
+    bool (*wanted)();
     bool (*draws)(const ParallelGS::RegisterState& registers);
     bool (*run)(const NativeRenderPass& pass,NativeContext& context);
 };
@@ -42,6 +43,11 @@ bool fightersDraw(const ParallelGS::RegisterState& registers); // fighters.cpp
 bool fighters(const NativeRenderPass& pass,NativeContext& context);
 bool dofWeightDraw(const ParallelGS::RegisterState& registers); // dof_weight.cpp
 bool dofWeight(const NativeRenderPass& pass,NativeContext& context);
-std::uint32_t dofStrength(); // In 256ths of the game's weights (dof_weight.cpp).
+bool inkBandDraw(const ParallelGS::RegisterState& registers); // ink_band.cpp
+bool inkBand(const NativeRenderPass& pass,NativeContext& context);
+bool glareDraw(const ParallelGS::RegisterState& registers); // glare.cpp
+bool glareOff(const NativeRenderPass& pass,NativeContext& context);
+bool depthTintDraw(const ParallelGS::RegisterState& registers); // depth_tint.cpp
+bool depthTintOff(const NativeRenderPass& pass,NativeContext& context);
 bool underwaterDraw(const ParallelGS::RegisterState& registers); // underwater.cpp
 bool underwater(const NativeRenderPass& pass,NativeContext& context);

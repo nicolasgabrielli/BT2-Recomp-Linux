@@ -59,43 +59,52 @@ public:
 
     // Returns false when the window was closed.
     bool run(const std::string& title,const DisplayFrame* backdrop=nullptr) {
-        using Clock=std::chrono::steady_clock;
-        const auto start=Clock::now();
-        const auto ms=[&]{return std::uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-start).count());};
-        now_=ms();steps_.swallow(held(),now_);finished=false;
+        begin();
         while(!finished && !menu.empty()) {
-            now_=ms();
-            if(close_after_ms && now_>=close_after_ms)break;
+            if(close_after_ms && elapsed()>=close_after_ms)break;
             window_.pump();
             if(window_.closed())return false;
-            if(window_.focused() || !window_.opened()) {
-                if(capture_)captureStep();
-                else if(typing_.done)typeStep();
-                else {
-                    for(const MenuKey key:steps_.step(held(),now_))menu.press(key);
-                    const bool copy_down=HostInput::keyDown(VK_CONTROL) && HostInput::keyDown('C');
-                    if(copy_down && !copy_held_ && on_copy)on_copy();
-                    copy_held_=copy_down;
-                    const bool paste_down=(HostInput::keyDown(VK_CONTROL) && HostInput::keyDown('V')) || (HostInput::keyDown(VK_SHIFT) && HostInput::keyDown(VK_INSERT));
-                    if(paste_down && !paste_held_ && on_paste)on_paste();
-                    paste_held_=paste_down;
-                }
-                if(later_) {const auto action=std::move(later_);later_=nullptr;action();}
-            }
-            if(tick_ && now_>=next_tick_) {
-                next_tick_=now_+tick_ms_;tick_();
-                if(later_) {const auto action=std::move(later_);later_=nullptr;action();}
-            }
+            step();
             if(finished || menu.empty())break;
             // Drawn at the window's size, halved while that is larger than a screen needs.
             auto [width,height]=window_.clientSize();
             while(height>1200) {width/=2;height/=2;}
-            auto drawn=renderer_.draw(menu.screen(),width,height,double(ms())/1000.0,menu.depth()==1,prompt_,backdrop);
+            auto drawn=renderer_.draw(menu.screen(),width,height,double(elapsed())/1000.0,menu.depth()==1,prompt_,backdrop);
             if(close_after_ms)last_drawn=drawn;
             window_.present(drawn,title);
             std::this_thread::sleep_for(std::chrono::milliseconds(15));
         }
         return !window_.closed();
+    }
+    // The menu a step at a time beside a game that goes on (the in-game menu over the running game, host/live_overlay.h):
+    // begin, then step once a field; the window is pumped by the game. step returns whether a key or button was handled.
+    void begin() {start_=std::chrono::steady_clock::now();now_=0;steps_.swallow(held(),now_);finished=false;}
+    bool step() {
+        now_=elapsed();
+        bool pressed=false;
+        if(window_.focused() || !window_.opened()) {
+            if(capture_) {captureStep();pressed=true;}
+            else if(typing_.done) {typeStep();pressed=true;}
+            else {
+                for(const MenuKey key:steps_.step(held(),now_)) {menu.press(key);pressed=true;}
+                const bool copy_down=HostInput::keyDown(VK_CONTROL) && HostInput::keyDown('C');
+                if(copy_down && !copy_held_ && on_copy)on_copy();
+                copy_held_=copy_down;
+                const bool paste_down=(HostInput::keyDown(VK_CONTROL) && HostInput::keyDown('V')) || (HostInput::keyDown(VK_SHIFT) && HostInput::keyDown(VK_INSERT));
+                if(paste_down && !paste_held_ && on_paste)on_paste();
+                paste_held_=paste_down;
+            }
+            if(later_) {const auto action=std::move(later_);later_=nullptr;action();}
+        }
+        if(tick_ && now_>=next_tick_) {
+            next_tick_=now_+tick_ms_;tick_();
+            if(later_) {const auto action=std::move(later_);later_=nullptr;action();}
+        }
+        return pressed;
+    }
+    // The current screen over the running game: with alpha, `dim` darkening the game under all of it (MenuRenderer::drawOverGame).
+    DisplayFrame overGame(unsigned width,unsigned height,double dim) {
+        return renderer_.drawOverGame(menu.screen(),width,height,double(elapsed())/1000.0,menu.depth()==1,prompt_,dim);
     }
 
     static std::string keyName(unsigned key) {
@@ -136,6 +145,8 @@ private:
     struct Typing {std::string prompt,text,allowed;std::size_t length=0;std::function<void(std::string)> done;} typing_;
     std::function<void()> tick_;unsigned tick_ms_=0;std::uint64_t next_tick_=0;
     std::array<bool,256> keys_{};std::uint32_t buttons_=0;std::uint64_t now_=0;bool copy_held_=false,paste_held_=false;
+    std::chrono::steady_clock::time_point start_=std::chrono::steady_clock::now();
+    std::uint64_t elapsed() const {return std::uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-start_).count());}
 
     unsigned held() {
         unsigned mask=menuButtons(input_.gamepad());
@@ -203,6 +214,15 @@ inline MenuEntry toggle(std::string label,bool& value,std::function<void()> chan
 inline MenuEntry number(std::string label,unsigned& value,unsigned low,unsigned high,unsigned step,std::string unit,std::function<void()> changed,std::string note={}) {
     MenuEntry e=menuNumber(std::move(label),value,low,high,step,std::move(unit),std::move(note));
     const auto adjust=e.adjust;e.adjust=[adjust,changed](int direction){adjust(direction);changed();};return e;
+}
+// One of `count` choices, `value` its index, shown by `label_of`; left and right go round them.
+inline MenuEntry cycle(std::string label,unsigned& value,std::size_t count,std::function<std::string(unsigned)> label_of,std::function<void()> changed,std::string note={}) {
+    MenuEntry e;e.label=std::move(label);e.note=std::move(note);
+    e.value=[&value,label_of]{return label_of(value);};
+    e.adjust=[&value,count,changed](int direction) {
+        const unsigned n=unsigned(count);value=(value+n+(direction>0?1u:n-1u))%n;changed();
+    };
+    return e;
 }
 // The settings as tabs, after Tenkaichi3Decomp's settings window (the user, 2026-12-05: "the port's settings menu like
 // Tenkaichi 3's"): Video, Effects, Audio, Controls, UI and Misc, L1 and R1 (Q and E, Page Up and Page Down) between
@@ -301,20 +321,18 @@ inline MenuScreen effects(Settings& s,std::function<void()> changed,std::functio
         else hd.note="No pack in data/textures: put the pack's folder there (the folder that holds \"replacements\").";
     }
     screen.entries.push_back(hd);
-    // Continuous, as the game (its edges across only: dashes on near-level edges), or off (the game's own, in pixel steps).
-    MenuEntry outline;outline.label="HD outline";
-    outline.value=[&s]{return std::string(!s.hd_outline?"Off":s.outline_as_game?"As the game":"Continuous");};
-    outline.adjust=[&s,changed](int direction) {
-        const unsigned state=!s.hd_outline?2u:s.outline_as_game?1u:0u,next=(state+(direction>0?1u:2u))%3u;
-        s.hd_outline=next!=2u;s.outline_as_game=next==1u;changed();
-    };
-    outline.note="Above 1x: the fighters' ink outline at the full resolution. Continuous: on every edge. As the game: across edges only (dashes on near-level ones). Off: the game's own, in pixel steps. From the next start.";
-    outline.available=[&s]{return s.super_sampling>1;};
-    screen.entries.push_back(outline);
+    // The fighters' ink outline (gs/gpu/native/effect_settings.h).
+    static const char* const outline_labels[]{"Fine","Thick","As the game","Original","Off"};
+    screen.entries.push_back(cycle("Outline",s.outline,std::size(outline_labels),[](unsigned n){return std::string(outline_labels[n]);},changed,
+        "The fighters' ink outline. Fine: a thin line along every edge, smoothed. Thick: the game's band, a game pixel wide, on every edge. As the game: that band across edges only. Original: the game's own, in game pixels. Off: none. Above 1x (at 1x all but Off are the game's own). Applies at once."));
     MenuEntry smooth=toggle("Smooth 2D art",s.smooth_2d,changed,"Above 1x: the game's text, HUD, menus and portraits drawn from their pictures made four times as large, with diagonal edges smoothed instead of in pixel steps. Off: the game's own pixels. From the next start.");
     smooth.available=[&s]{return s.super_sampling>1;};
     screen.entries.push_back(smooth);
-    screen.entries.push_back(toggle("Light depth of field",s.light_depth_of_field,changed,"The fights' distance blurred at a quarter of the game's strength, so distant detail shows. Off: the game's own blur. From the next start."));
+    static const char* const blur_labels[]{"Original","Light","Off"};
+    screen.entries.push_back(cycle("Distance blur",s.distance_blur,std::size(blur_labels),[](unsigned n){return std::string(blur_labels[n]);},changed,
+        "The fights' blur of what is far from the camera (depth of field). Original: the game's. Light: a quarter of it, so distant detail shows. Off: none. Applies at once."));
+    screen.entries.push_back(toggle("Glare",s.glare,changed,"The glow the game adds over bright parts of a fight's picture (bloom). Off: the picture as the scene was drawn. Applies at once."));
+    screen.entries.push_back(toggle("Depth tint",s.depth_tint,changed,"The light haze the game adds over a fight by distance (about 6 levels brighter on average). Off: more contrast, the distance clearer. Applies at once."));
     MenuEntry buttons;buttons.label="Button art";
     buttons.value=[&s]{return std::string(s.playstation_buttons?"PlayStation":"Xbox");};
     buttons.adjust=[&s,changed](int){s.playstation_buttons=!s.playstation_buttons;changed();};

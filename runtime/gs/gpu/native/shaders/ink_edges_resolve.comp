@@ -2,7 +2,8 @@
 // Native pass "ink-edges", step 2 (runtime/gs/gpu/native/ink_edges.cpp): the edge buffer from step 1 into GS memory.
 // With super-sampling, a sample without an edge takes the first edge below it within one game pixel, at the same
 // sample column: the game's copies one and two pixels apart then join into its band, as at 1x, instead of thin
-// lines a sample row apart (docs/plans/graphics/IMAGE_QUALITY_PLAN.md step 5). At 1x nothing changes. Samples are
+// lines a sample row apart (docs/plans/graphics/IMAGE_QUALITY_PLAN.md step 5); not for the outline "Fine", whose thin
+// band the native pass ink-band puts into the frame instead of the copies. At 1x nothing changes. Samples are
 // kept only where they differ and resolved as the renderer resolves a 16-bit buffer.
 #extension GL_EXT_shader_16bit_storage : require
 #extension GL_EXT_shader_explicit_arithmetic_types_int16 : require
@@ -20,6 +21,7 @@ layout(push_constant) uniform Pass
 	uint plane;     // Halfwords per plane of GS memory.
 	uint samples;   // Per pixel: 1, 4, 16 or 64 (a square grid).
 	uint reference; // Non-zero: GS memory has super-sample planes.
+	uint extend;    // Non-zero: edges extended down within their game pixel (not for the outline "Fine").
 } pass;
 
 uint ct16_half(uint block, uint width, uvec2 p)
@@ -66,7 +68,7 @@ void main()
 	for (uint s = 0u; s < pass.samples; s++)
 	{
 		uint value = result(local, s);
-		if ((value & 0x7FFFu) == 0u)
+		if ((value & 0x7FFFu) == 0u && pass.extend != 0u)
 		{
 			uvec2 q = position(s);
 			for (uint k = 1u; k < side; k++)

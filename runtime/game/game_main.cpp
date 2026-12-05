@@ -200,10 +200,13 @@ int runGame(const fs::path& root,const fs::path& settings_path,const Settings& s
     const bool smooth=settings.battle_fps>30 && (!settings.frame_limit || settings.frame_limit>=60);
     setSwitch("BT2_SIXTY_FPS",smooth?"1":nullptr); // gs/gpu/in_between_frames.h
     setSwitch("BT2_BATTLE_FPS",smooth?std::to_string(settings.battle_fps).c_str():nullptr);
-    setSwitch("BT2_NATIVE_PASSES",settings.hd_outline?nullptr:"-ink-edges"); // gs/gpu/native/native_passes.h
-    setSwitch("BT2_INK_OUTLINE",settings.outline_as_game?"game":nullptr); // gs/gpu/native/ink_edges.cpp
+    // The effects as the renderer starts (gs/gpu/native/effect_settings.h); the in-game menu changes them as the game runs.
+    setSwitch("BT2_NATIVE_PASSES",nullptr);
+    setSwitch("BT2_OUTLINE",outline_choices[settings.outline]);
     setSwitch("BT2_UPSCALE_2D",settings.smooth_2d?nullptr:"0"); // gs/gpu/texture_upscale.h
-    setSwitch("BT2_DOF_STRENGTH",settings.light_depth_of_field?"25":nullptr); // gs/gpu/native/dof_weight.cpp
+    setSwitch("BT2_DOF_STRENGTH",settings.distance_blur?std::to_string(distance_blur_percent[settings.distance_blur]).c_str():nullptr);
+    setSwitch("BT2_GLARE",settings.glare?nullptr:"0");
+    setSwitch("BT2_DEPTH_TINT",settings.depth_tint?nullptr:"0");
     setSwitch("BT2_FAST_LOADING",settings.fast_loading?"1":nullptr); // host/loading_skip.h
     // Quick start (probe/quick_start.h): not for an online battle; the return to the title (BT2_QUICK_TITLE) keeps the title.
     setSwitch("BT2_QUICK_START",settings.quick_start && online.empty()?"1":nullptr);

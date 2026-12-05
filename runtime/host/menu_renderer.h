@@ -35,6 +35,7 @@
 #include <vector>
 #include "host/display_frame.h"
 #include "host/logo_image.h"
+#include <optional>
 #include "host/menu_model.h"
 
 class MenuRenderer {
@@ -47,6 +48,25 @@ public:
     // Whether a game disc is in (the launcher: a disc image of the data folder is chosen); the first
     // screen then shows a small disc blinking in its top right corner.
     void setDiscPresent(std::function<bool()> present) {disc_present_=std::move(present);}
+    // The current screen drawn over the running game (the in-game menu, host/live_overlay.h): BGRA with alpha, the colour
+    // premultiplied, at width x height. Drawn twice, over black and over white, so every part of it (its translucent panels,
+    // antialiased type) gets the alpha it was drawn with: alpha = 1 - (over white - over black), colour = over black. Under
+    // all of it the game is darkened by `dim` (0..1), so rows drawn without a panel stay readable.
+    DisplayFrame drawOverGame(const MenuScreen& screen,unsigned width,unsigned height,double seconds,bool root,const std::string& prompt,double dim) {
+        DisplayFrame game;game.width=1;game.height=1;game.bgra={0};
+        matte_=0x00000000u;const DisplayFrame black=draw(screen,width,height,seconds,root,prompt,&game);
+        matte_=0x00FFFFFFu;const DisplayFrame white=draw(screen,width,height,seconds,root,prompt,&game);
+        matte_.reset();
+        DisplayFrame out;out.width=width;out.height=height;out.bgra.resize(black.bgra.size());
+        const double keep=1.0-dim;
+        for(std::size_t n=0;n<out.bgra.size();++n) {
+            const std::uint32_t b=black.bgra[n],w=white.bgra[n];
+            const int through=std::clamp(int((w>>8)&255u)-int((b>>8)&255u),0,255); // The share of the background left (green).
+            const int alpha=255-int(through*keep+0.5);
+            out.bgra[n]=(b&0x00FFFFFFu)|(std::uint32_t(alpha)<<24);
+        }
+        return out;
+    }
     // The logo shown on the first screen (a PNG with transparency); none when the file is missing.
     void setLogo(std::filesystem::path path) {logo_path_=std::move(path);logo_={};}
 
@@ -65,7 +85,7 @@ public:
         if(over_game)return rows(screen,seconds,prompt,screen.title,false);
         if(first && has_cards)return cards(screen,seconds,prompt,heading);
         if(!root || screen.first_look)return rows(screen,seconds,prompt,named.empty()?screen.title:named,true);
-        std::copy(haze_[first || over_game?0:1].begin(),haze_[first || over_game?0:1].end(),bits_);
+        background(first || over_game?0:1);
         if(first) {
             ring(seconds);
             if(disc_present_ && disc_present_()) {if(disc_since_<0)disc_since_=seconds;discMark(seconds-disc_since_);}
@@ -274,9 +294,15 @@ private:
     // A dark page of rows (every launcher page that is not the first screen, a list or cards; the connect screens; the
     // in-game menu over the game, without the logo).
     DisplayFrame rows(const MenuScreen& screen,double seconds,const std::string& prompt,const std::string& heading,bool with_logo) {
-        std::copy(haze_[0].begin(),haze_[0].end(),bits_);
+        background(0);
         SetBkMode(dc_,TRANSPARENT);
         const int w=int(width_);
+        // Over the running game (drawOverGame): the rows on a dark card, readable over any picture.
+        if(matte_) {
+            const int h=int(height_),unit=h/24;
+            cutFill(w*24/100,h*4/100,w*76/100,h*96/100,unit/2,0x000A0818u,0.80);
+            cutEdge(w*24/100,h*4/100,w*76/100,h*96/100,unit/2,std::max(1,h/400),0x00F0DE46u,0.55);
+        }
         int y=darkHeader(heading,with_logo);
         if(!screen.tabs.empty())y=tabBar(screen,y,seconds);
         std::vector<unsigned> all(screen.entries.size());
@@ -290,7 +316,7 @@ private:
     // status in a pill at its right, gold headings over the groups, each entry's value at the right of its line, the chosen
     // line on a light band.
     DisplayFrame panel(const MenuScreen& screen,double seconds,const std::string& prompt,bool over_game) {
-        std::copy(haze_[over_game?0:1].begin(),haze_[over_game?0:1].end(),bits_);
+        background(over_game?0:1);
         if(!over_game) {fan(seconds);cubes(seconds,screen.highlighted);}
         SetBkMode(dc_,TRANSPARENT);
         const int w=int(width_),h=int(height_),unit=h/24;
@@ -448,6 +474,11 @@ private:
     HFONT title_=nullptr,entry_=nullptr,note_=nullptr,hint_=nullptr;
     HFONT list_=nullptr;int list_size_=0; // The smaller type of a long list (listFont).
     std::vector<std::uint32_t> haze_[3]; // The still part of the backgrounds: first screen, other screens, browser.
+    std::optional<std::uint32_t> matte_; // drawOverGame: a plain background in place of the haze.
+    void background(int kind) {
+        if(matte_)std::fill(bits_,bits_+std::size_t(width_)*height_,*matte_);
+        else std::copy(haze_[kind].begin(),haze_[kind].end(),bits_);
+    }
     double disc_since_=-1; // When the disc mark began to show; negative while no disc is in.
     std::filesystem::path logo_path_;LogoImage logo_;unsigned logo_box_w_=0,logo_box_h_=0;
     std::function<bool()> disc_present_;

@@ -2,8 +2,8 @@
 // about to draw is offered to the enabled passes in turn; one that recognises it, by what the GS was given (buffers,
 // formats, primitives, state), records GPU work of its own that leaves GS memory as the renderer's drawing would, and
 // the renderer skips it (tools/graphics/gpu/parallel_gs_native_passes.patch). Anything not recognised in full is
-// drawn as before. BT2_NATIVE_PASSES=<name>[,<name>...] (or "none") chooses them for runs; without it, the passes on by
-// default run.
+// drawn as before. BT2_NATIVE_PASSES=<name>[,<name>...] (or "none") chooses them for runs; without it, each pass runs
+// while the player's effect settings want it (effect_settings.h), checked at every render pass.
 #pragma once
 #include <memory>
 #include <string>

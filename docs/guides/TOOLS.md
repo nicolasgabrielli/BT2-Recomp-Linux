@@ -515,18 +515,31 @@ Each of these is also a player setting in the launcher.
   to 512 × 512, by an edge-directed scale (`runtime/gs/gpu/texture_upscale.*`,
   `tools/graphics/gpu/parallel_gs_texture_upscale.patch`; [plan beyond 4x](../plans/graphics/QUALITY_BEYOND_4X_PLAN.md),
   item 4).
-- **`BT2_NATIVE_PASSES=<name>[,<name>...]`** or `none` chooses the native passes inside paraLLEl-GS; without it, the
-  default ones run. A name written `-name` removes that pass from the defaults. At the end the run prints how many
-  render passes each one drew ([hybrid rendering plan](../plans/graphics/HYBRID_RENDERING_PLAN.md)). The passes:
-  - `ink-edges`: the ink outline's edges per sample; the game's own at 1x, sharp with super-sampling. On by default;
-    the player setting "HD outline" off sets `-ink-edges`.
+- **The effects** (the Effects tab; `runtime/gs/gpu/native/effect_settings.h`), read by the renderers at every render
+  pass, so the in-game menu changes them while the game runs ([plan beyond 4x](../plans/graphics/QUALITY_BEYOND_4X_PLAN.md),
+  item 7):
+  - **`BT2_OUTLINE=fine|thick|game|original|off`** (the setting "Outline"; `fine` by default): a thin line on every
+    edge with its sides smoothed, the game's band a game pixel wide on every edge, that band across edges only, the
+    game's own in game pixels, or none. Above 1x; at 1x all but `off` are the game's own.
+  - **`BT2_DOF_STRENGTH=<percent>`** (the setting "Distance blur": Original 100, Light 25, Off 0): the depth of field's
+    weights scaled.
+  - **`BT2_GLARE=0`** (the setting "Glare" off): the glare's sum over the frame left out.
+  - **`BT2_DEPTH_TINT=0`** (the setting "Depth tint" off): the haze added by distance left out.
+- **`BT2_NATIVE_PASSES=<name>[,<name>...]`** or `none` runs only the native passes named inside paraLLEl-GS; without
+  it, each pass runs while the effects above want it. A name written `-name` keeps that pass from running. At the end
+  the run prints how many render passes each one drew ([hybrid rendering plan](../plans/graphics/HYBRID_RENDERING_PLAN.md)).
+  The passes:
+  - `ink-edges`: the ink outline's edges per sample; the game's own at 1x, sharp with super-sampling, thin for the
+    outline `fine`. With the outlines `fine`, `thick` and `game`.
+  - `ink-band`: the outline's band put into the frame's alpha in place of the game's three copies of the edge buffer:
+    per sample from the thin edges, its sides smoothed (`fine`, with super-sampling), or only the clear (`off`).
+  - `glare-off`, `depth-tint-off`: the glare's sum and the tint by depth left out (the render pass skipped).
   - `glow`: glows such as a super attack's (blended, textured, depth-tested triangles that don't write depth), shaded
     once per game pixel. Only with super-sampling; on by default.
   - `fighters`: the fighters' two layers drawn by the GPU's rasterizer at one pixel per sample. On with 60 fps battles,
     which then keep the in-between renderer on the graphics queue
     ([native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)).
-  - `dof-weight`: the depth of field's strength, set by `BT2_DOF_STRENGTH=<percent>`; on when that is below 100. The
-    setting "Light depth of field" sets 25.
+  - `dof-weight`: the depth of field's strength, set by `BT2_DOF_STRENGTH=<percent>`; on when that is below 100.
   - `alpha-fill`: a check pass, off by default.
 - **`BT2_SETTINGS_CHANGE=<flip>:<setting = value>[;<setting = value>...][|<flip>:...]`** changes the picture settings
   at those flips as the in-game menu changes them while the game runs (`super_sampling`, `aspect_ratio`, `battle_fps`,
@@ -955,9 +968,13 @@ question, a button you press, or a step that takes too long hands the game to th
 ended. `BT2_QUICK_TITLE=1` (set by the game after the in-game menu's "Return to the title screen") runs the startup in
 fast forward until the title begins or a button is pressed; it needs the window's pacing.
 
-**Pause test.** In a player's run (`BT2_PLAYER_SETTINGS`), `BT2_PAUSE_TEST=<field>:<milliseconds>[:<picture file>]`
-opens the in-game menu by itself at that field, closes it after that time and saves the last picture it drew. With
-`BT2_VIEWER_CLOSE=1` this reproduces a pause at a given moment without pressing keys.
+**Pause test.** In a player's run (`BT2_PLAYER_SETTINGS`, with `BT2_VIEWER=1 BT2_HOST_INPUT=1`; run the probe
+directly, the runner clears them), `BT2_PAUSE_TEST=<field>:<milliseconds>[:<picture file>[:<keys>]]` opens the in-game
+menu by itself at that field, closes it after that time and saves the last picture it drew. Where the window shows the
+renderer's pictures on the GPU the menu is the one over the running game (`host/live_overlay.h`): the game goes on, and
+the picture saved is the menu laid over the game's last picture; `<keys>` (`up`, `down`, `left`, `right`, `confirm`,
+`back`, `tableft`, `tabright`, comma-separated) are pressed as it opens, `down,confirm,tabright` showing the Effects tab.
+With `BT2_VIEWER_CLOSE=1` this reproduces a pause at a given moment without pressing keys.
 
 **Launcher pictures and logo.** `BT2_MENU_PICTURES=<folder> build/probe/Release/bt2-menu-tests.exe` saves each
 launcher screen from the tests as a `.ppm` picture. `python tools/launcher/cut_logo.py` makes

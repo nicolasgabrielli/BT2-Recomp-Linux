@@ -118,3 +118,41 @@ is outside this project's rules (AGENTS.md). What can be taken is the result for
    43:18, story episode 0's scenes before the fight identical with and without, unit tests.
 6. **A hardware-rasterised GS renderer with any resolution and a scale per axis** (as PCSX2's): the largest path, only if
    1 and 2 fall short. The native fight passes are a start.
+7. **The effects as settings, a fine outline, the menu over the running game — built 2026-12-05** (the user, with a
+   picture of the beam struggle: "fix the characters' outline, and the effects too; I would like to turn some
+   post-processing effects off as the Tenkaichi 3 port does; a menu like Tenkaichi 3's, inside the game, with the game
+   seen behind it"; the outline's fault, asked: "stepped").
+   - **Why the outline stepped.** After its edge buffer the game clears the frame's alpha and copies the edge buffer into
+     it three times, 2, 0 and 1 game pixels down (alpha 0x30, 0x30, 0x80 where an edge is, by an alpha test), then darkens
+     the frame by that alpha (0x50 x alpha / 128 from each colour): a soft band three game pixels tall. The HD outline
+     (`ink-edges`) extended each edge sample down to its game pixel's edge so those whole-pixel copies would join: the
+     band's lower side followed the game's pixels, a step every game pixel on slanted edges (decoded from a fight's GS
+     dump, flip 1,799).
+   - **Outline "Fine" (the default):** `ink-edges` compares the ids half a game pixel apart (a sample at least) and does
+     not extend them; the native pass `ink-band` takes the clear and the copies' render pass and writes the alpha per
+     sample from that thin edge buffer, 0xFF (twice the game's strongest darkening) where the edges are, weighted 1 2 1 /
+     2 4 2 / 1 2 1 over the samples around, so the line's sides are smoothed (`runtime/gs/gpu/native/ink_band.cpp`,
+     `shaders/ink_band.comp`). The setting "Outline": Fine, Thick (the band of item 3), As the game, Original (the game's
+     own, in game pixels), Off (`ink-band` does only the clear). Pictures at 4x, flip 1,500 of the CPU fight, beside the
+     others: `work/frames/outline-fine/` (0x80 read as too faint, 0xFF as a clean dark line).
+   - **The effects (the Tenkaichi 3 port's Effects tab):** "Distance blur" Original / Light / Off (the `dof-weight` pass
+     at 100, 25, 0%; older files' "Light depth of field" read as Light); "Glare" (the glare is a reduced copy of the
+     frame, blurred through 64 x 64 and 128 x 128 buffers, added over the whole frame by sprites enlarging it,
+     (Cs - 0) x FIX + Cd, FIX 0x80: the pass `glare-off` takes that render pass and records nothing, so the renderer
+     skips it); "Depth tint" (a haze added by distance from the depth buffer's top byte through a palette, (Cs - 0) x As
+     + Cd, about 6 levels on average: `depth-tint-off` skips it). All four apply at once: the renderers read them
+     (`gs/gpu/native/effect_settings.h`) at each render pass, and each pass runs while its setting wants it.
+   - **The menu over the running game** (`host/live_overlay.h`): the in-game menu opens as before (Escape, the PS
+     button, Start + Select) but the game goes on behind it without the player's input; the menu is drawn twice by the
+     processor, over black and over white, which gives its alpha (its translucent card, antialiased type), and the
+     window's presenter lays it over every picture (`gs/gpu/present_panel.*`, `shaders/present_panel.comp`), the game
+     darkened by 45% under it. So a change of an effect, the resolution or the shape shows behind it at once. A fight
+     goes on too: the game's own pause (Start) stops it first, as the menu's first line says. Without the GPU presenter
+     and online the menu still stops the game. Checked: the pause test with keys (`BT2_PAUSE_TEST`, TOOLS.md) over the
+     running opening, the Effects tab (`work/frames/live-menu/`).
+   - **Checked:** GPU tests (`glare-off`: the frame without the sum; `ink-band`: Off only clears, Fine full inside an edge,
+     none away, between at its sides at 16 samples), menu tests, the CPU fight with every choice (native pass counts in
+     the log), 60 fps check mode pixel-exact at flips 1,500 and 1,800 with every new pass on in both renderers.
+   - **Left:** with every effect off, the fighters' outline against the ground still shows light blocks a game pixel
+     wide (all native passes off too, so in the renderer's drawing of a game layer at the game's resolution): not yet
+     found which layer.

@@ -54,7 +54,7 @@ You can turn on optional extras: HD textures, a sharper picture, wide aspect rat
 
 ## Progress
 <!-- progress-summary:start -->
-![BT2 port status](docs/progress/dashboard.svg?v=ffa735c3)
+![BT2 port status](docs/progress/dashboard.svg?v=737ae6f2)
 
 | Part of the game | Status | What this means |
 | --- | --- | --- |
@@ -85,7 +85,7 @@ More: [full progress](docs/PROG.md) · [comparison with PCSX2](docs/plans/valida
 
 ## Enhancements
 
-All of these are optional. Turn them on in the launcher, or in the in-game menu (Escape, or the PS button on a PlayStation controller). The picture settings (resolution, aspect ratio, battle frame rate, frame rate limit, VSync and variable refresh) change at once, even in the middle of a fight; the others take effect the next time the game starts.
+All of these are optional. Turn them on in the launcher, or in the in-game menu (Escape, or the PS button on a PlayStation controller), which opens over the running game so you see each change behind it (in a fight, pause with Start first: the game goes on behind the menu). The picture settings (resolution, aspect ratio, battle frame rate, frame rate limit, VSync and variable refresh) and the effects (outline, distance blur, glare, depth tint) change at once, even in the middle of a fight; the others take effect the next time the game starts.
 
 **None of them changes how the game plays.** Fights keep the original speed and physics. If your PC can't keep up with an enhancement, the enhancement steps back instead of slowing the game down.
 
@@ -93,6 +93,8 @@ All of these are optional. Turn them on in the launcher, or in the in-game menu 
 | --- | --- |
 | **HD textures** | Replaces the game's textures with sharper ones from a PCSX2 texture pack. The fighters' bodies get HD textures too, lit by the game as usual. Supported pack: [Sal9im's AI-upscaled pack](https://gbatemp.net/threads/dragon-ball-z-tenkaichi-budokai-2-slus-21441-ai-upscaled-texture-pack.658938/) (not included). Put its folder in `data/textures`. |
 | **Resolution** | 1x (the PS2's 640 x 448), 2x (1280 x 896), 4x (2560 x 1792) or 8x (5120 x 3584), 1x and 2x also with smoother edges (super-sampling: each pixel drawn 2 to 64 times). 4x needs fullscreen or a window taller than 896 pixels; 8x is for ultrawide and 4K screens, on AMD graphics cards (others draw 4x), with about five times 4x's work (fights at 30 frames a second). |
+| **Outline** | The fighters' ink outline above 1x: **Fine** (a thin, smooth dark line on every edge; the default), Thick (the game's band, a game pixel wide), As the game, Original (the game's own, in pixel steps) or Off. |
+| **Effects** | Turn the game's post-processing on or off, as in the Tenkaichi 3 port: **Distance blur** (Original, Light or Off), **Glare** (the glow over bright parts) and **Depth tint** (the haze added by distance). |
 | **Smooth 2D art** | Above 1x, the game's text, HUD, menus and portraits are drawn from their pictures made four times as large on the graphics card, with diagonal edges smoothed instead of in pixel steps. On by default. |
 | **Aspect ratio** | 4:3 (the original), 16:9, 16:10, 21:9, 32:9, or Screen (exactly your screen's shape, such as an ultrawide 3440 x 1440): fights, cut-scenes and the story map are shown wider, not stretched. The fight's gauges, portraits, timer, radar and combo counter keep their shape at the screen's edges (HUD in proportion, on by default); menus, films and loading screens are shown at 4:3 with bars at the sides (Menus at 4:3). |
 | **Frame rate limit and VSync** | At most 30, 60, 120, 144 or 240 pictures a second (or no limit), and VSync Auto, On or Off. The game keeps its own speed either way. |

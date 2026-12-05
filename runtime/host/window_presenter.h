@@ -23,6 +23,10 @@ public:
     virtual void freeRun(bool) {}
     // The setting "VSync" (0 the port's choice, 1 wait for the display's refresh, 2 do not): from the next picture.
     virtual void setVsync(unsigned,bool) {}
+    // The in-game menu over the running game (host/live_overlay.h): a picture with alpha, its colour premultiplied, laid
+    // over every picture shown from now on, stretched over the window; an empty one takes it away. Presenters that cannot
+    // lay one over ignore it.
+    virtual void setPanel(DisplayFrame /*panel*/) {}
     // The last picture presented again with another status line (the game stands still and the line says why).
     // False when there is none or a newer picture is on its way.
     virtual bool showAgain(const DisplayFrame& /*status*/) {return false;}

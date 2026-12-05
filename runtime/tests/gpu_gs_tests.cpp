@@ -2,6 +2,7 @@
 #include "gs/gpu/gpu_gs_backend.h"
 #include "gs/cpu/gs_command_sink.h"
 #include "gs/gpu/hd_texture_pack.h"
+#include "gs/gpu/native/effect_settings.h"
 #include "gs/textures/gs_texture_names.h"
 #include "host/display_frame.h"
 #include <algorithm>
@@ -221,6 +222,88 @@ void nativeInkEdges(GpuGsBackend& gpu) {
     for(std::size_t w=12*2048;w<13*2048;++w)for(const std::uint32_t h:{expected[w]&0xFFFFu,expected[w]>>16}) {green=green || ((h>>5)&31);red=red || (h&31);}
     require(green && !red,"the emulated edges");
     require(std::equal(expected.begin(),expected.end(),n.begin()),"the same GS memory");
+}
+
+void setPasses(const char* value) {
+#ifdef _WIN32
+    _putenv_s("BT2_NATIVE_PASSES",value);
+#else
+    if(*value)setenv("BT2_NATIVE_PASSES",value,1);else unsetenv("BT2_NATIVE_PASSES"); // Empty takes it away, as on Windows.
+#endif
+}
+// Vertex (x, y) in pixels with the offset of 16 pixels (XYOFFSET 0x100); u, v in texels.
+std::uint64_t at(double x,double y) {return std::uint64_t((x+16)*16)|(std::uint64_t((y+16)*16)<<16);}
+std::uint64_t texel(double u,double v) {return std::uint64_t(u*16)|(std::uint64_t(v*16)<<16);}
+
+// Native pass "glare-off" (gs/gpu/native/glare.cpp): BT2's glare sum is left out. The frame (page 0, 64 x 48) is filled
+// with one grey and a 32 x 32 PSMCT32 buffer (page 4) with another; then the buffer is added over the whole frame as the
+// game adds its glare: two sprites enlarging it, (Cs - 0) x FIX / 128 + Cd with FIX 0x80. The renderer with the pass keeps
+// the frame's grey; the one without adds the buffer's.
+void nativeGlareOff(GpuGsBackend& gpu) {
+    auto require=[](bool ok,const char* what){if(!ok)throw std::runtime_error(std::string("Native glare off: ")+what);};
+    setPasses("none");GpuGsBackend emulated;emulated.initShared(gpu);
+    setPasses("glare-off");GpuGsBackend native;native.initShared(gpu);
+    setPasses("");
+    const std::uint64_t frame=1ull<<16,buffer=4|(1ull<<16);
+    const std::uint64_t tex0=128|(1ull<<14)|(5ull<<26)|(5ull<<30); // Block 128 (page 4), width 64, PSMCT32, 32 x 32, MODULATE, no texture alpha.
+    const std::uint64_t add=(2u<<2)|(2u<<4)|(1u<<6)|(0x80ull<<32);  // (Cs - 0) x FIX / 128 + Cd.
+    const auto draw=packet({{0x1A,1},{0x4E,0x0000000101000020ULL},{0x18,0x100|(0x100ull<<32)},{0x40,0x002F0000003F0000ULL},{0x47,0x30000},
+        {0x4C,frame},{0x00,6},{0x01,0x80404040},{0x05,at(0,0)},{0x05,at(64,48)},
+        {0x4C,buffer},{0x01,0x80202020},{0x05,at(0,0)},{0x05,at(32,32)},
+        {0x06,tex0},{0x42,add},{0x4C,frame},{0x00,0x156},{0x01,0x80808080},
+        {0x03,texel(0,0)},{0x05,at(0,0)},{0x03,texel(16,32)},{0x05,at(32,48)},
+        {0x03,texel(16,0)},{0x05,at(32,0)},{0x03,texel(32,32)},{0x05,at(64,48)},
+        {0x00,6},{0x4C,buffer},{0x01,0},{0x05,at(40,40)},{0x05,at(41,41)}}); // Another kind of draw ends the pass.
+    for(auto* r:{&emulated,&native})r->transfer(draw);
+    const auto e=emulated.readVram(),n=native.readVram();
+    require(native.nativePassSummary()=="Native passes: glare-off 1" && emulated.nativePassSummary().empty(),"the pass ran on its renderer only");
+    require((pixel(e,8,8)&0xFFFFFFu)==0x606060u && (pixel(e,60,40)&0xFFFFFFu)==0x606060u,"the emulated sum");
+    require((pixel(n,8,8)&0xFFFFFFu)==0x404040u && (pixel(n,60,40)&0xFFFFFFu)==0x404040u,"the frame without the glare");
+}
+
+// Native pass "ink-band" (gs/gpu/native/ink_band.cpp): the ink outline's band put into the frame's alpha. A 16-bit edge
+// buffer (page 12) holds an edge at x 8..23, y 8..23; then the band's render pass as BT2 draws it: the frame's alpha
+// cleared, then the edge buffer copied into it 0, 1 and 2 pixels down where it is not zero (alpha test, TEXA's 0x30).
+// Outline "Off" (1x): only the clear, the alpha 0 everywhere. Outline "Fine" (16 samples): the alpha from the edge
+// buffer per sample, full inside the edge, none away from it, between at its sides.
+void nativeInkBand(GpuGsBackend& gpu) {
+    auto require=[](bool ok,const char* what){if(!ok)throw std::runtime_error(std::string("Native ink band: ")+what);};
+    const std::uint64_t frame=(1ull<<16)|(0x00FFFFFFull<<32),edges=12|(1ull<<16)|(2ull<<24);
+    const std::uint64_t tex0=384|(1ull<<14)|(2ull<<20)|(6ull<<26)|(5ull<<30)|(1ull<<34)|(1ull<<35); // The edge buffer, PSMCT16, DECAL.
+    const auto band=packet({{0x1A,1},{0x4E,0x0000000101000020ULL},{0x18,0x100|(0x100ull<<32)},{0x40,0x001F0000003F0000ULL},{0x47,0x30000},
+        {0x4C,1ull<<16},{0x00,6},{0x01,0x80404040},{0x05,at(0,0)},{0x05,at(64,32)},
+        {0x4C,edges},{0x01,0},{0x05,at(0,0)},{0x05,at(64,32)},{0x01,0x00F8F8F8},{0x05,at(8,8)},{0x05,at(24,24)},
+        {0x4C,frame},{0x01,0},{0x05,at(0,0)},{0x05,at(64,32)},
+        {0x06,tex0},{0x3B,0x8030},{0x47,0x3000F},{0x00,0x116},{0x01,0x80808080},
+        {0x03,texel(0,0)},{0x05,at(0,-2)},{0x03,texel(64,32)},{0x05,at(64,30)},
+        {0x03,texel(0,0)},{0x05,at(0,0)},{0x03,texel(64,32)},{0x05,at(64,32)},
+        {0x03,texel(0,0)},{0x05,at(0,-1)},{0x03,texel(64,32)},{0x05,at(64,31)},
+        {0x47,0x30000},{0x00,6},{0x4C,edges},{0x01,0},{0x05,at(40,28)},{0x05,at(41,29)}}); // Another kind of draw ends the pass.
+    auto& effects=effectSettings();
+    const Outline kept=effects.outline;
+    {
+        setPasses("none");GpuGsBackend emulated;emulated.initShared(gpu);
+        setPasses("ink-band");GpuGsBackend native;native.initShared(gpu);
+        setPasses("");
+        effects.outline=Outline::Off;
+        for(auto* r:{&emulated,&native})r->transfer(band);
+        const auto e=emulated.readVram(),n=native.readVram();
+        require(native.nativePassSummary()=="Native passes: ink-band 1" && emulated.nativePassSummary().empty(),"Off: the pass ran on its renderer only");
+        require(pixel(e,16,16)>>24==0x30 && pixel(e,40,16)>>24==0,"Off: the emulated copies");
+        require(pixel(n,16,16)==0x00404040u && pixel(n,40,16)==0x00404040u,"Off: the alpha cleared, nothing copied");
+    }
+    {
+        setPasses("ink-band");GpuGsBackend native;native.initShared(gpu,16);
+        setPasses("");
+        effects.outline=Outline::Fine;
+        native.transfer(band);
+        const auto n=native.readVram();
+        require(native.nativePassSummary()=="Native passes: ink-band 1","Fine: the pass ran");
+        const auto alpha=[&n](unsigned x,unsigned y){return pixel(n,x,y)>>24;};
+        require(alpha(16,16)==0xFF && alpha(40,16)==0 && (pixel(n,16,16)&0xFFFFFFu)==0x404040u,"Fine: full inside the edge, none away, the colour kept");
+        require(alpha(7,16)>0 && alpha(7,16)<0x80 && alpha(8,16)>0x80 && alpha(8,16)<0xFF,"Fine: smoothed at the edge's sides");
+    }
+    effects.outline=kept;
 }
 
 // Native pass "glow" (gs/gpu/native/glow.cpp): with super-sampling, textured quads blended into the frame with a depth
@@ -477,6 +560,8 @@ int main() try {
     secondRenderer(gpu);
     nativeAlphaFill(gpu);
     nativeInkEdges(gpu);
+    nativeGlareOff(gpu);
+    nativeInkBand(gpu);
     nativeGlow(gpu);
     nativeUnderwater(gpu);
     ct24Upload(gpu);
@@ -496,7 +581,7 @@ int main() try {
         if(narrow.setSuperSampling(64)!=16)throw std::runtime_error("8x asked of GS memory made for 16: 16 drawn");
     }
     hdTexturePackLoading(gpu); // Last: the pack stays on the renderer.
-    std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows; 2D art is upscaled with its diagonals smoothed and 3D is not; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; "
+    std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows; 2D art is upscaled with its diagonals smoothed and 3D is not; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the glare is left out and the ink band cleared or drawn fine; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; "
              <<(eight?"at 8x the glow and underwater passes too, and 8x and 4x change places; ":"8x not drawn by this card (4x in its place); ")
              <<"HD textures load on their thread\n";
     return 0;

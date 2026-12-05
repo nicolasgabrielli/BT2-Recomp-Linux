@@ -2,8 +2,10 @@
 // IMAGE_QUALITY_PLAN.md step 5b), the user's setting "Depth of field". BT2's fights blur the distance by blending a 2:1
 // copy back over the frame by the frame's alpha ((Cs - Cd) x Ad + Cd); that alpha is written just before, by full-screen
 // sprites that read the depth buffer's top byte as T8H through a palette the game uploads each frame and write only the
-// frame's alpha. The palette's alphas are the game's blur per depth. Here the same weights are written scaled by
-// BT2_DOF_STRENGTH (percent; the pass runs only below 100), so the game's own blend blurs less (shaders/dof_weight.comp).
+// frame's alpha. The palette's alphas are the game's blur per depth. Here the same weights are written scaled by the
+// setting "Distance blur" (effect_settings.h: Light a quarter, Off none; the pass runs only below the game's strength), so
+// the game's own blend blurs less or not at all (shaders/dof_weight.comp).
+#include "gs/gpu/native/effect_settings.h"
 #include "gs/gpu/native/native_pass.h"
 #include "gs/gpu/native/shaders/dof_weight_spv.h"
 #include <algorithm>
@@ -15,14 +17,6 @@ using namespace ParallelGS;
 struct Push {std::uint32_t area[4],buffers[4],texture[4],memory[4];};
 int floorDiv16(int v) {return v>>4;}
 int ceilDiv16(int v) {return (v+15)>>4;}
-}
-
-// The strength in 256ths of the game's weights: BT2_DOF_STRENGTH=<0..99> percent; 256 (the game's) without it.
-std::uint32_t dofStrength() {
-    const char* setting=std::getenv("BT2_DOF_STRENGTH");
-    if(!setting || !*setting)return 256;
-    const long percent=std::strtol(setting,nullptr,10);
-    return std::uint32_t(std::clamp(percent,0L,100L)*256/100);
 }
 
 // Sprites with a T8H texture through a PSMCT32 palette in CSM1 order, DECAL with the texture's alpha, writing only the
@@ -38,7 +32,7 @@ bool dofWeightDraw(const RegisterState& registers) {
 }
 
 bool dofWeight(const NativeRenderPass& pass,NativeContext& context) {
-    const std::uint32_t strength=dofStrength();
+    const std::uint32_t strength=effectSettings().dof_strength;
     if(strength>=256)return false;
     const auto& rp=pass.rp;
     if(pass.sampling_rate_x_log2!=pass.sampling_rate_y_log2 || pass.sampling_rate_x_log2>3

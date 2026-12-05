@@ -45,12 +45,21 @@ int main() {
         s.disc="a disc = image.iso";s.integer_scaling=false;s.fullscreen=true;s.window_scale=3;s.show_frame_rate=true;
         s.master_volume=80;s.music_volume=0;s.voice_volume=35;s.effects_volume=55;s.fast_forward_key='F';s.fast_forward_button=GamepadState::RightTrigger;
         s.fast_forward_toggle=true;s.fast_loading=false;s.quick_start=true;s.struggle_buttons=false;s.overlay_start_select=true;s.memory_card="Card 1";s.mapping.keys[14]='K';s.mapping.buttons[14]=GamepadState::East;
-        s.mapping.stick_sensitivity=150;s.window_scale=9;s.hd_textures=true;s.super_sampling=16;s.aspect=3;s.frame_limit=144;s.vsync=2;s.battle_fps=120;s.hd_outline=false;s.outline_as_game=true;s.smooth_2d=false;s.light_depth_of_field=true;s.variable_refresh=true;s.low_input_lag=false;s.second_controller=true;
+        s.mapping.stick_sensitivity=150;s.window_scale=9;s.hd_textures=true;s.super_sampling=16;s.aspect=3;s.frame_limit=144;s.vsync=2;s.battle_fps=120;s.outline=3;s.smooth_2d=false;s.distance_blur=2;s.glare=false;s.depth_tint=false;s.variable_refresh=true;s.low_input_lag=false;s.second_controller=true;
         s.online_port=65000;s.online_address="my-host.example.net";s.online_delay=4;s.online_upnp=false;
         check(Settings::parse(s.text())==s,"changed settings read back");
-        check(Settings{}.hd_outline && Settings::parse("disc =\n").hd_outline,"the HD outline is on by default, also in older files");
+        check(Settings{}.outline==0 && Settings::parse("hd_outline = 0\noutline_as_game = 1\n").outline==0,"the outline Fine by default; older files' outline keys left");
+        check(Settings::parse("outline = off\n").outline==4 && Settings::parse("outline = game\n").outline==2,"the outline by name");
         check(Settings{}.smooth_2d && Settings::parse("disc =\n").smooth_2d,"smooth 2D art on by default, also in older files");
-        check(!Settings{}.light_depth_of_field && !Settings::parse("disc =\n").light_depth_of_field,"the game's own depth of field by default");
+        check(Settings{}.distance_blur==0 && Settings::parse("light_depth_of_field = 1\n").distance_blur==1 && Settings::parse("distance_blur = off\n").distance_blur==2,
+              "the game's own distance blur by default; older files' light depth of field read as Light");
+        check(Settings{}.glare && Settings::parse("disc =\n").glare,"the glare on by default, also in older files");
+        check(Settings{}.depth_tint && Settings::parse("disc =\n").depth_tint,"the depth tint on by default, also in older files");
+        {
+            bool refused=false;
+            try {Settings::parse("outline = thin\n");} catch(const std::exception&) {refused=true;}
+            check(refused,"an unknown outline is refused");
+        }
         check(Settings{}.fast_loading && Settings::parse("disc =\n").fast_loading,"fast loading is on by default, also in older files");
         check(!Settings{}.quick_start && !Settings::parse("disc =\n").quick_start,"quick start off by default, also in older files");
         check(Settings{}.struggle_buttons && Settings::parse("disc =\n").struggle_buttons,"beam struggles by buttons on by default, also in older files");
@@ -80,7 +89,7 @@ int main() {
                 resolution.adjust(-1);check(e.super_sampling==16 && resolution.value()=="4x (2560 x 1792)","4x before 8x");
                 e.super_sampling=1;
             }
-            check(labels(tab(1))==std::vector<std::string>{"HD textures","HD outline","Smooth 2D art","Light depth of field","Button art"},"effects");
+            check(labels(tab(1))==std::vector<std::string>{"HD textures","Outline","Smooth 2D art","Distance blur","Glare","Depth tint","Button art"},"effects");
             check(labels(tab(2))==std::vector<std::string>{"Master volume","Music","Voices","Effects"},"audio");
             const auto controls=labels(tab(3));
             check(std::find(controls.begin(),controls.end(),"Beam struggles by buttons")!=controls.end(),"beam struggles by buttons among the controls");
@@ -96,12 +105,13 @@ int main() {
             check(pressed.size()==1 && pressed[0]==MenuKey::TabRight && steps.step(1u<<unsigned(MenuKey::TabRight),5000).empty(),"a held shoulder is one press");
         }
         {
-            // The HD outline can be chosen only with super-sampling (it changes nothing without).
-            Settings e;e.super_sampling=1;
-            auto screen=menu_screens::effects(e,[]{});
-            const auto entry=std::find_if(screen.entries.begin(),screen.entries.end(),[](const MenuEntry& m){return m.label=="HD outline";});
-            check(entry!=screen.entries.end() && !entry->available(),"the HD outline greyed out without super-sampling");
-            e.super_sampling=16;check(entry->available(),"the HD outline with super-sampling");
+            // The outline goes round its five choices both ways, each change applied.
+            Settings e;unsigned changes=0;
+            auto screen=menu_screens::effects(e,[&changes]{++changes;});
+            const auto entry=std::find_if(screen.entries.begin(),screen.entries.end(),[](const MenuEntry& m){return m.label=="Outline";});
+            check(entry!=screen.entries.end() && entry->value()=="Fine","the outline Fine at first");
+            entry->adjust(-1);check(e.outline==4 && entry->value()=="Off" && changes==1,"left from Fine is Off");
+            entry->adjust(1);entry->adjust(1);check(e.outline==1 && entry->value()=="Thick" && changes==3,"right goes round");
         }
         {
             // The launcher says when HD textures are on but no pack is in data/textures, and names the pack it found.

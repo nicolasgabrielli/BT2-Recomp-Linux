@@ -1,6 +1,8 @@
 #include "gs/gpu/native/native_passes.h"
 #include "gs/gpu/native/native_pass.h"
+#include "gs/gpu/native/effect_settings.h"
 #include "device.hpp"
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdlib>
@@ -8,40 +10,56 @@
 #include <string_view>
 
 namespace {
+bool always() {return true;}
+bool never() {return false;}
+bool outlineEdges() {const auto o=effectSettings().outline.load();return o==Outline::Fine || o==Outline::Thick || o==Outline::AsGame;}
+bool outlineBand() {const auto o=effectSettings().outline.load();return o==Outline::Fine || o==Outline::Off;}
+bool lighterDof() {return effectSettings().dof_strength<256;}
+bool glareLeftOut() {return !effectSettings().glare;}
+bool depthTintLeftOut() {return !effectSettings().depth_tint;}
+
 // Every pass, in the order a render pass is offered to them.
 constexpr std::array passes{
     // The flat alpha byte written over a rectangle of a frame (the groundwork's check of the hook; the ink chain
     // starts with one): off by default.
-    NativePass{"alpha-fill",NativePass::Off,alphaFillDraw,alphaFill},
+    NativePass{"alpha-fill",never,alphaFillDraw,alphaFill},
     // The ink outline's edges per sample: the game's at 1x, its thickness with smooth edges with super-sampling
-    // (docs/plans/graphics/HYBRID_RENDERING_PLAN.md step 2); on, the look the user chose on 2026-10-27.
-    NativePass{"ink-edges",NativePass::On,inkEdgesDraw,inkEdges},
+    // (docs/plans/graphics/HYBRID_RENDERING_PLAN.md step 2), or thin for the outline "Fine"; with the outlines Fine,
+    // Thick and As the game (effect_settings.h).
+    NativePass{"ink-edges",outlineEdges,inkEdgesDraw,inkEdges},
+    // The ink outline's band put into the frame's alpha in place of the game's copies: thin with smoothed edges for the
+    // outline "Fine", none for "Off" (ink_band.cpp).
+    NativePass{"ink-band",outlineBand,inkBandDraw,inkBand},
     // A super attack's glow and the blended layers between its quads, shaded once per game pixel with super-sampling
     // (docs/plans/graphics/HYBRID_RENDERING_PLAN.md step 3); on (the user's decision of 2026-10-27).
-    NativePass{"glow",NativePass::On,glowDraw,glow},
+    NativePass{"glow",always,glowDraw,glow},
     // The fighters' render passes by the GPU's rasterizer (docs/plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md step 1):
     // off by default (the user's decision of 2026-11-03). It needs the graphics queue, so with 60 fps it kept the
     // in-between renderer there, ahead of every main picture's work on a GPU with one graphics queue: a main picture
     // on screen 16.7 ms after its flip against 6.9 without it, for about 1 ms of the main renderer's GPU time.
-    NativePass{"fighters",NativePass::Off,fightersDraw,fighters},
-    // The depth of field's weights scaled by the user's setting "Depth of field" (docs/plans/graphics/IMAGE_QUALITY_PLAN.md
+    NativePass{"fighters",never,fightersDraw,fighters},
+    // The depth of field's weights scaled by the setting "Distance blur" (docs/plans/graphics/IMAGE_QUALITY_PLAN.md
     // step 5b); at the game's strength the renderer draws the pass.
-    NativePass{"dof-weight",NativePass::WithLighterDof,dofWeightDraw,dofWeight},
+    NativePass{"dof-weight",lighterDof,dofWeightDraw,dofWeight},
     // The picture under water drawn back through the game's wave from the frame's samples instead of its half-height copy
     // (underwater.cpp); with super-sampling only, on (the user, 2026-11-12: the underwater render low resolution).
-    NativePass{"underwater",NativePass::On,underwaterDraw,underwater},
+    NativePass{"underwater",always,underwaterDraw,underwater},
+    // The glare's sum over the frame left out, with the setting "Glare: Off" (glare.cpp).
+    NativePass{"glare-off",glareLeftOut,glareDraw,glareOff},
+    // The tint by depth left out, with the setting "Depth tint: Off" (depth_tint.cpp).
+    NativePass{"depth-tint-off",depthTintLeftOut,depthTintDraw,depthTintOff},
 };
 
-// BT2_NATIVE_PASSES: the passes named (comma-separated), "none", or without it those on by default; names written
-// "-name" take a pass away from those on by default (the player setting "HD outline" off: "-ink-edges").
-std::array<bool,passes.size()> enabledPasses() {
-    std::array<bool,passes.size()> on{};
+// BT2_NATIVE_PASSES: the passes named (comma-separated) run and no others, "none" runs none; names written "-name"
+// keep a pass from running. Without it (or for passes it leaves free) each pass runs while it is wanted. 0: not
+// running, 1: running, 2: free.
+std::array<std::uint8_t,passes.size()> forcedPasses() {
+    std::array<std::uint8_t,passes.size()> forced;forced.fill(2);
     const char* setting=std::getenv("BT2_NATIVE_PASSES");
-    const std::string_view text(setting?setting:"");
-    if(!setting || text.starts_with('-'))
-        for(std::size_t n=0;n<passes.size();++n)on[n]=passes[n].on_by_default==NativePass::On
-            || (passes[n].on_by_default==NativePass::WithLighterDof && dofStrength()<256);
-    if(!setting || text=="none")return on;
+    if(!setting)return forced;
+    const std::string_view text(setting);
+    if(!text.starts_with('-'))forced.fill(0);
+    if(text=="none")return forced;
     for(std::size_t at=0;at<=text.size();) {
         const auto end=std::min(text.find(',',at),text.size());
         auto name=text.substr(at,end-at);
@@ -50,15 +68,16 @@ std::array<bool,passes.size()> enabledPasses() {
         std::size_t n=0;
         while(n<passes.size() && name!=passes[n].name)++n;
         if(n==passes.size())throw std::runtime_error("BT2_NATIVE_PASSES: no native pass named '"+std::string(name)+"'");
-        on[n]=!remove;at=end+1;
+        forced[n]=remove?0:1;at=end+1;
     }
-    return on;
+    return forced;
 }
+bool running(const std::array<std::uint8_t,passes.size()>& forced,std::size_t n) {return forced[n]==2?passes[n].wanted():forced[n]==1;}
 }
 
 bool nativePassEnabled(std::string_view name) {
-    const auto on=enabledPasses();
-    for(std::size_t n=0;n<passes.size();++n)if(name==passes[n].name)return on[n];
+    const auto forced=forcedPasses();
+    for(std::size_t n=0;n<passes.size();++n)if(name==passes[n].name)return running(forced,n);
     return false;
 }
 
@@ -87,22 +106,21 @@ struct NativePasses::State {
     explicit State(ParallelGS::GSInterface& gs,Vulkan::Device& device):context{gs,device,{}} {}
     NativeContext context;
     ParallelGS::GSInterface* hooked=nullptr;
-    std::array<bool,passes.size()> on{};
+    std::array<std::uint8_t,passes.size()> forced{};
     std::array<std::atomic<std::uint64_t>,passes.size()> runs{};
 };
 
 NativePasses::NativePasses(ParallelGS::GSInterface& gs,Vulkan::Device& device):state_(std::make_unique<State>(gs,device)) {
-    state_->on=enabledPasses();
-    bool any=false;for(const bool on:state_->on)any=any || on;
-    if(!any)return;
+    state_->forced=forcedPasses();
+    if(std::all_of(state_->forced.begin(),state_->forced.end(),[](std::uint8_t f){return f==0;}))return;
     gs.native_render_pass=[state=state_.get()](const NativeRenderPass& pass) {
         for(std::size_t n=0;n<passes.size();++n)
-            if(state->on[n] && passes[n].run(pass,state->context)) {++state->runs[n];return true;}
+            if(running(state->forced,n) && passes[n].run(pass,state->context)) {++state->runs[n];return true;}
         return false;
     };
-    // A draw's kind: 1 + the first enabled pass it may belong to, 0 for none.
+    // A draw's kind: 1 + the first running pass it may belong to, 0 for none.
     gs.native_draw_kind=[state=state_.get()](const ParallelGS::RegisterState& registers)->std::uint32_t {
-        for(std::size_t n=0;n<passes.size();++n)if(state->on[n] && passes[n].draws(registers))return std::uint32_t(n+1);
+        for(std::size_t n=0;n<passes.size();++n)if(running(state->forced,n) && passes[n].draws(registers))return std::uint32_t(n+1);
         return 0;
     };
     state_->hooked=&gs;

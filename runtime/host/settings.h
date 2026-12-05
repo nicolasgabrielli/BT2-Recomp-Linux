@@ -25,6 +25,11 @@ inline constexpr const char* vsync_modes[]{"auto","on","off"};
 // Pictures a second in fights (Settings::battle_fps): the game's own 30, or 1, 3 or 7 pictures drawn between each two of
 // its frames (gs/gpu/in_between_frames.h).
 inline constexpr unsigned battle_frame_rates[]{30,60,120,240};
+// The effects (the Tenkaichi 3 port's Effects tab), in the order of gs/gpu/native/effect_settings.h's: the fighters' ink
+// outline (Settings::outline) and the fights' distance blur (Settings::distance_blur) with its strength in percent.
+inline constexpr const char* outline_choices[]{"fine","thick","game","original","off"};
+inline constexpr const char* distance_blurs[]{"original","light","off"};
+inline constexpr unsigned distance_blur_percent[]{100,25,0};
 
 struct Settings {
     std::string disc;               // The game's disc image: a file name in the data folder (host/game_folders.h).
@@ -40,10 +45,11 @@ struct Settings {
     unsigned aspect=0;              // The picture's shape, an index into aspect_choices (above), from the next start.
     unsigned frame_limit=0;         // Pictures shown at most per second (frame_limits; 0: no limit), from the next start.
     unsigned vsync=0;               // vsync_modes: 0 the port's choice, 1 wait for the refresh, 2 do not (may tear). From the next start.
-    bool hd_outline=true;           // Super-sampled: the ink outline per sample (the native pass ink-edges, gs/gpu/native/), from the next start.
-    bool outline_as_game=false;     // The HD outline's edges across only, as the game finds them (else also up and down: continuous).
+    unsigned outline=0;             // outline_choices: fine, thick, game, original, off (gs/gpu/native/effect_settings.h). At once.
     bool smooth_2d=true;            // Super-sampled: the game's 2D art from textures upscaled four times (gs/gpu/texture_upscale.h), from the next start.
-    bool light_depth_of_field=false; // The fights' distance blur at a quarter (the native pass dof-weight, gs/gpu/native/), from the next start.
+    unsigned distance_blur=0;       // distance_blurs: the game's, a quarter of it, none (the native pass dof-weight). At once.
+    bool glare=true;                // The glare added over the fights' picture (the native pass glare-off when off). At once.
+    bool depth_tint=true;           // The fights' tint by distance (the native pass depth-tint-off when off). At once.
     bool hud_in_proportion=true;    // At a wider aspect ratio the fight's HUD keeps its shape at the screen's edges (ee/hud_packets.h, gs/cpu/hud_layout.h).
     bool menus_four_three=true;     // At a wider aspect ratio, pictures without a 3D scene (menus, films) at the game's shape with side bars.
     unsigned battle_fps=30;         // Pictures a second in fights (battle_frame_rates): above 30, pictures between the fight's frames.
@@ -81,7 +87,7 @@ struct Settings {
         std::ostringstream out;
         out<<"disc = "<<disc<<"\nstick_sensitivity = "<<mapping.stick_sensitivity<<"\ninteger_scaling = "<<integer_scaling<<"\nfullscreen = "<<fullscreen<<"\nwindow_scale = "<<window_scale
            <<"\nshow_frame_rate = "<<show_frame_rate<<"\nvariable_refresh = "<<variable_refresh<<"\nlow_input_lag = "<<low_input_lag<<"\nmaster_volume = "<<master_volume<<"\nmusic_volume = "<<music_volume
-           <<"\nvoice_volume = "<<voice_volume<<"\neffects_volume = "<<effects_volume<<"\nhd_textures = "<<hd_textures<<"\nsuper_sampling = "<<super_sampling<<"\naspect_ratio = "<<aspect_choices[aspect].name<<"\nframe_limit = "<<frame_limit<<"\nvsync = "<<vsync_modes[vsync]<<"\nhd_outline = "<<hd_outline<<"\noutline_as_game = "<<outline_as_game<<"\nsmooth_2d = "<<smooth_2d<<"\nlight_depth_of_field = "<<light_depth_of_field<<"\nbattle_fps = "<<battle_fps<<"\nhud_proportional = "<<hud_in_proportion<<"\nmenus_four_three = "<<menus_four_three<<"\nplaystation_buttons = "<<playstation_buttons<<"\nfast_forward_key = "<<fast_forward_key
+           <<"\nvoice_volume = "<<voice_volume<<"\neffects_volume = "<<effects_volume<<"\nhd_textures = "<<hd_textures<<"\nsuper_sampling = "<<super_sampling<<"\naspect_ratio = "<<aspect_choices[aspect].name<<"\nframe_limit = "<<frame_limit<<"\nvsync = "<<vsync_modes[vsync]<<"\noutline = "<<outline_choices[outline]<<"\nsmooth_2d = "<<smooth_2d<<"\ndistance_blur = "<<distance_blurs[distance_blur]<<"\nglare = "<<glare<<"\ndepth_tint = "<<depth_tint<<"\nbattle_fps = "<<battle_fps<<"\nhud_proportional = "<<hud_in_proportion<<"\nmenus_four_three = "<<menus_four_three<<"\nplaystation_buttons = "<<playstation_buttons<<"\nfast_forward_key = "<<fast_forward_key
            <<"\nfast_forward_button = "<<buttonName(fast_forward_button)<<"\nfast_forward_toggle = "<<fast_forward_toggle<<"\nfast_loading = "<<fast_loading<<"\nquick_start = "<<quick_start<<"\ncheck_updates = "<<check_updates<<"\nstruggle_buttons = "<<struggle_buttons
            <<"\noverlay_start_select = "<<overlay_start_select<<"\nsecond_controller = "<<second_controller<<"\nmemory_card = "<<memory_card
            <<"\nonline_port = "<<online_port<<"\nonline_address = "<<online_address<<"\nonline_delay = "<<online_delay<<"\nonline_upnp = "<<online_upnp<<"\n";
@@ -104,6 +110,11 @@ struct Settings {
                 const unsigned v=unsigned(std::stoul(value));
                 if(v<low || v>high)throw std::runtime_error("Setting "+key+" is out of range: "+value);
                 return v;
+            };
+            // The index of the value among `names`, refused with the names allowed.
+            const auto choice=[&](const auto& names,const char* allowed) {
+                for(unsigned n=0;n<std::size(names);++n)if(value==names[n])return n;
+                throw std::runtime_error("Setting "+key+" is not "+allowed+": "+value);
             };
             const auto button=[&](bool none_allowed) {
                 for(unsigned b=0;b<GamepadState::Count;++b)if(value==GamepadState::names[b])return b;
@@ -141,10 +152,14 @@ struct Settings {
                 for(unsigned n=0;n<std::size(vsync_modes);++n)if(value==vsync_modes[n])s.vsync=n;
                 if(s.vsync==std::size(vsync_modes))throw std::runtime_error("Setting vsync is not auto, on or off: "+value);
             }
-            else if(key=="hd_outline")s.hd_outline=number(0,1);
-            else if(key=="outline_as_game")s.outline_as_game=number(0,1);
+            // Older files' outline keys are left: the outline "Fine" came after them, and is the look to start from.
+            else if(key=="hd_outline" || key=="outline_as_game")number(0,1);
+            else if(key=="outline")s.outline=choice(outline_choices,"fine, thick, game, original or off");
             else if(key=="smooth_2d")s.smooth_2d=number(0,1);
-            else if(key=="light_depth_of_field")s.light_depth_of_field=number(0,1);
+            else if(key=="light_depth_of_field")s.distance_blur=number(0,1); // Older files: the game's or a quarter.
+            else if(key=="distance_blur")s.distance_blur=choice(distance_blurs,"original, light or off");
+            else if(key=="glare")s.glare=number(0,1);
+            else if(key=="depth_tint")s.depth_tint=number(0,1);
             else if(key=="sixty_fps")s.battle_fps=number(0,1)?60:30; // Older files: 60 fps battles on or off.
             // The first try's key (on by default, 2026-12-05) is left: it moved story text and map labels; the beta is off
             // until chosen.

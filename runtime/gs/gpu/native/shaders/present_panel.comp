@@ -1,0 +1,23 @@
+#version 450
+// The in-game menu over the running game (runtime/gs/gpu/present_panel.cpp): the menu's picture, its colour premultiplied
+// by its alpha, laid over the window's picture: colour + (1 - alpha) x the picture. The menu's picture is stretched over
+// the window's (it is drawn at the window's size or half of it), filtered.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D panel;
+layout(set = 0, binding = 1, rgba8) uniform image2D picture;
+
+layout(push_constant) uniform Pass
+{
+	ivec2 size; // The window's picture.
+} pass;
+
+void main()
+{
+	ivec2 q = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(q, pass.size)))
+		return;
+	vec4 over = textureLod(panel, (vec2(q) + 0.5) / vec2(pass.size), 0.0);
+	vec4 under = imageLoad(picture, q);
+	imageStore(picture, q, vec4(over.rgb + (1.0 - over.a) * under.rgb, 1.0));
+}

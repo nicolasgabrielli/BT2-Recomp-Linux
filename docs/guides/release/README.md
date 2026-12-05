@@ -98,11 +98,17 @@ the game plays.
 - Smooth 2D art (Effects, on by default): above 1x, the game's text, HUD,
   menus and portraits are drawn from their pictures made four times as large,
   with diagonal edges smoothed instead of in pixel steps.
+- Outline (Effects): Fine (a thin, smooth dark line; the default), Thick,
+  As the game, Original (the game's own, in pixel steps) or Off.
+- Distance blur (Original, Light, Off), Glare and Depth tint (Effects): the
+  game's post-processing, on or off as in the Tenkaichi 3 port.
 - Battle frame rate: 30 (the original), 60, 120 or 240 pictures a second in
   fights, drawn between the game's own frames; the fight is unchanged.
-- The picture settings (resolution, aspect ratio, battle frame rate, frame rate
-  limit, VSync, variable refresh) change at once in the in-game menu (Escape),
-  even in the middle of a fight.
+- The in-game menu (Escape) opens over the running game: the picture settings
+  (resolution, aspect ratio, battle frame rate, frame rate limit, VSync,
+  variable refresh) and the effects change at once and show behind it, even
+  in the middle of a fight. The game goes on behind the menu: in a fight,
+  pause with Start first.
 - Aspect ratio: 4:3 (the original), 16:9, 16:10, 21:9, 32:9 or Screen (your
   screen's exact shape, ultrawide included). The fight is
   shown wider, not stretched; the fight's gauges, portraits, timer, radar

@@ -93,6 +93,8 @@ New code in `runtime/host/`, one purpose per file:
 
 Opened and closed with a configurable combination. Default: the PS button on a DualSense (the game never sees it), L3 + R3 pressed together on any gamepad, Escape on the keyboard. While it is open the game does not advance and the sound is silent.
 
+**Since 2026-12-05 (the user: "a menu like Tenkaichi 3's, inside the game, with the game seen behind it"):** where the window shows the renderer's pictures on the GPU, the menu is drawn over the running game, as the Tenkaichi 3 port's settings window: the game goes on behind it without the player's input (in a fight the game's own pause stops it first), so changes show behind it at once (`runtime/host/live_overlay.h`; [plan beyond 4x](../graphics/QUALITY_BEYOND_4X_PLAN.md), item 7). Online and without the GPU presenter it stops the game as described here.
+
 | Entry | Effect |
 | --- | --- |
 | Resume | Closes the overlay. |

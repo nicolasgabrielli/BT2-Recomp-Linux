@@ -1,6 +1,7 @@
 #ifdef BT2_GPU_GS
 #include "gs/gpu/gpu_gs_mirror.h"
 #include "gs/gpu/in_between_frames.h"
+#include "gs/gpu/native/effect_settings.h"
 #endif
 #include "host/viewer_window.h"
 #include "gs/textures/gs_texture_names.h"
@@ -765,6 +766,8 @@ int main(int argc, char** argv) {
             if (viewer_mode && !std::getenv("BT2_VIEWER_GDI")) {
                 viewer.setPresenter(&gpu_mirror.windowPresenter());
                 if (player) player->picture_source = [] { return gpu_mirror.readback(); };
+                // The in-game menu over the running game (host/live_overlay.h); not in an online battle, where both games stop.
+                if (player && !std::getenv("BT2_NET")) player->show_over_game = [](DisplayFrame panel) { gpu_mirror.windowPresenter().setPanel(std::move(panel)); };
             }
             // The picture settings the in-game menu changes while the game runs (host/player_session.h): the resolution
             // (samples per pixel), the aspect ratio's patch put into the game's memory (or taken off) and the window's shape,
@@ -792,6 +795,13 @@ int main(int argc, char** argv) {
                 } catch (const std::exception& e) {std::cerr << "Aspect ratio: " << e.what() << std::endl;}
                 viewer.setPictureLimit(s.frame_limit);
                 viewer.setVsync(s.vsync, s.variable_refresh);
+                // The effects, read by every renderer at each render pass: from the next picture.
+                static_assert(std::size(outline_choices) == std::size(outline_names) && std::string_view(outline_choices[0]) == outline_names[0]
+                              && std::string_view(outline_choices[4]) == outline_names[4], "the outline choices in the order of effect_settings.h");
+                effectSettings().outline = Outline(s.outline);
+                effectSettings().dof_strength = dofStrengthOf(long(distance_blur_percent[s.distance_blur]));
+                effectSettings().glare = s.glare;
+                effectSettings().depth_tint = s.depth_tint;
                 try {
                     const unsigned fitting = s.battle_fps > 30 ? sixty_fps::picturesFor(s.battle_fps, s.frame_limit) : 0;
                     const bool smooth = fitting > 0;
@@ -806,7 +816,9 @@ int main(int argc, char** argv) {
                 } catch (const std::exception& e) {std::cerr << "Battle frame rate: " << e.what() << std::endl;}
                 std::cerr << "Picture settings at flip " << runtime.gs_display_flips << ": " << gpu_mirror.superSampling() << " samples per pixel, aspect "
                           << aspect.name << " (" << aspect_width << ":" << aspect_height << "), frame rate limit " << s.frame_limit << ", VSync " << vsync_modes[s.vsync]
-                          << (s.variable_refresh ? " with variable refresh" : "") << ", battles at " << (in_between ? 30u * (in_between->pictures + 1) : 30u) << " fps" << std::endl;
+                          << (s.variable_refresh ? " with variable refresh" : "") << ", battles at " << (in_between ? 30u * (in_between->pictures + 1) : 30u) << " fps"
+                          << ", outline " << outline_choices[s.outline] << ", distance blur " << distance_blurs[s.distance_blur] << ", glare " << (s.glare ? "on" : "off")
+                          << ", depth tint " << (s.depth_tint ? "on" : "off") << std::endl;
             };
             if (player && !std::getenv("BT2_NET")) player->on_picture_settings = apply_picture_settings;
             // BT2_SETTINGS_CHANGE=<flip>:<key = value>[;<key = value>...][|<flip>:...] (tests): at those flips the picture

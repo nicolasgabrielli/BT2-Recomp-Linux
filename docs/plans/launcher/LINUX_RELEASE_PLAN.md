@@ -25,7 +25,8 @@ recompiled code on paraLLEl-GS. Features are taken over by what they do for the 
 | Rebindable keyboard and controllers, two players | The same | done before |
 | Clashes counted by Square | "Beam struggles by buttons" | done before |
 | PCSX2 texture packs | "HD textures" | done before |
-| The settings over the game (F1, START + SELECT), applied at once | The in-game menu (Escape, the PS button, both sticks or Start + Select); the picture settings apply at once | 2, done |
+| The settings over the game (F1, START + SELECT), applied at once | The in-game menu (Escape, the PS button, both sticks or Start + Select) over the running game, the game seen behind it; the picture settings and the effects apply at once | 2, done |
+| The Effects tab: outline, glow, depth tint, distance blur | Outline (Fine, Thick, As the game, Original, Off), Smooth 2D art, Distance blur (Original, Light, Off), Glare, Depth tint | 2, done |
 | The settings window's tabs (Video, Effects, Audio, Controls, UI, Online, Mods, Tech, Misc, Cheats), L1/R1 | Settings as tabs Video, Effects, Audio, Controls, UI, Misc, L1/R1 (Q/E, Page Up/Down), in the launcher and over the game | 2d, done |
 | An updater: checks GitHub, downloads, checks the signature, restarts into the new version | The same (Linux releases): `host/updater.h`, "Update" on the launcher's first screen | 3, done |
 | Stages and songs from outside the disc | To do | 4 |

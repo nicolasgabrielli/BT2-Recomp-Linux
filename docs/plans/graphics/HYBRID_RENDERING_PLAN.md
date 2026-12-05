@@ -31,7 +31,10 @@ Decided by the user on 2026-10-26, after the measurements of [performance plan](
      layer that compares across now also compares with the ids half a game pixel up (centred as across), the larger
      difference per channel being the edge (`ink_edges.comp`, `memory.w`): outlines unbroken on every edge. At 1x
      unchanged (exact to the game). 60 fps check mode exact at 16x (flips 700 and 800). The setting "HD outline" is now
-     Continuous (default), As the game (`BT2_INK_OUTLINE=game`, the 2026-10-27 look), or Off.
+     Continuous (default), As the game (`BT2_INK_OUTLINE=game`, the 2026-10-27 look), or Off. Since 2026-12-05 the
+     setting "Outline" (`BT2_OUTLINE`): Fine (the default: a thin band put into the frame by the native pass
+     `ink-band` in place of the game's copies), Thick (this one), As the game, Original, Off
+     ([plan beyond 4x](QUALITY_BEYOND_4X_PLAN.md), item 7).
    - **Setting:** "HD outline" in the Enhancements screen of the launcher and the in-game menu (from the next start, available with super-sampling; off sets `BT2_NATIVE_PASSES=none`).
 3. **The super attack's glow — built 2026-10-27 as the native pass `glow`, on by default** (the goal: a flat 60 at 16x through the super attack with headroom, the user, 2026-10-26).
    - **Measured (2026-10-27, CPU fight at 16x without HD, `BT2_GPU_PASS_TIMES`):** the main renderer's shading is about 8 ms a frame through the fight, and rises to 17.6 ms between flips 3,310 and 3,400 (the Angry Kamehameha's beam, three seconds), all in one render pass into the frame that grows from 1.3 to 10 ms. At the peak (flip 3,350) the frame holds 45 screens of additive glow inside the scissor, beside 59 of the stage and fighters: 153 four-vertex triangle strips (camera-facing quads), small T8 textures through a palette (32 x 32 to 128 x 128), bilinear, perspective texture coordinates, Gouraud colour, MODULATE, depth test greater-or-equal without depth writes, no alpha test, ALPHA (Cs - 0) x As / 128 + Cd with COLCLAMP. With 60 fps the in-between renderer draws the same glow, which is why the beam drops below 30 flips a second.

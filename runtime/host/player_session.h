@@ -4,13 +4,16 @@
 // automated runs never set it.
 #pragma once
 #include "host/frame_pacer.h"
+#include "host/live_overlay.h"
 #include "host/overlay.h"
 #include "host/press_latch.h"
 #include "services/audio_mixer.h"
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <memory>
 #include <thread>
 
 class PlayerSession {
@@ -30,14 +33,19 @@ public:
         :path_(std::move(path)),window_(window),input_(input),mixer_(mixer),pacer_(pacer) {
         if(auto loaded=Settings::load(path_))settings=*loaded;else throw std::runtime_error("No settings file at "+path_);
         apply();
-        // BT2_PAUSE_TEST=<field>:<milliseconds>[:<picture file>]: the in-game menu opens by itself at
+        // BT2_PAUSE_TEST=<field>:<milliseconds>[:<picture file>[:<keys>]]: the in-game menu opens by itself at
         // that field, closes after that time and writes the last picture it drew (to reproduce what a
-        // pause at a certain moment does, without a key press).
+        // pause at a certain moment does, without a key press). Keys (up, down, left, right, confirm, back, tableft,
+        // tabright, comma-separated) are pressed as it opens, for the menu over the running game.
         if(const char* test=std::getenv("BT2_PAUSE_TEST")) {
             const std::string text(test);const auto first=text.find(':'),second=text.find(':',first+1);
             if(first==std::string::npos)throw std::runtime_error("BT2_PAUSE_TEST is <field>:<milliseconds>[:<picture file>]");
             pause_test_field_=unsigned(std::stoul(text.substr(0,first)));pause_test_ms_=unsigned(std::stoul(text.substr(first+1,second==std::string::npos?second:second-first-1)));
-            if(second!=std::string::npos)pause_test_picture_=text.substr(second+1);
+            if(second!=std::string::npos) {
+                const auto third=text.find(':',second+1);
+                pause_test_picture_=text.substr(second+1,third==std::string::npos?third:third-second-1);
+                if(third!=std::string::npos)pause_test_keys_=text.substr(third+1);
+            }
         }
     }
     bool fastForward() const {return fast_;}
@@ -48,11 +56,42 @@ public:
     // VSync and variable refresh, 60 fps battles): applied by the runtime (probe/entry_probe.cpp) after every change in
     // the in-game menu.
     std::function<void(const Settings&)> on_picture_settings;
+    // Lays a picture with alpha over the game's pictures (WindowPresenter::setPanel; empty: none). Set where the window shows
+    // the renderer's pictures on the GPU: the in-game menu is then drawn over the running game (host/live_overlay.h).
+    std::function<void(DisplayFrame)> show_over_game;
 
     // Once per field: the controller state for the game. Opens the in-game menu when its combination
     // is pressed (the game stands still meanwhile) and follows the fast forward key and button.
     PadInput padInput() {
-        if(pause_test_field_ && ++fields_==pause_test_field_) {
+        if(live_) { // The menu over the running game: the game gets no input meanwhile.
+            if(live_->field())return {};
+            if(live_->close_after_ms && !pause_test_picture_.empty() && picture_source) {
+                writePpm(pause_test_picture_,LiveOverlay::over(picture_source(),live_->last_panel));
+                std::fprintf(stderr,"Pause test: the menu over the running game written at field %u\n",fields_);
+            }
+            const auto result=live_->result();live_.reset();
+            if(result!=OverlayResult::Resume)std::exit(result==OverlayResult::Launcher?launcher_exit_code:result==OverlayResult::Title?title_exit_code:0);
+            trigger_.swallow();swallow_=true;
+            return {};
+        }
+        if(pause_test_field_ && ++fields_==pause_test_field_ && show_over_game && !online) {
+            // Over the running game: it stays open while the game goes on, then its picture over the game's is written.
+            live_=std::make_unique<LiveOverlay>(settings,path_,window_,input_,[this]{apply();},show_over_game);
+            live_->close_after_ms=pause_test_ms_;
+            static constexpr const char* key_names[]{"up","down","left","right","confirm","back","tableft","tabright"};
+            for(std::size_t at=0;at<pause_test_keys_.size();) {
+                const auto end=std::min(pause_test_keys_.find(',',at),pause_test_keys_.size());
+                const std::string name=pause_test_keys_.substr(at,end-at);
+                const auto found=std::find(std::begin(key_names),std::end(key_names),name);
+                if(found==std::end(key_names))throw std::runtime_error("BT2_PAUSE_TEST: no menu key named '"+name+"'");
+                live_->host().menu.press(MenuKey(found-std::begin(key_names)));live_->host().settle();
+                at=end+1;
+            }
+            live_->field();
+            std::fprintf(stderr,"Pause test: menu over the running game at field %u\n",fields_);
+            return {};
+        }
+        if(pause_test_field_ && fields_==pause_test_field_ && !live_ && !(show_over_game && !online)) {
             DisplayFrame drawn;
             takePicture();
             if(online)runOnlineOverlay(window_,input_,picture_,online_keep_alive,pause_test_ms_);
@@ -68,6 +107,11 @@ public:
         if(trigger_.update(pad,focused && HostInput::keyDown(VK_ESCAPE),settings.overlay_start_select)) {
             if(online) {openOnlineMenu();return {};}
             setFast(false);
+            if(show_over_game) {
+                live_=std::make_unique<LiveOverlay>(settings,path_,window_,input_,[this]{apply();},show_over_game);
+                live_->field();
+                return {};
+            }
             takePicture();
             const auto result=runOverlay(settings,path_,window_,input_,picture_,[this]{apply();});
             if(result!=OverlayResult::Resume)std::exit(result==OverlayResult::Launcher?launcher_exit_code:result==OverlayResult::Title?title_exit_code:0);
@@ -104,7 +148,7 @@ public:
     // Once per field with "Player 2 controller" (asked before padInput): port 2's controller state, the second
     // gamepad's or, with one gamepad, the keyboard's (assignPlayers). The in-game menu and fast forward stay player 1's.
     PadInput pad2Input() {
-        if(!window_.focused())return {};
+        if(!window_.focused() || live_)return {};
         const auto players=assignPlayers(input_.gamepads());
         if(players.keyboard_two)return mapInput(settings.mapping,GamepadState{},&HostInput::keyDown);
         return mapInput(settings.mapping,players.two,[](std::uint8_t){return false;});
@@ -137,7 +181,8 @@ private:
     std::string path_;ViewerWindow& window_;HostInput& input_;AudioMixer& mixer_;FramePacer* pacer_;
     OverlayTrigger trigger_;FastForward fast_switch_;bool fast_=false,swallow_=false;
     PressLatch latch_;
-    unsigned pause_test_field_=0,pause_test_ms_=0,fields_=0;std::string pause_test_picture_;
+    std::unique_ptr<LiveOverlay> live_; // The menu over the running game while it is open.
+    unsigned pause_test_field_=0,pause_test_ms_=0,fields_=0;std::string pause_test_picture_,pause_test_keys_;
     std::string frame_rate_,online_status_;
     std::string statusLine() const {return frame_rate_.empty() || online_status_.empty()?frame_rate_+online_status_:frame_rate_+"   "+online_status_;}
     DisplayFrame picture_;unsigned pictures_=0;std::chrono::steady_clock::time_point window_start_=std::chrono::steady_clock::now();
