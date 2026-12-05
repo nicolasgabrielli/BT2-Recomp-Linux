@@ -29,6 +29,16 @@ int main() {
     check(parseGamePatches("").empty(),"an empty list applies none");
     check(parseGamePatches("widescreen,widescreen").size()==1,"a name given twice applies once");
     check(throws([&]{parseGamePatches("widescreen,");}),"an empty name is refused");
+    // Other shapes: the same nine words, scaled from 4:3; 16:9's exact words would be within a unit or two of PCSX2's.
+    const auto& ultra=gamePatch("aspect-21:9");
+    check(ultra.words.size()==9 && ultra.aspect_width==21 && ultra.aspect_height==9 && wide.aspect_width==16,"21:9: nine words and its shape");
+    check(ultra.words[0].patched==0x3C013EDBu && ultra.words[1].patched==0x3C013F12u,"21:9: the loaded factors 0.75 and 1.0 over 1.75, as a LUI can hold them");
+    check(ultra.words[2].patched==0x443D7000u,"21:9: the story map's width 433 times 1.75");
+    check(gamePatch("aspect-16:10").words[0].patched==0x3C013F20u && gamePatch("aspect-32:9").words[0].patched==0x3C013E90u,"16:10 and 32:9: 0.625 and 0.28125");
+    std::vector<std::uint8_t> other(32u<<20);
+    for(const auto& w:ultra.words)put(other,w.address,w.original);
+    applyGamePatch(other,ultra);
+    check(word(other,ultra.words[8].address)==ultra.words[8].patched,"21:9 applies");
     std::vector<std::uint8_t> small(16);
     check(throws([&]{applyGamePatch(small,wide);}),"an address outside the memory is refused");
     std::cout<<"Game patch tests passed\n";

@@ -305,6 +305,12 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
         // where the driver has it), the display following the pictures.
         s.wsi->set_present_mode(variable_refresh?Vulkan::PresentMode::UnlockedMaybeTear:Vulkan::PresentMode::UnlockedNoTearing);
 #endif
+        // BT2_VSYNC (the setting "VSync"): "on" waits for the display's refresh (FIFO: no tearing, a little more delay),
+        // "off" never waits (IMMEDIATE where the driver has it: may tear). Unset: the choice above.
+        if(const char* vsync=std::getenv("BT2_VSYNC")) {
+            if(std::string_view(vsync)=="on")s.wsi->set_present_mode(Vulkan::PresentMode::SyncToVBlank);
+            else if(std::string_view(vsync)=="off")s.wsi->set_present_mode(Vulkan::PresentMode::UnlockedForceTearing);
+        }
     }
     s.platform->size(client_width,client_height);
     auto& device=*device_;

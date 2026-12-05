@@ -1,5 +1,6 @@
 #include "ee/game_patches.h"
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <sstream>
 #include <stdexcept>
@@ -21,17 +22,42 @@ constexpr GamePatchWord widescreen[]{
     {0x00386DF4u,0x43D88000u,0x4410553Eu},
     {0x00386E00u,0x43D88000u,0x4410553Eu},
 };
-constexpr GamePatch patches[]{
-    {"widescreen","16:9 picture (PCSX2 patch database, SLUS-21441 Widescreen 16:9)",widescreen},
-};
+// Other shapes of picture (docs/plans/launcher/LINUX_RELEASE_PLAN.md, Picture options): the same words, scaled for the
+// screen's width against 4:3 (k = the shape's width over its height, divided by 4/3): the projections' widths and the
+// horizontal scales next to them multiplied by k, the two factors the code loads divided by it. A factor is loaded by a
+// LUI, which sets a float's upper 16 bits: the nearest such float (within 0.3%). 16:9 keeps PCSX2's own words above,
+// a few units in the last place from the exact product.
+std::vector<GamePatchWord> aspectWords(unsigned width,unsigned height) {
+    const double k=double(width)*3.0/(double(height)*4.0);
+    std::vector<GamePatchWord> words;
+    for(const auto& w:widescreen) {
+        GamePatchWord out=w;
+        if(w.original>>16==0x3C01u) { // lui $at, imm: the factor's upper half.
+            const float factor=float(double(std::bit_cast<float>((w.original&0xFFFFu)<<16))/k);
+            out.patched=0x3C010000u|((std::bit_cast<std::uint32_t>(factor)+0x8000u)>>16);
+        } else out.patched=std::bit_cast<std::uint32_t>(float(double(std::bit_cast<float>(w.original))*k));
+        words.push_back(out);
+    }
+    return words;
+}
+const std::vector<GamePatch>& patchTable() {
+    static const std::vector<GamePatchWord> sixteen_ten=aspectWords(16,10),twenty_one_nine=aspectWords(21,9),thirty_two_nine=aspectWords(32,9);
+    static const std::vector<GamePatch> table{
+        {"widescreen","16:9 picture (PCSX2 patch database, SLUS-21441 Widescreen 16:9)",widescreen,16,9},
+        {"aspect-16:10","16:10 picture (the 16:9 patch's words scaled)",sixteen_ten,16,10},
+        {"aspect-21:9","21:9 picture (the 16:9 patch's words scaled)",twenty_one_nine,21,9},
+        {"aspect-32:9","32:9 picture (the 16:9 patch's words scaled)",thirty_two_nine,32,9},
+    };
+    return table;
+}
 }
 
-std::span<const GamePatch> gamePatches() {return patches;}
+std::span<const GamePatch> gamePatches() {return patchTable();}
 
 const GamePatch& gamePatch(std::string_view name) {
-    for(const auto& patch:patches)if(patch.name==name)return patch;
+    for(const auto& patch:patchTable())if(patch.name==name)return patch;
     std::string known;
-    for(const auto& patch:patches)known+=(known.empty()?"":", ")+std::string(patch.name);
+    for(const auto& patch:patchTable())known+=(known.empty()?"":", ")+std::string(patch.name);
     throw std::runtime_error("Unknown game patch \""+std::string(name)+"\" (there are: "+known+")");
 }
 

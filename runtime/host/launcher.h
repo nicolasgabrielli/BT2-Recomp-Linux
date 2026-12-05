@@ -4,6 +4,7 @@
 // (host/game_folders.h); there is no file or folder dialog. The lists are read again while they are
 // shown, so a file moved into a folder appears without leaving the screen.
 #pragma once
+#include "host/disc_chooser.h"
 #include "host/game_folders.h"
 #include "host/menu_host.h"
 #include <algorithm>
@@ -16,10 +17,15 @@ enum class LauncherResult {Start,Host,Join,Quit}; // Host and Join: an online ba
 class Launcher {
 public:
     Launcher(Settings& settings,std::string settings_path,const GameFolders& folders,MenuHost& host)
-        :settings_(settings),settings_path_(std::move(settings_path)),folders_(folders),host_(host) {}
+        :settings_(settings),settings_path_(std::move(settings_path)),folders_(folders),host_(host) {
+        if(disc_chooser::available())choose_disc=[this]{return disc_chooser::choose(host_.window().handle(),[this]{host_.window().pump();});};
+    }
 
     LauncherResult result=LauncherResult::Quit;
     std::function<void()> on_change; // Applies the settings to the window; set by runLauncher.
+    // "Choose disc image" (host/disc_chooser.h): the player's choice of a disc image, nothing when cancelled. The desktop's
+    // file dialog where there is one (Linux); unset elsewhere, and the data folder is the way in. Tests put a stand-in here.
+    std::function<std::optional<std::filesystem::path>()> choose_disc;
 
     // Opens the first screen. Also picks what there is only one of: the only disc image in data, and
     // a card of saves when none is in the slot.
@@ -53,6 +59,7 @@ private:
     Settings& settings_;std::string settings_path_;const GameFolders& folders_;MenuHost& host_;
     std::vector<std::string> discs_,cards_,images_;
     std::string notice_; // How the last online battle ended, shown on the online page.
+    std::string disc_result_; // What the last "Choose disc image" found (a disc that is not the game says why).
 
     void changed() {if(on_change)on_change();settings_.save(settings_path_);}
     void pickDefaults() {
@@ -73,6 +80,25 @@ private:
             while(host_.menu.screen().highlighted<at && host_.menu.screen().highlighted+1<host_.menu.screen().entries.size())host_.menu.press(MenuKey::Down);
         });
     }
+    // "Choose disc image" (host/disc_chooser.h): the desktop's file dialog, the image checked and put into the data folder,
+    // then chosen. A disc that is not this game is refused, saying why.
+    void chooseDisc() {
+        const auto image=choose_disc?choose_disc():std::nullopt;
+        if(!image)return;
+        if(const auto problem=disc_chooser::problem(*image);!problem.empty()) {disc_result_="Not this game: "+problem;return;}
+        try {
+            settings_.disc=disc_chooser::place(*image,folders_.data);
+            disc_result_="Ready: "+settings_.disc;
+            changed();refresh();
+        } catch(const std::exception& error) {disc_result_=error.what();}
+    }
+    MenuEntry chooseDiscEntry() {
+        MenuEntry e=menuAction("Choose disc image",[this]{chooseDisc();},
+            "Find your disc image of the game (USA, SLUS-21441) with the file dialog. It is checked and linked into the data folder; nothing is copied.");
+        e.icon=MenuIcon::NoDisc;
+        e.value=[this]{return disc_result_;};
+        return e;
+    }
     MenuEntry openList(const std::string& label,List list,const std::string& note) {
         return menuAction(label,[this,list] {
             host_.menu.open(list==List::Discs?discScreen():cardScreen());
@@ -85,9 +111,11 @@ private:
         MenuScreen main;main.title="BT2 Recomp";
         MenuEntry play=menuAction("Play",[this] {
             if(discReady()) {result=LauncherResult::Start;host_.finished=true;}
-        },"Starts the game. The disc and the memory card: Settings, Game files.");
+            else chooseDisc(); // The first start's setup: find the disc image (where the desktop has a file dialog).
+        },choose_disc?"Starts the game; the first time, it asks for your disc image. The disc and the memory card: Settings, Game files."
+                     :"Starts the game. The disc and the memory card: Settings, Game files.");
         play.value=[this] {
-            if(!discReady())return std::string("No game disc in the data folder");
+            if(!discReady())return disc_result_.empty()?std::string("No game disc in the data folder"):disc_result_;
             const auto c=folders_.card(settings_);
             return "Memory card: "+(c.empty()?std::string("a new card"):utf8(c.filename()));
         };
@@ -196,7 +224,8 @@ private:
             e.value=[this,name]{return std::string(settings_.disc==name?"in use":"");};
             screen.entries.push_back(e);
         }
-        if(discs_.empty()) {
+        if(choose_disc)screen.entries.push_back(chooseDiscEntry());
+        else if(discs_.empty()) {
             MenuEntry none=menuAction("No disc image yet",[]{},"Put the game's .iso into the data folder; it appears here.");
             none.icon=MenuIcon::NoDisc;screen.entries.push_back(none);
         }

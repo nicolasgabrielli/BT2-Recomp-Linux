@@ -14,6 +14,7 @@
 #include "host/window_presenter.h"
 #include "host/linux/font_rasterizer.h"
 #include "host/linux/sdl_host.h"
+#include "host/program_path.h"
 #include <unistd.h>
 #include <algorithm>
 #include <chrono>
@@ -60,6 +61,11 @@ public:
     // The renderer's last scanout (width x height), shown by the presenter.
     void presentRenderer(unsigned width,unsigned height,unsigned flip) {
         if(closed_)return;
+        if(picture_limit_) { // The frame rate limit: a picture sooner than its share of a second after the last is not shown.
+            const auto now=std::chrono::steady_clock::now();
+            if(now-last_picture_<std::chrono::duration<double>(0.97/picture_limit_)) {pump();return;}
+            last_picture_=now;
+        }
         if(!presenter_)throw std::runtime_error("Viewer: the renderer's picture needs a GPU presenter");
         if(!window_)create();
         setTitle("BT2 Recomp - frame "+std::to_string(flip));
@@ -74,11 +80,15 @@ public:
     }
     bool gpuPresented() const {return presenter_!=nullptr;}
     void setScaling(Scaling scaling) {scaling_=scaling;}
-    void setWidescreen(bool widescreen) {
-        if(widescreen==widescreen_)return;
-        widescreen_=widescreen;
+    // The picture's shape on the screen (the aspect ratio game patches give the game, ee/game_patches.h); 0 x 0: the
+    // picture's own.
+    void setAspect(unsigned width,unsigned height) {
+        if(width==aspect_width_ && height==aspect_height_)return;
+        aspect_width_=width;aspect_height_=height;
         if(window_)applyLayout();
     }
+    // Pictures of the game shown at most per second (the setting "Frame rate limit"; 0: every one).
+    void setPictureLimit(unsigned per_second) {picture_limit_=per_second;}
     void setStatus(std::string text) {status_=std::move(text);} // Drawn in the top left corner; empty for none.
     // The status line changed while no picture comes (the game waits): shown at once over the last picture.
     void showStatusNow(std::string text) {
@@ -150,8 +160,9 @@ public:
 
 private:
     Scaling scaling_;SDL_Window* window_=nullptr;bool vulkan_=false,closed_=false;DisplayFrame frame_;
-    unsigned scale_=2;bool fullscreen_=false,widescreen_=false;std::string title_,status_;
+    unsigned scale_=2;bool fullscreen_=false;unsigned aspect_width_=0,aspect_height_=0;std::string title_,status_;
     WindowPresenter* presenter_=nullptr;
+    unsigned picture_limit_=0;std::chrono::steady_clock::time_point last_picture_{};
     std::string status_drawn_;DisplayFrame status_image_; // The status text as a picture, for the presenter.
     bool covered_=false;DisplayFrame cover_; // setCovered: black at the game's size.
 
@@ -198,7 +209,7 @@ private:
         return image;
     }
     // The shown width of a picture: its own (one pixel for one pixel at scale 1), or 16:9 of its height.
-    unsigned pictureWidth(unsigned width,unsigned height) const {return widescreen_?(height*16+4)/9:width;}
+    unsigned pictureWidth(unsigned width,unsigned height) const {return aspect_height_?(height*aspect_width_+aspect_height_/2)/aspect_height_:width;}
     static unsigned nearestScale(int width,int height,int picture_width,int picture_height) {
         // The tighter of the two directions, rounded to the nearest whole number.
         const bool by_width=std::int64_t(width)*picture_height<=std::int64_t(height)*picture_width;
@@ -238,6 +249,7 @@ private:
         SDL_DestroyProperties(properties);
         if(!window_)throw std::runtime_error(std::string("Viewer window creation failed: ")+SDL_GetError());
         title_="BT2 Recomp";
+        setIcon();
         // On a scaled desktop the window is made the size in pixels the picture needs.
         if(SDL_GetWindowPixelDensity(window_)!=1.0f)applyLayout();
         else if(fullscreen_)applyLayout();
@@ -247,6 +259,15 @@ private:
             if(descriptor>2) {const char byte=1;(void)!::write(descriptor,&byte,1);::close(descriptor);}
             unsetenv("BT2_WINDOW_SHOWN_FD"); // Once.
         }
+    }
+    // The program's icon (assets next to it, copied by the build from assets/icons/): the launcher's for bt2-launcher,
+    // the game's for the others. Desktops that take icons from the desktop entry (Wayland's) use that one instead.
+    void setIcon() {
+        try {
+            const auto program=programPath();
+            const auto icon=program.parent_path()/"assets"/(program.filename()=="bt2-launcher"?"bt2-launcher.png":"bt2-game.png");
+            if(SDL_Surface* picture=SDL_LoadPNG(icon.string().c_str())) {SDL_SetWindowIcon(window_,picture);SDL_DestroySurface(picture);}
+        } catch(const std::exception&) {} // No icon.
     }
     void destroy() {
         if(window_)SDL_DestroyWindow(window_);

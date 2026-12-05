@@ -4,12 +4,23 @@
 #pragma once
 #include "host/connection_code.h"
 #include "host/input_mapping.h"
+#include <algorithm>
 #include <fstream>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+// The picture's shapes the player chooses (Settings::aspect): 4:3 is the game's own; the others are game patches
+// (ee/game_patches.h) that widen the game's view.
+struct AspectChoice {const char* name;unsigned width,height;const char* patch;};
+inline constexpr AspectChoice aspect_choices[]{{"4:3",4,3,nullptr},{"16:9",16,9,"widescreen"},{"16:10",16,10,"aspect-16:10"},
+                                               {"21:9",21,9,"aspect-21:9"},{"32:9",32,9,"aspect-32:9"}};
+// Pictures shown at most per second (Settings::frame_limit; 0: as many as the game draws) and the display's refresh
+// (Settings::vsync: as the port chooses, waiting for it, or not waiting, which may tear).
+inline constexpr unsigned frame_limits[]{0,30,60,120,144,240};
+inline constexpr const char* vsync_modes[]{"auto","on","off"};
 
 struct Settings {
     std::string disc;               // The game's disc image: a file name in the data folder (host/game_folders.h).
@@ -22,7 +33,9 @@ struct Settings {
     unsigned master_volume=100,music_volume=100,voice_volume=100,effects_volume=100; // Percent.
     bool hd_textures=false;         // The texture pack in data/textures (host/game_folders.h), from the next start.
     unsigned super_sampling=1;      // Samples per pixel (1, 2, 4, 8, 16); 4 and more draw at twice the resolution. From the next start.
-    bool widescreen=false;          // The game's 16:9 patch (ee/game_patches.h), from the next start.
+    unsigned aspect=0;              // The picture's shape, an index into aspect_choices (above), from the next start.
+    unsigned frame_limit=0;         // Pictures shown at most per second (frame_limits; 0: no limit), from the next start.
+    unsigned vsync=0;               // vsync_modes: 0 the port's choice, 1 wait for the refresh, 2 do not (may tear). From the next start.
     bool hd_outline=true;           // Super-sampled: the ink outline per sample (the native pass ink-edges, gs/gpu/native/), from the next start.
     bool light_depth_of_field=false; // The fights' distance blur at a quarter (the native pass dof-weight, gs/gpu/native/), from the next start.
     bool sixty_fps=false;           // 60 fps battles: pictures between the fight's frames (gs/gpu/in_between_frames.h), from the next start.
@@ -59,7 +72,7 @@ struct Settings {
         std::ostringstream out;
         out<<"disc = "<<disc<<"\nstick_sensitivity = "<<mapping.stick_sensitivity<<"\ninteger_scaling = "<<integer_scaling<<"\nfullscreen = "<<fullscreen<<"\nwindow_scale = "<<window_scale
            <<"\nshow_frame_rate = "<<show_frame_rate<<"\nvariable_refresh = "<<variable_refresh<<"\nlow_input_lag = "<<low_input_lag<<"\nmaster_volume = "<<master_volume<<"\nmusic_volume = "<<music_volume
-           <<"\nvoice_volume = "<<voice_volume<<"\neffects_volume = "<<effects_volume<<"\nhd_textures = "<<hd_textures<<"\nsuper_sampling = "<<super_sampling<<"\nwidescreen = "<<widescreen<<"\nhd_outline = "<<hd_outline<<"\nlight_depth_of_field = "<<light_depth_of_field<<"\nsixty_fps = "<<sixty_fps<<"\nplaystation_buttons = "<<playstation_buttons<<"\nfast_forward_key = "<<fast_forward_key
+           <<"\nvoice_volume = "<<voice_volume<<"\neffects_volume = "<<effects_volume<<"\nhd_textures = "<<hd_textures<<"\nsuper_sampling = "<<super_sampling<<"\naspect_ratio = "<<aspect_choices[aspect].name<<"\nframe_limit = "<<frame_limit<<"\nvsync = "<<vsync_modes[vsync]<<"\nhd_outline = "<<hd_outline<<"\nlight_depth_of_field = "<<light_depth_of_field<<"\nsixty_fps = "<<sixty_fps<<"\nplaystation_buttons = "<<playstation_buttons<<"\nfast_forward_key = "<<fast_forward_key
            <<"\nfast_forward_button = "<<buttonName(fast_forward_button)<<"\nfast_forward_toggle = "<<fast_forward_toggle<<"\nfast_loading = "<<fast_loading<<"\nquick_start = "<<quick_start<<"\nstruggle_buttons = "<<struggle_buttons
            <<"\noverlay_start_select = "<<overlay_start_select<<"\nsecond_controller = "<<second_controller<<"\nmemory_card = "<<memory_card
            <<"\nonline_port = "<<online_port<<"\nonline_address = "<<online_address<<"\nonline_delay = "<<online_delay<<"\nonline_upnp = "<<online_upnp<<"\n";
@@ -103,7 +116,22 @@ struct Settings {
             else if(key=="voice_volume")s.voice_volume=number(0,100);
             else if(key=="effects_volume")s.effects_volume=number(0,100);
             else if(key=="hd_textures")s.hd_textures=number(0,1);
-            else if(key=="widescreen")s.widescreen=number(0,1);
+            else if(key=="widescreen")s.aspect=number(0,1); // Older files: 16:9 or not.
+            else if(key=="aspect_ratio") {
+                s.aspect=std::size(aspect_choices);
+                for(unsigned n=0;n<std::size(aspect_choices);++n)if(value==aspect_choices[n].name)s.aspect=n;
+                if(s.aspect==std::size(aspect_choices))throw std::runtime_error("Setting aspect_ratio is not 4:3, 16:9, 16:10, 21:9 or 32:9: "+value);
+            }
+            else if(key=="frame_limit") {
+                s.frame_limit=number(0,1000);
+                if(std::find(std::begin(frame_limits),std::end(frame_limits),s.frame_limit)==std::end(frame_limits))
+                    throw std::runtime_error("Setting frame_limit is not 0, 30, 60, 120, 144 or 240: "+value);
+            }
+            else if(key=="vsync") {
+                s.vsync=std::size(vsync_modes);
+                for(unsigned n=0;n<std::size(vsync_modes);++n)if(value==vsync_modes[n])s.vsync=n;
+                if(s.vsync==std::size(vsync_modes))throw std::runtime_error("Setting vsync is not auto, on or off: "+value);
+            }
             else if(key=="hd_outline")s.hd_outline=number(0,1);
             else if(key=="light_depth_of_field")s.light_depth_of_field=number(0,1);
             else if(key=="sixty_fps")s.sixty_fps=number(0,1);

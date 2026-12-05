@@ -9,11 +9,13 @@ class PackageTests(unittest.TestCase):
         (build/'assets/struggle-buttons/xbox').mkdir(parents=True);(build/'assets/logo.png').write_bytes(b'x');(build/'assets/struggle-buttons/xbox/a.dds').write_bytes(b'x')
         crt.mkdir()
         for name in package.CRT:(crt/name).write_bytes(b'x')
+        (build/'lib').mkdir();(build/'lib/libSDL3.so.0').write_bytes(b'x') # Linux: SDL3 is shipped.
         return build,crt
     def test_layout(self):
         with tempfile.TemporaryDirectory() as folder:
             targets=[target for _,target in package.plan(*self.fake(Path(folder)))]
-            for name in ('bt2-game.exe','bt2-launcher.exe','bt2-entry-probe.exe','vcruntime140.dll','assets/struggle-buttons/xbox/a.dds',
+            platform=('lib/libSDL3.so.0','install.sh') if package.LINUX else ('vcruntime140.dll',)
+            for name in (*package.PROGRAMS,*platform,'assets/struggle-buttons/xbox/a.dds',
                          'README.txt','ONLINE-SETUP.txt','SAVES.txt','LICENSE.txt','data/PUT YOUR GAME HERE.txt'):
                 self.assertIn(name,targets)
             self.assertEqual(len(targets),len(set(targets)))
@@ -30,7 +32,7 @@ class PackageTests(unittest.TestCase):
     def test_missing_program_is_named(self):
         with tempfile.TemporaryDirectory() as folder:
             build,crt=self.fake(Path(folder))
-            (build/'bt2-entry-probe.exe').unlink()
+            (build/package.PROGRAMS[-1]).unlink()
             with self.assertRaises(SystemExit) as stop:package.plan(build,crt)
-            self.assertIn('bt2-entry-probe.exe',str(stop.exception))
+            self.assertIn(package.PROGRAMS[-1],str(stop.exception))
 if __name__=='__main__':unittest.main()

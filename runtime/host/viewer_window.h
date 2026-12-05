@@ -22,7 +22,7 @@
 
 // Minimal Win32 presentation window: shows the latest decoded frame in the client area, either at the
 // largest integer scale that fits (pixel-exact; windows only) or at the largest size of the picture's
-// proportions that fits (the whole screen always); centred, with black borders. In widescreen (the game's widescreen patch, ee/game_patches.h)
+// proportions that fits (the whole screen always); centred, with black borders. With a wider aspect ratio (the game's patches, ee/game_patches.h)
 // the picture is shown 16:9: as wide as its height times 16/9, whole multiples counted vertically.
 // Messages are pumped by the caller at each presentation; closing the window sets closed(). The
 // window does not pace the run (host/frame_pacer.h does). The window's size is a multiple of the game's
@@ -62,6 +62,11 @@ public:
     }
     void presentRenderer(unsigned width,unsigned height,unsigned flip) {
         if(closed_)return;
+        if(picture_limit_) { // The frame rate limit: a picture sooner than its share of a second after the last is not shown.
+            const auto now=std::chrono::steady_clock::now();
+            if(now-last_picture_<std::chrono::duration<double>(0.97/picture_limit_)) {pump();return;}
+            last_picture_=now;
+        }
         if(!presenter_)throw std::runtime_error("Viewer: the renderer's picture needs a GPU presenter");
         if(!hwnd_)create();
         setTitle("BT2 Recomp - frame "+std::to_string(flip));
@@ -73,11 +78,15 @@ public:
     void setPresenter(WindowPresenter* presenter) {presenter_=presenter;}
     bool gpuPresented() const {return presenter_!=nullptr;}
     void setScaling(Scaling scaling) {scaling_=scaling;}
-    void setWidescreen(bool widescreen) {
-        if(widescreen==widescreen_)return;
-        widescreen_=widescreen;
+    // The picture's shape on the screen (the aspect ratio game patches give the game, ee/game_patches.h); 0 x 0: the
+    // picture's own.
+    void setAspect(unsigned width,unsigned height) {
+        if(width==aspect_width_ && height==aspect_height_)return;
+        aspect_width_=width;aspect_height_=height;
         if(hwnd_)applyLayout();
     }
+    // Pictures of the game shown at most per second (the setting "Frame rate limit"; 0: every one).
+    void setPictureLimit(unsigned per_second) {picture_limit_=per_second;}
     void setStatus(std::string text) {status_=std::move(text);} // Drawn in the top left corner; empty for none.
     // The status line changed while no picture comes (the game waits): shown at once over the last picture.
     void showStatusNow(std::string text) {
@@ -146,8 +155,9 @@ public:
     }
 private:
     Scaling scaling_;HWND hwnd_=nullptr;bool closed_=false;DisplayFrame frame_;
-    unsigned scale_=2;bool fullscreen_=false,widescreen_=false;std::string title_,status_;
+    unsigned scale_=2;bool fullscreen_=false;unsigned aspect_width_=0,aspect_height_=0;std::string title_,status_;
     WindowPresenter* presenter_=nullptr;
+    unsigned picture_limit_=0;std::chrono::steady_clock::time_point last_picture_{};
     std::string status_drawn_;DisplayFrame status_image_; // The status text as a picture, for the presenter.
     bool covered_=false;DisplayFrame cover_; // setCovered: black at the game's size.
     void setTitle(const std::string& title) {if(title!=title_) {title_=title;SetWindowTextA(hwnd_,title.c_str());}}
@@ -202,7 +212,7 @@ private:
         return image;
     }
     // The shown width of a picture: its own (one pixel for one pixel at scale 1), or 16:9 of its height.
-    unsigned pictureWidth(unsigned width,unsigned height) const {return widescreen_?(height*16+4)/9:width;}
+    unsigned pictureWidth(unsigned width,unsigned height) const {return aspect_height_?(height*aspect_width_+aspect_height_/2)/aspect_height_:width;}
     static unsigned nearestScale(LONG width,LONG height,LONG picture_width,LONG picture_height) {
         // The tighter of the two directions, rounded to the nearest whole number.
         const bool by_width=std::int64_t(width)*picture_height<=std::int64_t(height)*picture_width;

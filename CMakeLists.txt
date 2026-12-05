@@ -35,6 +35,17 @@ else()
     set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG")
 endif()
 
+# A Linux release (tools/build/release_linux.py, built in an older Linux's container): the C++ library linked into the
+# programs, and the libraries shipped with them (SDL3) found in lib/ next to them, so the programs run on any Linux
+# with that glibc or a newer one.
+option(BT2_PORTABLE_LINUX "Linux release: libstdc++ linked in, bundled libraries in lib/ next to the programs" OFF)
+if(BT2_PORTABLE_LINUX AND NOT WIN32)
+    add_link_options(-static-libstdc++ -static-libgcc)
+    set(CMAKE_BUILD_RPATH_USE_ORIGIN ON)
+    set(CMAKE_BUILD_RPATH "\$ORIGIN/lib")
+    set(CMAKE_SKIP_BUILD_RPATH OFF)
+endif()
+
 # Shared settings for every handwritten target. Handwritten code includes its headers by path from
 # runtime/ (for example "gs/cpu/gs_command_sink.h"); generated code includes ps2_runtime.h or
 # native_runtime.h by name through the per-target include directories below.
@@ -217,19 +228,22 @@ add_executable(bt2-frame-pacer-tests runtime/tests/frame_pacer_tests.cpp)
 bt2_target_defaults(bt2-frame-pacer-tests)
 bt2_host_libraries(bt2-frame-pacer-tests PRIVATE winmm)
 add_test(NAME frame-pacer COMMAND bt2-frame-pacer-tests)
-add_executable(bt2-menu-tests runtime/tests/menu_tests.cpp)
+add_executable(bt2-menu-tests runtime/tests/menu_tests.cpp runtime/ee/guest_image.cpp) # The launcher checks disc images (host/disc_chooser.h).
 bt2_target_defaults(bt2-menu-tests)
 # The launcher's tests build its screens (host input, the logo) and read the logo from the sources.
 bt2_host_libraries(bt2-menu-tests PRIVATE winmm xinput hid setupapi windowscodecs)
 target_compile_definitions(bt2-menu-tests PRIVATE "BT2_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
 add_test(NAME menu COMMAND bt2-menu-tests)
+if(NOT WIN32) # SDL's tests draw nothing on the desktop, so they also run without one (a build container).
+    set_tests_properties(menu PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy")
+endif()
 add_executable(bt2-card-folder-tests runtime/tests/card_folder_tests.cpp)
 bt2_target_defaults(bt2-card-folder-tests)
 add_test(NAME card-folder COMMAND bt2-card-folder-tests)
 # The player's programs (docs/plans/launcher/LAUNCHER_PLAN.md): settings and launcher, then the
 # runtime program as a child process. Small and quick to build; they hold no game code.
 foreach(bt2_player_program bt2-game bt2-launcher)
-    add_executable(${bt2_player_program} WIN32 runtime/game/game_main.cpp)
+    add_executable(${bt2_player_program} WIN32 runtime/game/game_main.cpp runtime/ee/guest_image.cpp)
     bt2_target_defaults(${bt2_player_program})
     bt2_host_libraries(${bt2_player_program} PRIVATE winmm xinput hid setupapi windowscodecs)
     # The launcher's logo goes into the assets folder next to the program, so it is always there.
@@ -237,7 +251,9 @@ foreach(bt2_player_program bt2-game bt2-launcher)
         COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${bt2_player_program}>/assets"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/assets/launcher/logo.png" "$<TARGET_FILE_DIR:${bt2_player_program}>/assets/logo.png"
         # The beam struggle prompt for "Beam struggles by buttons" (runtime/ee/struggle_buttons.h).
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/struggle-buttons" "$<TARGET_FILE_DIR:${bt2_player_program}>/assets/struggle-buttons")
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/struggle-buttons" "$<TARGET_FILE_DIR:${bt2_player_program}>/assets/struggle-buttons"
+        # The windows' icons on Linux (runtime/host/linux/viewer_window.h; Windows has them in the programs).
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/assets/icons/bt2-game.png" "${CMAKE_SOURCE_DIR}/assets/icons/bt2-launcher.png" "$<TARGET_FILE_DIR:${bt2_player_program}>/assets/")
 endforeach()
 target_compile_definitions(bt2-launcher PRIVATE BT2_LAUNCHER_ALWAYS=1)
 # Their icons (assets/icons/, tools/build/make_icons.py).

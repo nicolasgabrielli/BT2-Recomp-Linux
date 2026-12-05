@@ -4,7 +4,8 @@
 
 bt2-game.ico: a glossy orange ball with two red stars (Tenkaichi 2). bt2-launcher.ico: the same ball on a dark
 rounded tile with an orange ring. Each holds 16, 24, 32, 48, 64, 128 and 256 pixel images, each drawn at four times
-its size and reduced, so small sizes stay smooth.
+its size and reduced, so small sizes stay smooth. The 256 pixel images also go to bt2-game.png and bt2-launcher.png
+(Linux).
 """
 import argparse
 import math
@@ -101,6 +102,10 @@ def main():
     game, launcher = images(ball), images(tile)
     save_ico(ROOT / 'assets/icons/bt2-game.ico', game)
     save_ico(ROOT / 'assets/icons/bt2-launcher.ico', launcher)
+    # Linux: the window's and the desktop entry's icon, the 256 pixel image (runtime/host/linux/viewer_window.h,
+    # tools/build/package.py).
+    game[-1].save(ROOT / 'assets/icons/bt2-game.png')
+    launcher[-1].save(ROOT / 'assets/icons/bt2-launcher.png')
     if args.preview:
         width = sum(SIZES) + 10 * len(SIZES)
         sheet = Image.new('RGBA', (width, 2 * 256 + 30), (235, 235, 235, 255))

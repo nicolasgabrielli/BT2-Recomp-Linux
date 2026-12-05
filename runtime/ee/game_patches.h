@@ -10,7 +10,8 @@
 #include <vector>
 
 struct GamePatchWord {std::uint32_t address,original,patched;};
-struct GamePatch {std::string_view name,description;std::span<const GamePatchWord> words;};
+// `aspect_width` x `aspect_height`: the picture's shape a patch gives the game (0 for patches that change nothing of it).
+struct GamePatch {std::string_view name,description;std::span<const GamePatchWord> words;unsigned aspect_width=0,aspect_height=0;};
 
 std::span<const GamePatch> gamePatches();
 // The patch of that name; an unknown name stops with the names there are.

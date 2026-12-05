@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <optional>
 
 namespace {
 void check(bool value,const char* what) {if(!value){std::cerr<<"Menu check failed: "<<what<<'\n';std::exit(1);}}
@@ -44,7 +45,7 @@ int main() {
         s.disc="a disc = image.iso";s.integer_scaling=false;s.fullscreen=true;s.window_scale=3;s.show_frame_rate=true;
         s.master_volume=80;s.music_volume=0;s.voice_volume=35;s.effects_volume=55;s.fast_forward_key='F';s.fast_forward_button=GamepadState::RightTrigger;
         s.fast_forward_toggle=true;s.fast_loading=false;s.quick_start=true;s.struggle_buttons=false;s.overlay_start_select=true;s.memory_card="Card 1";s.mapping.keys[14]='K';s.mapping.buttons[14]=GamepadState::East;
-        s.mapping.stick_sensitivity=150;s.window_scale=9;s.hd_textures=true;s.super_sampling=16;s.widescreen=true;s.sixty_fps=true;s.hd_outline=false;s.light_depth_of_field=true;s.variable_refresh=true;s.low_input_lag=false;s.second_controller=true;
+        s.mapping.stick_sensitivity=150;s.window_scale=9;s.hd_textures=true;s.super_sampling=16;s.aspect=3;s.frame_limit=144;s.vsync=2;s.sixty_fps=true;s.hd_outline=false;s.light_depth_of_field=true;s.variable_refresh=true;s.low_input_lag=false;s.second_controller=true;
         s.online_port=65000;s.online_address="my-host.example.net";s.online_delay=4;s.online_upnp=false;
         check(Settings::parse(s.text())==s,"changed settings read back");
         check(Settings{}.hd_outline && Settings::parse("disc =\n").hd_outline,"the HD outline is on by default, also in older files");
@@ -62,8 +63,8 @@ int main() {
             const auto hub=menu_screens::settingsHub(group_host,e,[]{},true);
             check(labels(hub)==std::vector<std::string>{"Graphics","Controls","Sound","Game files"} && hub.first_look && hub.entries[0].card,"the settings as four cards");
             check(!menu_screens::settingsHub(group_host,e,[]{},false).entries[0].card,"in the in-game menu, a list");
-            check(labels(menu_screens::graphics(group_host,e,[]{}))==std::vector<std::string>{"Fullscreen","HD textures","Super-sampling","Widescreen","60 fps battles","More"},"graphics: the main choices");
-            check(labels(menu_screens::graphicsMore(group_host,e,[]{}))==std::vector<std::string>{"Window size","Integer scaling","Variable refresh rate","Low input lag","HD outline",
+            check(labels(menu_screens::graphics(group_host,e,[]{}))==std::vector<std::string>{"Fullscreen","HD textures","Super-sampling","Aspect ratio","60 fps battles","Frame rate limit","More"},"graphics: the main choices");
+            check(labels(menu_screens::graphicsMore(group_host,e,[]{}))==std::vector<std::string>{"Window size","Integer scaling","VSync","Variable refresh rate","Low input lag","HD outline",
                   "Light depth of field","Button art","Frame rate display"},"the rest under More");
             // Fast loading is with the game's files, not fast forward; beam struggles by buttons with the controls.
             check(labels(menu_screens::gameFiles(e,[]{}))==std::vector<std::string>{"Fast loading","Quick start"},"game files in the in-game menu: fast loading and quick start");
@@ -89,6 +90,11 @@ int main() {
             e.hd_textures=false;check(none.value()=="Off","off is off");
         }
         check(refused([]{Settings::parse("super_sampling = 3\n");}) && refused([]{Settings::parse("super_sampling = 32\n");}),"super-sampling is 1, 2, 4, 8 or 16");
+        // The aspect ratio by its name; an older file's "widescreen = 1" is 16:9. The frame rate limit and VSync by their values.
+        check(Settings::parse("widescreen = 1\n").aspect==1 && Settings::parse("widescreen = 0\n").aspect==0,"older files' widescreen is 16:9");
+        check(Settings::parse("aspect_ratio = 21:9\n").aspect==3 && refused([]{Settings::parse("aspect_ratio = 5:4\n");}),"aspect ratios by name");
+        check(Settings::parse("frame_limit = 144\nvsync = off\n").frame_limit==144 && Settings::parse("vsync = on\n").vsync==1,"frame rate limit and VSync");
+        check(refused([]{Settings::parse("frame_limit = 75\n");}) && refused([]{Settings::parse("vsync = sometimes\n");}),"only the offered values");
         // Older files: the dialog folders and the hidden cards are ignored, a card elsewhere is dropped.
         const auto old=Settings::parse("disc = E:\\x.iso\ndisc_folder = E:\\discs\ncard_folder = E:\\saves\\One\nhidden_card = Card 2\nmemory_card = E:\\saves\\My card\n");
         check(old.disc=="E:\\x.iso" && old.memory_card.empty(),"older keys are read and dropped");
@@ -249,6 +255,9 @@ int main() {
         Settings settings;ViewerWindow window;HostInput input;MenuHost host(window,input);
         host.setLogo(fs::path(BT2_SOURCE_DIR)/"assets"/"launcher"/"logo.png");
         Launcher launcher(settings,settings_path,folders,host);
+        // "Choose disc image" without a dialog: the player cancels it, or picks a file (host/disc_chooser.h).
+        std::optional<fs::path> picked;
+        launcher.choose_disc=[&picked]{return picked;};
         launcher.open();
         check(labels(host.menu.screen())==std::vector<std::string>{"Play","Online battle","Settings","Quit"},"the first screen");
         check(!host.menu.screen().entries[1].usable(),"no online battle without a disc");
@@ -256,7 +265,12 @@ int main() {
         picture(host,"1-first-start");
         check(discArea(host)<60,"no disc: no disc mark");
         host.menu.press(MenuKey::Confirm);host.settle();
-        check(!host.finished && launcher.result==LauncherResult::Quit,"no game without a disc");
+        check(!host.finished && launcher.result==LauncherResult::Quit,"no game without a disc (the disc dialog cancelled)");
+        // Play without a disc asks for one; a file that is not the game is refused, saying why, and nothing is placed.
+        touch(program/"not a game.iso","not a disc");picked=program/"not a game.iso";
+        host.menu.press(MenuKey::Confirm);host.settle();
+        check(!host.finished && host.menu.screen().entries[0].value().starts_with("Not this game: ") && folders.discImages().empty(),"a file that is not the game is refused");
+        picked.reset();
         // Settings: four cards; Game files holds the disc and the card.
         host.menu.press(MenuKey::Down);check(host.menu.screen().highlighted==2,"Online battle is passed over without a disc");
         host.menu.press(MenuKey::Confirm);host.settle();
@@ -267,14 +281,14 @@ int main() {
         host.menu.press(MenuKey::Confirm);host.settle();
         check(labels(host.menu.screen())==std::vector<std::string>{"Game disc","Memory card","Fast loading","Quick start"},"game files: the disc, the card, fast loading, quick start");
         host.menu.press(MenuKey::Confirm);host.settle();
-        check(host.menu.screen().title=="Game disc" && labels(host.menu.screen())==std::vector<std::string>{"No disc image yet"},"an empty data folder");
+        check(host.menu.screen().title=="Game disc" && labels(host.menu.screen())==std::vector<std::string>{"Choose disc image"},"an empty data folder: the disc can be chosen");
         picture(host,"2-no-disc");
         // A disc image moved in while the screen is open appears by itself and, being the only one, is chosen.
         touch(program/"data"/"Budokai Tenkaichi 2.iso");launcher.refresh();host.settle();
-        check(labels(host.menu.screen())==std::vector<std::string>{"Budokai Tenkaichi 2.iso"} && settings.disc=="Budokai Tenkaichi 2.iso","a new disc image is found and chosen");
+        check(labels(host.menu.screen())==std::vector<std::string>{"Budokai Tenkaichi 2.iso","Choose disc image"} && settings.disc=="Budokai Tenkaichi 2.iso","a new disc image is found and chosen");
         check(Settings::load(settings_path)->disc=="Budokai Tenkaichi 2.iso","and saved");
         touch(program/"data"/"Another.iso");launcher.refresh();host.settle();
-        check(labels(host.menu.screen())==std::vector<std::string>{"Another.iso","Budokai Tenkaichi 2.iso"} && settings.disc=="Budokai Tenkaichi 2.iso","a second image does not change the choice");
+        check(labels(host.menu.screen())==std::vector<std::string>{"Another.iso","Budokai Tenkaichi 2.iso","Choose disc image"} && settings.disc=="Budokai Tenkaichi 2.iso","a second image does not change the choice");
         host.menu.press(MenuKey::Down);picture(host,"3-discs");
         host.menu.press(MenuKey::Up);host.menu.press(MenuKey::Confirm);host.settle();check(settings.disc=="Another.iso","a disc is chosen by a press");
         host.menu.press(MenuKey::Back);

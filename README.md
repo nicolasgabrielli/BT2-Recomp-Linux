@@ -7,6 +7,7 @@
 <p align="center"><strong>SLUS-21441</strong> &nbsp;·&nbsp; <strong>C++20</strong> &nbsp;·&nbsp; <strong>MSVC / CMake</strong> &nbsp;·&nbsp; <strong>Early development</strong></p>
 
 <p align="center">
+  <a href="#playing-on-linux">Linux</a> &nbsp;·&nbsp;
   <a href="#progress">Progress</a> &nbsp;·&nbsp;
   <a href="#enhancements">Enhancements</a> &nbsp;·&nbsp;
   <a href="#system-requirements">Requirements</a> &nbsp;·&nbsp;
@@ -15,19 +16,41 @@
   <a href="#credits--license">Credits &amp; license</a>
 </p>
 
-BT2 Recomp lets you play the PS2 game *Dragon Ball Z: Budokai Tenkaichi 2* (USA version, **SLUS-21441**) as a normal Windows program. It is not an emulator: the game's own code is translated into C++ with PS2Recomp, and a small layer stands in for the parts of the PS2 the game uses.
+BT2 Recomp lets you play the PS2 game *Dragon Ball Z: Budokai Tenkaichi 2* (USA version, **SLUS-21441**) as a normal Windows or Linux program. It is not an emulator: the game's own code is translated into C++ with PS2Recomp, and a small layer stands in for the parts of the PS2 the game uses.
 
-**This fork ports it to Linux.** The game builds and runs natively on Linux with GCC or Clang: its scripted test battle gives exactly the same result as the Windows build, and it runs in a window with sound at the original speed. Playing by hand and the enhancements are still to be tried on Linux. See the [Linux port plan](docs/plans/linux/LINUX_PORT_PLAN.md) for what works and what is next.
+**This fork ports it to Linux.** The game runs natively on Linux: its scripted test battle gives exactly the same result as the Windows build, and it runs in a window with sound at the original speed. See [Playing on Linux](#playing-on-linux) below, and the [Linux port plan](docs/plans/linux/LINUX_PORT_PLAN.md) for what has been checked.
 
 Every mode can be played. Versus battles run at the original speed, story mode and the other modes play through, saves are identical to the original game's, and two players can fight each other online.
 
 The port has been checked carefully against the original game running in PCSX2. The fight, its graphics, the first menus and the game's requests to the PS2 all give the same results ([how it was compared](docs/plans/validation/PCSX2_COMPARISON_PLAN.md)). It has also been played on several PCs, and online between two homes.
 
-You can turn on optional extras: HD textures, a sharper picture, widescreen, 60 fps battles, fast loading and quick start. It works with a keyboard, Xbox controllers, DualSense, DualShock 4 and most other gamepads (such as 8BitDo), and every button can be changed.
+You can turn on optional extras: HD textures, a sharper picture, wide aspect ratios up to 32:9, 60 fps battles, a frame rate limit, fast loading and quick start. It works with a keyboard, Xbox controllers, DualSense, DualShock 4 and most other gamepads (such as 8BitDo), and every button can be changed.
 
-**Download:** get [BT2 Recomp v0.2](https://github.com/oric212/BT2-Recomp/releases/tag/v0.2), unzip it, put your USA disc image (`.iso`) into its `data` folder and start `bt2-launcher.exe`. The `README.txt` inside explains the rest and lists the known problems.
+**Download:** on Linux, get the newest `BT2-Recomp-…-linux-x64.tar.gz` from [this fork's releases](https://github.com/nicolasgabrielli/BT2-Recomp-Linux/releases) ([how to install it](#playing-on-linux)). On Windows, get [BT2 Recomp v0.2](https://github.com/oric212/BT2-Recomp/releases/tag/v0.2) from the original project, unzip it, put your USA disc image (`.iso`) into its `data` folder and start `bt2-launcher.exe`. The `README.txt` inside each release explains the rest and lists the known problems.
 
 > **Game files are not included.** You need your own legally obtained copy. This repository holds only project code, tools and documentation.
+
+## Playing on Linux
+
+**You need** a 64-bit Linux with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora, Arch, CachyOS, SteamOS and newer ones), a graphics card with Vulkan and its driver (Mesa for AMD and Intel, NVIDIA's own driver for NVIDIA), and your disc image of the USA version (SLUS-21441) as an `.iso` file.
+
+1. **Download** `BT2-Recomp-<version>-linux-x64.tar.gz` from the [releases](https://github.com/nicolasgabrielli/BT2-Recomp-Linux/releases) and unpack it.
+2. **Install** it from a terminal in the unpacked folder:
+
+   ```bash
+   ./install.sh
+   ```
+
+   The game goes to `~/.local/share/bt2-recomp`, and **BT2 Recomp** appears in your applications menu (and a `bt2-recomp` command). No password is needed. You can also skip installing and start `./bt2-launcher` right there.
+3. **Start BT2 Recomp and choose Play.** The first time, a file window asks for your `.iso`. It is checked to be the right game and linked into the game's `data` folder (nothing is copied, so leave the `.iso` where it is).
+
+**Updating:** unpack the new version and run its `./install.sh`; your saves, settings and disc stay. **Removing:** `./install.sh --uninstall` (your saves stay in `~/.local/share/bt2-recomp` until you delete that folder).
+
+**Controls:** keyboard, Xbox controllers, DualSense, DualShock 4, 8BitDo and the other gamepads SDL knows; every button can be changed under Settings, Controls. **Escape** (or the PS button) opens the menu in the game; hold **Tab** to fast-forward.
+
+**Where things are** (in the install folder): `saves` (your memory cards; the [saves guide](docs/guides/release/SAVES.md) explains backups and PCSX2 saves), `data` (the disc image and HD texture packs in `data/textures`), `user/settings` and `user/last-run.log` (attach it when you report a problem).
+
+**Not on Linux yet:** opening the router's port by UPnP for online battles (forward the port by hand if your friend cannot connect), and online battles between a Linux and a Windows PC.
 
 ## Progress
 <!-- progress-summary:start -->
@@ -69,8 +92,9 @@ All of these are optional. Turn them on in the launcher, or in the in-game menu 
 | Enhancement | What it does |
 | --- | --- |
 | **HD textures** | Replaces the game's textures with sharper ones from a PCSX2 texture pack. The fighters' bodies get HD textures too, lit by the game as usual. Supported pack: [Sal9im's AI-upscaled pack](https://gbatemp.net/threads/dragon-ball-z-tenkaichi-budokai-2-slus-21441-ai-upscaled-texture-pack.658938/) (not included). Put its folder in `data/textures`. |
-| **Super-sampling** | A sharper, smoother picture: each pixel is drawn 2 to 16 times. From 4x up, the picture is twice the PS2's resolution. |
-| **Widescreen** | Fights, cut-scenes and the story map in 16:9. |
+| **Super-sampling** | A sharper, smoother picture: each pixel is drawn 2 to 16 times. From 4x up, the picture is twice the PS2's resolution (1280 x 896). |
+| **Aspect ratio** | 4:3 (the original), 16:9, 16:10, 21:9 or 32:9: fights, cut-scenes and the story map are shown wider, not stretched. The menus and the gauges are stretched. |
+| **Frame rate limit and VSync** | At most 30, 60, 120, 144 or 240 pictures a second (or no limit), and VSync Auto, On or Off. The game keeps its own speed either way. |
 | **60 fps battles** | Adds a picture between each two of the game's 30 frames a second. The fight itself still runs exactly as on the PS2. |
 | **Fast loading** | Shorter loading screens. On by default. |
 | **Beam struggles by buttons** | Press Square in a beam struggle instead of turning the stick. On by default. |
@@ -84,7 +108,7 @@ These are estimates. They were measured on one PC (Core i9-10900K, with a Radeon
 
 | | Minimum (original picture) | Recommended (every enhancement) |
 | --- | --- | --- |
-| **System** | Windows 10 or 11, 64-bit | Windows 10 or 11, 64-bit |
+| **System** | Windows 10 or 11, 64-bit; Linux, 64-bit, glibc 2.35 or newer | Windows 10 or 11, 64-bit; Linux, 64-bit, glibc 2.35 or newer |
 | **Processor** | 4 cores: Core i5-6500, Ryzen 3 1200 | 4 cores, 8 threads: Core i7-7700, Core i3-12100, Ryzen 5 2600 |
 | **Memory** | 4 GB | 8 GB |
 | **Graphics** | Vulkan: GeForce GTX 1050 Ti, Radeon RX 570, Arc A380 | GeForce RTX 3070, Radeon RX 6700 XT (with 4x instead of 16x: RTX 3060, RX 6600 XT) |
@@ -95,7 +119,7 @@ These are estimates. They were measured on one PC (Core i9-10900K, with a Radeon
 
 You need Windows 10 or 11 (64-bit), Visual Studio 2022 with its C++ tools, and CMake. The [build guide](docs/guides/BUILDING.md) takes you through it: it prepares the game files from your disc image, turns the game's code into C++ and builds the programs. On Linux you need GCC or Clang, CMake, Ninja, SDL3, FreeType and fontconfig instead; the guide's [Linux section](docs/guides/BUILDING.md#building-on-linux) lists the differences.
 
-When the build is done, put your `.iso` into the `data` folder next to `bt2-game.exe` and start `bt2-launcher.exe`. Your memory cards are kept in the `saves` folder beside it; the [saves guide](docs/guides/release/SAVES.md) explains backups, moving saves and bringing them over from PCSX2.
+When the build is done, put your `.iso` into the `data` folder next to `bt2-game.exe` and start `bt2-launcher.exe` (on Linux: `build/probe/Release/bt2-launcher`, whose Play asks for the `.iso`). A Linux release package is made with `python3 tools/build/release_linux.py --disc <iso>` (it builds in a Podman container so the programs run on older distributions too; see the [release plan](docs/plans/launcher/LINUX_RELEASE_PLAN.md)). Your memory cards are kept in the `saves` folder beside it; the [saves guide](docs/guides/release/SAVES.md) explains backups, moving saves and bringing them over from PCSX2.
 
 ## Architecture
 

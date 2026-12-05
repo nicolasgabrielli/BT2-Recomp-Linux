@@ -2,23 +2,26 @@ BT2 Recomp
 ==========
 
 BT2 Recomp lets you play Dragon Ball Z: Budokai Tenkaichi 2 as a normal
-Windows program. It is not an emulator: the game's own code has been turned
-into a PC program.
+Windows or Linux program. It is not an emulator: the game's own code has been
+turned into a PC program.
 
 The game itself is not included. You need your own copy.
 
 
 What you need
 -------------
-- Windows 10 or 11, 64-bit.
-- A graphics card with up-to-date drivers.
+- Windows 10 or 11, 64-bit; or Linux, 64-bit, with glibc 2.35 or newer
+  (Ubuntu 22.04, Debian 12, Fedora, Arch, SteamOS and newer ones).
+- A graphics card with Vulkan and up-to-date drivers. On Linux: your
+  distribution's Vulkan driver (Mesa for AMD and Intel, NVIDIA's own for
+  NVIDIA) and its Vulkan loader.
 - A disc image (.iso file) of your own copy of the game. It must be the USA
   version, SLUS-21441. Other versions do not work; the game tells you if
   yours is not the right one.
 
 
-Setting up
-----------
+Setting up on Windows
+---------------------
 1. Unzip this folder wherever you like, for example in Documents or in a
    Games folder. Don't put it in "Program Files".
 2. Put your game's .iso file into the "data" folder.
@@ -26,13 +29,30 @@ Setting up
 That's all.
 
 
+Setting up on Linux
+-------------------
+1. Unpack the archive, open a terminal in its folder and run:
+       ./install.sh
+   This puts the game in ~/.local/share/bt2-recomp and adds "BT2 Recomp" to
+   your applications menu (and a bt2-recomp command). No password is needed.
+   You can also skip this and start ./bt2-launcher from the unpacked folder.
+2. Start BT2 Recomp and choose Play. The first time, a file window asks for
+   your game's .iso file; it is checked and linked into the "data" folder
+   (nothing is copied, so keep the .iso where it is).
+
+To update, unpack the new version and run its ./install.sh: your saves,
+settings and disc stay. To remove the game: ./install.sh --uninstall (your
+saves stay in ~/.local/share/bt2-recomp until you delete that folder).
+
+
 Playing
 -------
-1. Open bt2-launcher.exe.
+1. Open the launcher (bt2-launcher.exe on Windows; BT2 Recomp in the menu
+   or bt2-launcher on Linux).
 2. If you like, look through Settings first. Then choose Play.
 
-After the first time, you can open bt2-game.exe instead. It skips the
-launcher and starts the game straight away with your settings.
+After the first time, you can open bt2-game (bt2-game.exe) instead. It skips
+the launcher and starts the game straight away with your settings.
 
 Keys to know:
 - Escape opens the menu during the game. On a PlayStation controller, the
@@ -66,9 +86,15 @@ You find all of these in the launcher's Settings. None of them changes how
 the game plays.
 
 - HD textures: put a PCSX2 texture pack for this game in its own folder
-  inside "data\textures". Then switch on HD textures in Settings >
-  Graphics.
-- A sharper picture (super-sampling), widescreen, and 60 fps battles.
+  inside "data/textures" (data\textures on Windows). Then switch on HD
+  textures in Settings > Graphics.
+- A sharper picture (super-sampling: from 4x on the game is drawn at
+  1280 x 896), and 60 fps battles.
+- Aspect ratio: 4:3 (the original), 16:9, 16:10, 21:9 or 32:9. The fight is
+  shown wider, not stretched; the menus and the gauges are stretched.
+- Frame rate limit (30 to 240 pictures a second, or none) and VSync (Auto,
+  On, Off) under Settings > Graphics and More. The game always keeps its
+  own speed.
 - Quick start: skips the logos, the opening film and the title screen, and
   goes straight to the main menu with your save loaded.
 - Online battles against a friend on another PC: read ONLINE-SETUP.txt.
@@ -90,8 +116,8 @@ tested the most. The rest has been played less.
 
 If something goes wrong
 -----------------------
-The file "user\last-run.log" describes what happened. Please attach it when
-you report a problem.
+The file "user/last-run.log" (user\last-run.log on Windows) describes what
+happened. Please attach it when you report a problem.
 
 If you see "This disc image is not Dragon Ball Z: Budokai Tenkaichi 2 (USA,
 SLUS-21441)", your .iso is a different version of the game, or it is
@@ -100,10 +126,13 @@ damaged.
 
 What is in this folder
 ----------------------
-- bt2-launcher.exe: opens the launcher (settings, online battles, play).
-- bt2-game.exe: starts the game straight away.
-- bt2-entry-probe.exe: the game itself. The two programs above start it;
-  you don't need to open it yourself.
+(The programs end in .exe on Windows.)
+- bt2-launcher: opens the launcher (settings, online battles, play).
+- bt2-game: starts the game straight away.
+- bt2-entry-probe: the game itself. The two programs above start it; you
+  don't need to open it yourself.
+- On Linux: install.sh (installs the game, see above) and lib (the SDL3
+  library the programs use).
 - data: your game's .iso file and HD texture packs go here.
 - saves: your memory cards.
 - user: your settings and the log of the last run.

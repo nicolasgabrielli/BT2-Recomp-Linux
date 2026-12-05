@@ -467,9 +467,11 @@ int main(int argc, char** argv) {
         // the run stops until the window is closed. Closing the window during a run ends the process.
         const char* scale = std::getenv("BT2_VIEWER_SCALE");
         static ViewerWindow viewer(scale && std::string_view(scale) == "stretch" ? ViewerWindow::Scaling::Stretch : ViewerWindow::Scaling::Integer);
-        {   // The widescreen patch draws 16:9; the window shows it so.
+        {   // An aspect ratio patch (16:9, 21:9...) draws the game wider; the window shows it so.
             const char* patches = std::getenv("BT2_GAME_PATCHES");
-            for (const GamePatch* patch : parseGamePatches(patches ? patches : "")) if (patch->name == "widescreen") viewer.setWidescreen(true);
+            for (const GamePatch* patch : parseGamePatches(patches ? patches : "")) if (patch->aspect_width) viewer.setAspect(patch->aspect_width, patch->aspect_height);
+            // BT2_PICTURE_LIMIT=<pictures a second> (the setting "Frame rate limit"): pictures beyond it are not shown.
+            if (const char* limit = std::getenv("BT2_PICTURE_LIMIT")) viewer.setPictureLimit(static_cast<unsigned>(std::stoul(limit)));
         }
         if (std::getenv("BT2_VIEWER_FULLSCREEN")) viewer.setLayout(2, true); // Tool runs: the player's fullscreen layout.
         struct ViewerHold {bool active;~ViewerHold(){if(active && viewer.opened())viewer.waitUntilClosed();}} viewer_hold{viewer_mode && !std::getenv("BT2_VIEWER_CLOSE")}; // BT2_VIEWER_CLOSE: the window closes with the run (automated runs with a window).
