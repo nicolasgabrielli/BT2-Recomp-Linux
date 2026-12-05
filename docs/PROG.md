@@ -72,8 +72,8 @@ film decoder's rounding.
 ## Latest
 
 - **2026-12-05: real ultrawide.** The aspect ratio "Screen" takes the display's own shape (such as 3440 x 1440), and the
-  fight's HUD keeps its proportions at the screen's edges instead of stretching ("HUD in proportion"); menus are still
-  stretched ([release plan](plans/launcher/LINUX_RELEASE_PLAN.md), "2c").
+  fight's HUD keeps its proportions at the screen's edges instead of stretching ("HUD in proportion"); menus, films and
+  loading screens are shown at 4:3 with side bars ([release plan](plans/launcher/LINUX_RELEASE_PLAN.md), "2c").
 - **2026-12-05: fights at 120 and 240 pictures a second.** The setting "Battle frame rate" (30, 60, 120, 240) draws 1, 3
   or 7 pictures between two of the fight's 30 frames a second, the fight itself unchanged; measured at 120 with every
   picture on time and at 240 with 97.5% ([release plan](plans/launcher/LINUX_RELEASE_PLAN.md), "2b").

@@ -67,7 +67,7 @@ int main() {
             check(labels(hub)==std::vector<std::string>{"Graphics","Controls","Sound","Game files"} && hub.first_look && hub.entries[0].card,"the settings as four cards");
             check(!menu_screens::settingsHub(group_host,e,[]{},false).entries[0].card,"in the in-game menu, a list");
             check(labels(menu_screens::graphics(group_host,e,[]{}))==std::vector<std::string>{"Fullscreen","HD textures","Resolution","Aspect ratio","Battle frame rate","Frame rate limit","More"},"graphics: the main choices");
-            check(labels(menu_screens::graphicsMore(group_host,e,[]{}))==std::vector<std::string>{"Window size","Integer scaling","VSync","Variable refresh rate","Low input lag","HUD in proportion","HD outline",
+            check(labels(menu_screens::graphicsMore(group_host,e,[]{}))==std::vector<std::string>{"Window size","Integer scaling","VSync","Variable refresh rate","Low input lag","HUD in proportion","Menus at 4:3","HD outline",
                   "Light depth of field","Button art","Frame rate display"},"the rest under More");
             // Fast loading is with the game's files, not fast forward; beam struggles by buttons with the controls.
             check(labels(menu_screens::gameFiles(e,[]{}))==std::vector<std::string>{"Fast loading","Quick start"},"game files in the in-game menu: fast loading and quick start");

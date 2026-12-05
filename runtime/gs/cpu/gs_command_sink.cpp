@@ -110,7 +110,7 @@ void GsCommandSink::run(std::span<const std::uint8_t> data,bool apply) {
         if((tag>>46)&1)write(0x00,(tag>>47)&0x7FF,apply); // PRE: PRIM from the tag.
         if(route_==Route::kick && apply) { // VU1's 3D: its frame is the scene's (hud_stretch).
             const unsigned ctx=drawContext(state.regs[0x00],state.regs[0x1A],state.regs[0x1B]);
-            if(sceneDraw(state.regs[0x47 + ctx],state.regs[0x4E + ctx]))scene_frame_=std::uint32_t(state.regs[0x4C + ctx]&0x1FF);
+            if(sceneDraw(state.regs[0x47 + ctx],state.regs[0x4E + ctx])) {scene_frame_=std::uint32_t(state.regs[0x4C + ctx]&0x1FF);++scene_draws;}
         }
         if(flg==0) {
             if(at+std::size_t(nloop)*nreg*16>data.size())throw std::runtime_error("GIF PACKED data exceeds transfer");

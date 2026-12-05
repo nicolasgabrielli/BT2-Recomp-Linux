@@ -225,6 +225,9 @@ inline MenuScreen graphicsMore(MenuHost& host,Settings& s,std::function<void()> 
     MenuEntry hud=toggle("HUD in proportion",s.hud_in_proportion,changed,"At a wider aspect ratio: the fight's gauges, portraits and radar keep their shape, at the screen's edges. Off: stretched with the picture. Applies at once.");
     hud.available=[&s]{return s.aspect!=0;};
     screen.entries.push_back(hud);
+    MenuEntry menus=toggle("Menus at 4:3",s.menus_four_three,changed,"At a wider aspect ratio: menus, films and loading screens at the game's own shape, with bars at the sides. Off: stretched to the screen. Applies at once.");
+    menus.available=[&s]{return s.aspect!=0;};
+    screen.entries.push_back(menus);
     MenuEntry outline=toggle("HD outline",s.hd_outline,changed,"Above 1x: the fighters' ink outline drawn at the full resolution, smooth instead of in the game's pixel steps. From the next start.");
     outline.available=[&s]{return s.super_sampling>1;};
     screen.entries.push_back(outline);
@@ -305,7 +308,7 @@ inline MenuScreen graphics(MenuHost& host,Settings& s,std::function<void()> chan
     limit.note="Pictures shown at most per second, to save power; the game keeps its own speed. None: every picture it draws. Applies at once.";
     screen.entries.push_back(limit);
     screen.entries.push_back(menuAction("More",[&host,&s,changed]{host.menu.open(graphicsMore(host,s,changed));},
-        "Window size, integer scaling, VSync, variable refresh, low input lag, HUD in proportion, HD outline, depth of field, button art, frame rate display."));
+        "Window size, integer scaling, VSync, variable refresh, low input lag, HUD in proportion, menus at 4:3, HD outline, depth of field, button art, frame rate display."));
     return screen;
 }
 // `files`: the launcher's disc and card entries, put first (the in-game menu has none).

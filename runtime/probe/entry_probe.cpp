@@ -121,6 +121,9 @@ const GamePatch* applied_aspect = nullptr;
 // The HUD's narrowing in fights (gs/cpu/hud_layout.h), as chosen; the sink takes it at each flip after a fight frame (a
 // frame that waited for the fight's step) and 1 after any other, so menus keep their 2D as the game draws it.
 float hud_stretch = 1;
+// "Menus at 4:3" (BT2_MENUS_STRETCHED=1 off): with a wider aspect ratio, pictures of frames without a 3D scene (menus,
+// films, loading screens) are shown at the game's own shape with bars at the sides.
+bool menus_game_shape = !std::getenv("BT2_MENUS_STRETCHED");
 // The HUD's narrowing for that shape (its width over 4:3's), or 1 for none or a stretched HUD.
 inline float hudStretch(const GamePatch* aspect, bool in_proportion) {
     return aspect && in_proportion ? float(double(aspect->aspect_width) * 3 / (double(aspect->aspect_height) * 4)) : 1.0f;
@@ -782,6 +785,7 @@ int main(int argc, char** argv) {
                     if (applied_aspect) applyGamePatch(runtime.memory(), *applied_aspect);
                     viewer.setAspect(s.aspect ? aspect_width : 0, s.aspect ? aspect_height : 0);
                     hud_stretch = hudStretch(applied_aspect, s.hud_in_proportion);
+                    menus_game_shape = s.menus_four_three;
                     if (in_between) in_between->hud_stretch = hud_stretch;
                 } catch (const std::exception& e) {std::cerr << "Aspect ratio: " << e.what() << std::endl;}
                 viewer.setPictureLimit(s.frame_limit);
@@ -870,6 +874,18 @@ int main(int argc, char** argv) {
             }
             runtime.on_display_flip = [&runtime, viewer_mode] {
                 const auto flip = runtime.gs_display_flips;
+                // Menus at 4:3: after three frames in a row without VU1's 3D scene the pictures take the game's shape; the
+                // first frame with it takes the wide shape back.
+                {
+                    static unsigned without_scene = 0;
+                    without_scene = runtime.gs_sink.scene_draws ? 0 : without_scene + 1;runtime.gs_sink.scene_draws = 0;
+                    const bool game_shape = menus_game_shape && applied_aspect && without_scene >= 3;
+                    static bool shown_game_shape = false;
+                    if (game_shape != shown_game_shape) {
+                        viewer.setGameShape(game_shape);shown_game_shape = game_shape;
+                        std::cerr << "Picture shape at flip " << flip << ": " << (game_shape ? "the game's (no 3D scene)" : "wide") << std::endl;
+                    }
+                }
                 if (const auto change = settings_changes.find(flip); change != settings_changes.end()) {
                     static std::string changed = (player ? player->settings : Settings{}).text();
                     changed += change->second;apply_picture_settings(Settings::parse(changed));

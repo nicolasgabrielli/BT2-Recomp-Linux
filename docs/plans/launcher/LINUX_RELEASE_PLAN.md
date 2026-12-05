@@ -18,7 +18,7 @@ recompiled code on paraLLEl-GS. Features are taken over by what they do for the 
 | A setup window: choose the disc image, it is checked, Play | The launcher's Play asks for the disc image the first time (the desktop's file dialog), checks it is SLUS-21441 and links it into `data`; `install.sh` puts the game in the applications menu | 1 |
 | Internal resolution 1x to 8x | "Resolution": 1x (640 x 448), 2x (1280 x 896), 4x (2560 x 1792), each also with smoother edges; changed while the game runs | 2, done |
 | 4:3, 16:9, 21:9 and wider, the fight not stretched | 4:3, 16:9, 16:10, 21:9, 32:9 and "Screen" (the display's own shape, 3440 x 1440 say): the fight and the story map wider, menus and the HUD stretched | 2, done |
-| Menus at their true shape (Widescreen, beta) or 4:3 with side bars | The fight's HUD in proportion at the screen's edges ("HUD in proportion", on); menus still stretched | 2c, HUD done |
+| Menus at their true shape (Widescreen, beta) or 4:3 with side bars | The fight's HUD in proportion at the screen's edges ("HUD in proportion", on); menus, films and loading screens at 4:3 with side bars ("Menus at 4:3", on) | 2c, done |
 | Frame rate meter | The setting "Frame rate display" | done before |
 | (FPS limit) | "Frame rate limit": 30, 60, 120, 144 or 240 pictures a second at most, or none; "VSync": auto, on, off | 2, done |
 | Smooth motion: 60, 120 or 240 pictures a second in fights | "Battle frame rate": 30, 60, 120 or 240 (1, 3 or 7 pictures between two frames), changed while the game runs | 2b, done |
@@ -158,8 +158,14 @@ At a wider shape the game's 2D (the fight's gauges and radar, the menus) is stre
   stripes over the picture; now left as they are). 60 fps check mode pixel-exact with the HUD narrowed (flips 700 and
   800); the Dueling menu identical with and without the setting; unit tests (`bt2-hud-layout-tests`); the battle run
   unchanged. The setting "HUD in proportion" (More, on by default; `BT2_HUD_STRETCHED=1` off) applies at once.
-- **Open:** menus (stretched; a choice of 4:3 with side bars needs the window to show a 4:3 picture within a wide one
-  without resizing); story mode's screens, super attacks and other fights' HUD elements not yet looked at.
+- **Menus at 4:3** (2026-12-05): a frame without VU1's 3D scene (no depth-tested, depth-written draw: menus, films,
+  loading screens) is shown at the game's own shape with bars at the sides after three such frames in a row, the wide
+  shape back at the first frame with a scene (the sink counts the scene's draws, `ViewerWindow::setGameShape` places the
+  picture; the window keeps its size). Each change is logged ("Picture shape at flip"). Checked: from the start into a
+  fight the game's shape from flip 3 and wide from the fight's first 3D at flip 76; the Dueling menu at the game's shape
+  throughout. Menus that draw 3D (a scene behind them) stay wide and stretched.
+- **Open:** story mode's screens, super attacks and other fights' HUD elements not yet looked at; Tenkaichi3Decomp's
+  third choice, menus at their true shape across the whole picture.
 
 ## Phase 3: the updater (2026-12-04)
 

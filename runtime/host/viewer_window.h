@@ -85,6 +85,9 @@ public:
         aspect_width_=width;aspect_height_=height;
         if(hwnd_)applyLayout();
     }
+    // The pictures shown at the game's own shape within the wider window (the setting "Menus at 4:3": menus, films and
+    // loading screens with bars at the sides); the window keeps its size.
+    void setGameShape(bool on) {game_shape_=on;}
     // Pictures of the game shown at most per second (the setting "Frame rate limit"; 0: every one).
     void setPictureLimit(unsigned per_second) {picture_limit_=per_second;}
     // The settings "VSync" and "Variable refresh rate" for the pictures shown on the GPU (WindowPresenter::setVsync).
@@ -162,7 +165,7 @@ public:
     }
 private:
     Scaling scaling_;HWND hwnd_=nullptr;bool closed_=false;DisplayFrame frame_;
-    unsigned scale_=2;bool fullscreen_=false;unsigned aspect_width_=0,aspect_height_=0;std::string title_,status_;
+    unsigned scale_=2;bool fullscreen_=false,game_shape_=false;unsigned aspect_width_=0,aspect_height_=0;std::string title_,status_;
     WindowPresenter* presenter_=nullptr;
     unsigned picture_limit_=0;std::chrono::steady_clock::time_point last_picture_{};
     std::string status_drawn_;DisplayFrame status_image_; // The status text as a picture, for the presenter.
@@ -172,15 +175,15 @@ private:
     // multiples of its shown size; otherwise (the whole screen, scaling off, or a picture larger than the
     // window) the largest size of its shown proportions that fits; centred.
     WindowPresenter::Rect placement(LONG client_width,LONG client_height,unsigned width,unsigned height) const {
-        const LONG shown_width=LONG(pictureWidth(width,height)),shown_height=LONG(height);
+        const LONG shown_width=LONG(shownWidth(width,height)),shown_height=LONG(height);
         // In widescreen the width of a multiple is 16:9 of its height, so a super-sampled picture
         // (1280 x 896) fills the same window as the game's (640 x 448) at half the multiple.
         const int scale=int(client_height/shown_height);
         int w,h;
-        if(scaling_==Scaling::Integer && !fullscreen_ && scale>=1 && LONG(pictureWidth(width,height))<=client_width) {
+        if(scaling_==Scaling::Integer && !fullscreen_ && scale>=1 && LONG(shownWidth(width,height))<=client_width) {
             int fitting=scale;
-            while(fitting>1 && LONG(pictureWidth(width*fitting,height*fitting))>client_width)--fitting;
-            w=int(pictureWidth(width*fitting,height*fitting));h=int(shown_height)*fitting;
+            while(fitting>1 && LONG(shownWidth(width*fitting,height*fitting))>client_width)--fitting;
+            w=int(shownWidth(width*fitting,height*fitting));h=int(shown_height)*fitting;
         } else if(std::int64_t(client_width)*shown_height<=std::int64_t(client_height)*shown_width) {
             w=std::max(1,int(client_width));h=std::max(1,int(std::int64_t(client_width)*shown_height/shown_width));
         } else {
@@ -220,6 +223,8 @@ private:
     }
     // The shown width of a picture: its own (one pixel for one pixel at scale 1), or 16:9 of its height.
     unsigned pictureWidth(unsigned width,unsigned height) const {return aspect_height_?(height*aspect_width_+aspect_height_/2)/aspect_height_:width;}
+    // Where it is placed: the game's own shape while setGameShape is on (the window keeps its size, bars at the sides).
+    unsigned shownWidth(unsigned width,unsigned height) const {return game_shape_?width:pictureWidth(width,height);}
     static unsigned nearestScale(LONG width,LONG height,LONG picture_width,LONG picture_height) {
         // The tighter of the two directions, rounded to the nearest whole number.
         const bool by_width=std::int64_t(width)*picture_height<=std::int64_t(height)*picture_width;

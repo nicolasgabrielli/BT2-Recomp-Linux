@@ -45,6 +45,7 @@ public:
     // game's 2D over the scene in DIRECT transfers is drawn narrower in a copy of the transfer, which is checked and handed
     // on in its place (gs/cpu/hud_layout.h); the game's own data is never changed.
     float hud_stretch=1;
+    unsigned scene_draws=0; // GIF tags of VU1's 3D scene (depth tested and written), counted until the caller clears it.
     void transferAll(std::span<const std::span<const std::uint8_t>> group);
     struct State {
         std::array<std::uint64_t,0x64> regs{};

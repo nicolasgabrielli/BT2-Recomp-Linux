@@ -517,6 +517,9 @@ Each of these is also a player setting in the launcher.
   `frame_limit`, `vsync`, `variable_refresh`; the settings file's names), each change over the one before. For
   checking the live changes in a test run ([release plan](../plans/launcher/LINUX_RELEASE_PLAN.md), "Applied while
   the game runs").
+- **`BT2_MENUS_STRETCHED=1`** (the setting "Menus at 4:3" off) stretches menus, films and loading screens to a wider
+  picture; by default frames without a 3D scene are shown at the game's shape with side bars ("Picture shape at flip"
+  in the log at each change).
 - **`BT2_HUD_STRETCHED=1`** (the setting "HUD in proportion" off) leaves the fight's HUD stretched with a wider picture;
   by default it is drawn at its own proportions at the screen's edges (`runtime/gs/cpu/hud_layout.*`).
 - **`BT2_GAME_PATCHES=<name>[,<name>]`** applies optional patches to the game after it is loaded
