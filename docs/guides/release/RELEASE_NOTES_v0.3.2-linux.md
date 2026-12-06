@@ -1,6 +1,7 @@
 # BT2 Recomp v0.3.2 for Linux
 
-Fights at 120 and 240 pictures a second, real ultrawide, and picture settings that take effect at once. **The game is
+Fights at 120 and 240 pictures a second, real ultrawide, 8x resolution, a fine outline, the game's effects as
+settings, the in-game menu over the running game, and picture settings that take effect at once. **The game is
 not included**: you need your own disc image of the USA version (SLUS-21441) as an `.iso` file.
 
 ## Updating
@@ -18,9 +19,9 @@ v0.3 is installed: unpack `BT2-Recomp-v0.3.2-linux-x64.tar.gz` and run `./instal
   shows about 27 ms later than at 30 with Low input lag; for the quickest response keep 30.
 - **Aspect ratio "Screen":** exactly your screen's shape, ultrawide included (3440 x 1440, 2560 x 1080 and others),
   besides 4:3, 16:9, 16:10, 21:9 and 32:9.
-- **HUD in proportion (beta, off by default):** at a wider shape the fight's gauges, portraits and radar keep their
-  shape at the screen's edges instead of being stretched. In story mode it can move text and the map's place names, so
-  it is off until it is made sure.
+- **HUD in proportion** (on): at a wider shape the fight's gauges, portraits, timer, radar, combo counter and the
+  attacks' names keep their shape at the screen's edges instead of being stretched. The HUD is found by the game code
+  that draws it, so story text and the story map stay as the game draws them.
 - **Menus at 4:3** (on): at a wider shape, menus, films and loading screens are shown at the game's own shape with bars
   at the sides instead of stretched.
 - **Settings as tabs**, like the Tenkaichi 3 port's: Video, Effects, Audio, Controls, UI and Misc; L1 and R1 (Q and E,
@@ -29,11 +30,20 @@ v0.3 is installed: unpack `BT2-Recomp-v0.3.2-linux-x64.tar.gz` and run `./instal
 - **Picture settings take effect at once** in the in-game menu (Escape, or the PS button), even in the middle of a
   fight: resolution, aspect ratio, battle frame rate, frame rate limit, VSync and variable refresh. In v0.3 they waited
   for the next start.
-- **Continuous HD outline:** above 1x the fighters' ink outline no longer breaks into dashes on level edges (shoulders,
-  the top of the hair): the game finds edges only between side-by-side pixels, and the outline now also follows those
-  above and below. "HD outline" (Effects): Continuous, As the game (the old look), or Off.
-- **Resolution** names what it draws: 1x (640 x 448), 2x (1280 x 896) or 4x (2560 x 1792), each also with smoother
-  edges. 4x needs fullscreen or a window taller than 896 pixels.
+- **A fine outline:** above 1x the fighters' ink outline is a thin, smooth dark line that follows them all around,
+  without the steps and dashes of the game's whole-pixel outline. "Outline" (Effects): Fine, Thick, As the game,
+  Original (the game's own look) or Off.
+- **The game's effects as settings**, as in the Tenkaichi 3 port (Effects): Distance blur (Original, Light, Off), Glare
+  (the bloom over bright parts) and Depth tint (the haze by distance). They apply at once.
+- **The in-game menu over the running game:** Escape (or the PS button) opens the menu over the game, which stays
+  visible and moving behind it, so a change of the picture or the effects shows at once. The game goes on without your
+  input: in a fight, pause it first with Start.
+- **Resolution** names what it draws: 1x (640 x 448), 2x (1280 x 896), 4x (2560 x 1792) or, new, 8x (5120 x 3584) for
+  ultrawide and 4K screens, each also with smoother edges. 4x needs fullscreen or a window taller than 896 pixels. 8x
+  works on AMD graphics cards (others draw 4x) and costs about five times 4x's work: fights at 30 pictures a second.
+- **Smooth 2D art** (on): above 1x the game's text, HUD, menus and portraits are drawn from their pictures made four
+  times as large on the graphics card, with diagonal edges smoothed instead of in pixel steps. It costs no measurable
+  time.
 
 ## Fixed
 
@@ -42,10 +52,11 @@ v0.3 is installed: unpack `BT2-Recomp-v0.3.2-linux-x64.tar.gz` and run `./instal
   card of its own, so a save seemed lost. Cards found next to another copy are copied there on its first start; a card
   with the same name and other saves is kept as "Card 1 (copy)", so nothing is lost or replaced.
 - Turning 60 fps battles on while the game ran could freeze it.
+- Above 1x, light blocks showed along the fighters' outline where they stand against the ground or dust.
 
 ## Known problems
 
-- With "HUD in proportion (beta)" on, story mode's dialogue text and the map's place names can be moved apart.
+- "HUD in proportion" has not yet been checked during super attacks' close-ups or in split-screen fights.
 - Menus that draw a 3D scene behind them stay wide and stretched.
 - As in v0.3: opening the router's port by UPnP for online battles is not on Linux yet (forward the UDP port by hand),
   and online battles between a Linux and a Windows PC do not connect. With 60 fps battles on, the destroyed Namek stage
