@@ -13,7 +13,13 @@ contexts at 8x. 4x: 143 pictures a second; 8x: 60 in lighter stretches, 30 in he
 of it. Then (afternoon): the stage kept super-sampled (`depth-shuffle`; it was 1x at every resolution), `alpha-fill` on
 and `dof-weight`'s Off shortcut; at most three tries back to 60. 4x: 143 a second with the sharp stage; 8x: 30. The
 alternatives to paraLLEl-GS researched: none in days (the smooth motion plan, 2026-12-06). Next, ranked: per-sample reads
-of the blur passes' upsampling; 32 samples as a checkerboard (go/no-go by measurement); FSR 1 as the fallback. How to measure: `work/perf/fight.sh <name> <samples> <battle fps> <frames> <env...>` (fullscreen,
+of the blur passes' upsampling; 32 samples as a checkerboard (go/no-go by measurement); FSR 1 as the fallback. A reviewer's notes on depth-shuffle to check first: a Z24
+depth word's reference is sampled when (ref & 0xFFFFFF) == 0xFFFFFF (the shader tests ~0, so it reads the resolved depth;
+consider writing the same byte from the resolved depth to every sample), the sampled counter should count Z24 that way
+and report both frame buffers (0x0 and 0xE00), and the depth buffer itself loses its samples after the shuffle (effects
+then depth-test once per game pixel). Designed but not built (2026-12-06 workflow): no replays on the second renderer
+(a paraLLEl-GS patch carrying registers, GIF paths, vertex queue and CLUT index with each kept state, then a picture
+decided per frame: 8x estimated 46-57 a second instead of 30), FSR 1 + SMAA in the window (Granite ships them, MIT). How to measure: `work/perf/fight.sh <name> <samples> <battle fps> <frames> <env...>` (fullscreen,
 the user's settings; it opens the game's window for 2 to 3 minutes). Gate on this PC: everything but the 24 PCSX2
 comparisons (their captures are not here) and the audio suite (needs `scipy`), as before; battle run `aeff76be1011da3b`.
 
