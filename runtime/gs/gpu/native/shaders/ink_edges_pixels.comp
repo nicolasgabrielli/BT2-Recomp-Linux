@@ -1,0 +1,65 @@
+#version 450
+// Native pass "ink-edges", step 0b (runtime/gs/gpu/native/ink_edges.cpp): a pixel is computed once (1) when every texel
+// of the ids its samples may read holds one id in all its samples, the same in all of them (step 0a), and its 16-bit
+// destination has one value in all its samples; otherwise per sample (0). Every sample of such a pixel reads the same ids
+// and destination, so step 1's result is the same for all of them: sample 0's.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, std430) readonly buffer GSMemory { uint words[]; };
+layout(set = 0, binding = 1, std430) buffer Scratch { uint scratch[]; };
+
+layout(push_constant) uniform Pass
+{
+	uvec2 origin;  // The area's first pixel.
+	uvec2 size;    // Pixels.
+	ivec2 lo;      // The texels read, from the pixel: lo to hi (in game pixels).
+	ivec2 hi;
+	uint window;   // Texels a row of step 0a's flags (the window starts at origin + lo).
+	uint texels;   // Step 0a's flags in the scratch buffer.
+	uint pixels;   // This step's flags.
+	uint block;    // The 16-bit buffer's block and width.
+	uint width;
+	uint plane16;  // Halfwords per plane of GS memory.
+	uint samples;
+	uint reference;
+} pass;
+
+uint ct16_half(uint block, uint width, uvec2 p)
+{
+	uint bx = (p.x & 63u) >> 4u, by = (p.y & 63u) >> 3u;
+	uint b = (by & 1u) | ((bx & 1u) << 1u) | ((by & 2u) << 1u) | ((bx & 2u) << 2u) | ((by & 4u) << 2u);
+	uint px = p.x & 15u, py = p.y & 7u;
+	uint pixel = ((px & 8u) >> 3u) | ((px & 1u) << 1u) | ((py & 1u) << 2u) | ((px & 2u) << 2u) | ((px & 4u) << 2u);
+	return ((block + ((p.y >> 6u) * width + (p.x >> 6u)) * 32u + b) * 128u + (py >> 1u) * 32u + pixel) & 0x1FFFFFu;
+}
+
+uint half_at(uint h)
+{
+	uint w = words[h >> 1u];
+	return (h & 1u) != 0u ? w >> 16u : w & 0xFFFFu;
+}
+
+void main()
+{
+	uvec2 local = gl_GlobalInvocationID.xy;
+	if (any(greaterThanEqual(local, pass.size)))
+		return;
+	bool once = true;
+	uint h = ct16_half(pass.block, pass.width, pass.origin + local);
+	if (pass.samples > 1u && pass.reference != 0u && half_at(h + pass.plane16) == 0xFFFFu)
+	{
+		uint first = half_at(h + 2u * pass.plane16);
+		for (uint s = 1u; s < pass.samples && once; s++)
+			once = half_at(h + (s + 2u) * pass.plane16) == first;
+	}
+	uint id = 0u;
+	for (int dy = pass.lo.y; dy <= pass.hi.y && once; dy++)
+		for (int dx = pass.lo.x; dx <= pass.hi.x && once; dx++)
+		{
+			uvec2 w = uvec2(ivec2(local) + ivec2(dx, dy) - pass.lo);
+			uint f = scratch[pass.texels + w.y * pass.window + w.x];
+			once = f != 0u && (id == 0u || f == id);
+			id = f;
+		}
+	scratch[pass.pixels + local.y * pass.size.x + local.x] = once ? 1u : 0u;
+}

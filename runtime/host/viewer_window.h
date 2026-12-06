@@ -115,6 +115,13 @@ public:
         if(hwnd_ && GetMonitorInfoA(MonitorFromWindow(hwnd_,MONITOR_DEFAULTTONEAREST),&monitor)) {width=monitor.rcMonitor.right-monitor.rcMonitor.left;height=monitor.rcMonitor.bottom-monitor.rcMonitor.top;}
         return {unsigned(width),unsigned(height)};
     }
+    // The refresh rate of the screen the window is on, in whole hertz (0 when unknown; Windows gives 59 for 59.94).
+    unsigned screenRefresh() const {
+        MONITORINFOEXA monitor{};monitor.cbSize=sizeof monitor;
+        DEVMODEA mode{};mode.dmSize=sizeof mode;
+        const char* device=hwnd_ && GetMonitorInfoA(MonitorFromWindow(hwnd_,MONITOR_DEFAULTTONEAREST),&monitor)?monitor.szDevice:nullptr;
+        return EnumDisplaySettingsA(device,ENUM_CURRENT_SETTINGS,&mode) && mode.dmDisplayFrequency>1?unsigned(mode.dmDisplayFrequency):0;
+    }
     // The window's size as a multiple of 640 x 448, or the whole screen without a border.
     void setLayout(unsigned scale,bool fullscreen) {
         if(scale==scale_ && fullscreen==fullscreen_)return;

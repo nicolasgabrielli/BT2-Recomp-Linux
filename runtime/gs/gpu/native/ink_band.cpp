@@ -93,7 +93,7 @@ bool inkBand(const NativeRenderPass& pass,NativeContext& context) {
         const FillPush push{{std::uint32_t(lo_x),std::uint32_t(lo_y)},{width,height},frame.FBP*32u,frame.FBW,gs.get_vram_size()/4u,0u,
                             samples,pass.super_sample_reference?1u:0u};
         auto* program=nativeComputeProgram(context.device,alpha_fill_spv,1,sizeof push);
-        gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
+        recordNative(context,"ink-band (its alpha fill)",[&](Vulkan::CommandBuffer& cmd) {
             cmd.set_program(program);
             cmd.set_storage_buffer(0,0,gs.get_vram_buffer());
             cmd.push_constants(&push,0,sizeof push);
@@ -104,7 +104,7 @@ bool inkBand(const NativeRenderPass& pass,NativeContext& context) {
     const BandPush push{{std::uint32_t(lo_x),std::uint32_t(lo_y)},{width,height},frame.FBP*32u,frame.FBW,edges.TBP0,edges.TBW,
                         gs.get_vram_size()/4u,samples,band_strength};
     auto* program=nativeComputeProgram(context.device,ink_band_spv,1,sizeof push);
-    gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
+    recordNative(context,"ink-band",[&](Vulkan::CommandBuffer& cmd) {
         cmd.set_program(program);
         cmd.set_storage_buffer(0,0,gs.get_vram_buffer());
         cmd.push_constants(&push,0,sizeof push);

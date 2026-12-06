@@ -149,4 +149,5 @@ GpuGsMirror::~GpuGsMirror() {
     if(const auto hd=gpu_.hdTextureSummary();!hd.empty())std::cerr<<hd<<std::endl;
     if(const auto native=gpu_.nativePassSummary();!native.empty())std::cerr<<native<<std::endl;
     if(const auto times=gpu_.timestampSummary();!times.empty())std::cerr<<times<<std::endl;
+    if(const auto intervals=gpu_.intervalSummary();!intervals.empty())std::cerr<<intervals<<std::endl;
 }

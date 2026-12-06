@@ -727,7 +727,12 @@ and the [performance findings](../reference/PERFORMANCE_FINDINGS.md) for what wa
 - **`BT2_GPU_TIMESTAMPS=1`** times the renderer's work on the graphics card by stage and prints the milliseconds per
   frame at the end (a card at low clocks shows longer times for the same work). The native passes are a stage of their
   own. Granite's report at the end names each render pass's shading by kind
-  (`shading fb <FBP> psm <PSM> x<samples> [textured] [blended] prims <n>+`). To measure one stretch of a fight, make two
+  (`shading fb <FBP> psm <PSM> x<samples> [textured] [blended] prims <n>+`), and also times the state copies of the
+  in-between pictures (`state kept (keepState)`, `state taken (takeState)`), each window picture (main and in-between)
+  and each native pass by name (`native ink-edges` ...), in milliseconds each; with in-between pictures the second
+  renderer's stages are printed per picture too (`GPU time per in-between picture`).
+- **`BT2_INK_EDGES_ONCE=0`** makes the native pass ink-edges compute every sample of every pixel, as before 2026-12-06,
+  instead of once for pixels whose samples all read one id (to compare: GS memory hashes equal). To measure one stretch of a fight, make two
   runs to its start and its end, scale each run's numbers so they add up to its shading total, and subtract.
 - **`BT2_GPU_PASS_TIMES=<file>`** (turns timestamps on) writes one line per render pass and per native pass: the flip,
   its GPU milliseconds and its kind, so costly passes can be found and recorded with `BT2_GIF_DUMP`.

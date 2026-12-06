@@ -67,7 +67,7 @@ bool alphaFill(const NativeRenderPass& pass,NativeContext& context) {
               inst.fb.frame.desc.FBP*32u,inst.fb.frame.desc.FBW,gs.get_vram_size()/4u,(alpha|fba)&0xFFu,
               1u<<(inst.sampling_rate_x_log2+inst.sampling_rate_y_log2),pass.super_sample_reference?1u:0u};
     auto* program=nativeComputeProgram(context.device,alpha_fill_spv,1,sizeof push);
-    gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
+    recordNative(context,"alpha-fill",[&](Vulkan::CommandBuffer& cmd) {
         cmd.set_program(program);
         cmd.set_storage_buffer(0,0,gs.get_vram_buffer());
         cmd.push_constants(&push,0,sizeof push);

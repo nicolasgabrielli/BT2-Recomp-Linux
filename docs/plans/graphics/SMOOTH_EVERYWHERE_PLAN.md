@@ -94,3 +94,39 @@ claim checked against the source by a second reader. Its port code is AGPL-3.0-o
    mode exact; the battle run unchanged.
 
 Each step is measured before and after; the record goes under each step as it is done.
+
+## 2026-12-06: the frame rate the GPU gets, and cheaper pictures
+
+The user dropped the native renderer the same day and asked to "optimize what we have" within about two days, and to
+let the game "run at the frame rate it gets" (no fixed steps). Measured first with GPU timestamps (`BT2_GPU_TIMESTAMPS`,
+now also for the second renderer, the state copies and the window's pictures), the CPU fight fullscreen at 21:9 on the
+3,440 x 1,440, 175 Hz display, the setting 240:
+- **8x:** the main picture 19.9 ms of GPU a frame (shading 10.9, native passes 7.0) and 2.0 ms keeping the state; an
+  in-between picture costs as much as a main one (it draws the whole frame again), so not one fit: the governor went to
+  30 at flip 154 and stayed there.
+- **4x:** main 4.7 ms; an in-between picture 4.5 ms of the second renderer, 0.55 ms taking the state, 0.28 ms the window;
+  114 pictures a second shown (median of 2 s windows, 85 to 168), gaps of 13 ms (p90) and 22 ms (p99).
+
+Done:
+1. **State copies of half the GS buffer** (`copyBuffers`): the upper half is paraLLEl-GS's shadow, filled right before
+   each read, so a kept slot is half the buffer and freed when the pictures stop (`dropKeptStates`). 0.55 to 0.29 ms
+   per copy at 4x, 1.9 to about 1 ms at 8x. 60 fps check mode exact at flips 500, 900 and 1,100 at 4x.
+2. **In-between pictures where the GPU can show them** (`InBetweenFrames::drawOthers`): after a frame's first, each
+   picture is drawn when the GPU has finished the last, placed at the t when it can be shown (after the window's main
+   picture, `GpuWindowPresenter::lastMainPresent`), never closer than a step (1/(count+1)) to the one before, instead of
+   fixed places of which the missed ones left gaps.
+3. **The governor both ways:** it steps down one count at a time (from above 4 to 4), and back up after 256 fight
+   flips with the GPU on time (it stayed lowered for the session before).
+4. **No more pictures than the display shows:** with VSync on or auto, the count is capped at refresh / 30 - 1 (175 Hz:
+   4 a frame, 150 a second; `ViewerWindow::screenRefresh`).
+5. **ink-edges computed once where every sample reads one id** (steps 0a and 0b, `ink_edges_texels.comp`,
+   `ink_edges_pixels.comp`): 3.95 to 0.33 ms a frame at 8x. **ink-band** skips the edge weights of a pixel with no edge
+   in it or beside it: 0.96 to 0.29 ms. At 8x the native passes went from 5.3 to 1.4 ms and the frame from 15.1 to
+   11.2 ms (headless, 1,000 flips); GS memory hashes equal to every-sample computing after all 1,000 flips, pictures equal.
+
+Results, fullscreen at 21:9: **4x and 240** (capped to 150 by the 175 Hz display): 135 pictures a second (106 to 148),
+gaps 9.8 ms (p90) and 15 ms (p99); the window dropped 153 pictures late (was 1,299). **8x** (with all of the above): about
+60 pictures a second from flip 156 to 750, then the video memory
+reached 15.7 of the card's 16 GB (5.8 GB without in-between pictures: each picture makes its 65-layer textures again),
+the GPU fell behind and the pictures were turned off for the session. Next: the governor watching video memory, a rest
+with retries instead of turning off, then the glow (1 ms a run at 8x).

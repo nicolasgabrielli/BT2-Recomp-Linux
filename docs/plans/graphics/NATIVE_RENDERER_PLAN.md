@@ -1,5 +1,12 @@
 # Native renderer: the GS on the GPU's rasterizer, toward 240 pictures a second
 
+**Stopped by the user on 2026-12-06** ("it no longer applies, we only optimize what we have"), after hearing it would
+take 30 to 50 passes: smooth motion is made by cheaper paraLLEl-GS pictures instead
+([smooth motion plan](SMOOTH_EVERYWHERE_PLAN.md), 2026-12-06). What was done of stage 2 stays behind `BT2_GS_DRAW_LIST`
+(nothing runs without it): the GS front end and frame record in `runtime/gs/drawlist/` (`b09b972`), `check` with 0
+register differences against the command sink over the CPU fight, story episode 0 and the battle run, draw and kick
+counts equal `gif_dump_draws.py`'s, 0.97 ms a fight frame. The plan below is kept as it was written.
+
 The user decided on 2026-12-06 that BT2-Recomp gets a native renderer like the Tenkaichi 3 port's. The GPU's own rasterizer draws the GS primitives the game sends, and the VU1 vertex programs run on the GPU. The aim is smooth motion up to 240 pictures a second at high resolution. paraLLEl-GS stays the default renderer and the reference while the native renderer is built beside it. It is replaced only by the user's decision (stages 11 and 12).
 
 Three written proposals were reviewed for game-visible exactness, for the 240 goal and for delivery risk. This plan follows the one scored best overall: a GS-level hardware renderer behind the command sink, with GS memory kept as a 1x plane in GS layout and scaled surfaces as views of it. It takes these parts from the others:

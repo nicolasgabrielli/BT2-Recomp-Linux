@@ -130,6 +130,7 @@ inline bool paced() {
 // last frame. Cleared when the in-between pictures start or a picture setting changes.
 std::uint32_t gpu_behind = 0;
 unsigned gpu_counted = 0;
+unsigned gpu_clean = 0; // Fight flips in a row at which the GPU had finished the last frame: the rate steps back up after 256.
 }
 
 // The aspect ratio patch in the game's memory (the start's BT2_GAME_PATCHES, then the in-game menu's), taken off again when
@@ -753,18 +754,18 @@ int main(int argc, char** argv) {
                     ++in_between->shown;
                     if (player) player->shown();
                 };
-                // On the in-between thread: the k-th of a frame's `count` pictures to the presenter k/(count + 1) of a frame
-                // after its flip's own (a field with one), unless a later flip's picture went out first (never out of order)
-                // or they do not keep up. With more than one, a picture that would go out more than half an interval late
-                // is left out by the presenter.
+                // On the in-between thread: a picture at t between its job's two frames to the presenter t of a frame after
+                // its flip's own (a field with one), unless a later flip's picture went out first (never out of order) or they
+                // do not keep up. With more than one a frame, a picture that would go out more than half a step late is left
+                // out by the presenter.
                 // It holds its own object: the global is null already while the object, turned off, finishes its thread.
-                in_between->on_picture = [self = in_between.get()](std::uint64_t job, unsigned k, unsigned count) {
+                in_between->on_picture = [self = in_between.get()](std::uint64_t job, double t, double step) {
                     if (!sixty_fps::direct || !sixty_fps::keeping_up) return;
                     if (sixty_fps::shown_main_flip != sixty_fps::job_flip[job % sixty_fps::job_flip.size()]) return;
                     using Duration = std::chrono::steady_clock::duration;
-                    const double interval = 2 * FramePacer::field_seconds / double(count + 1);
-                    const auto after = std::chrono::duration_cast<Duration>(std::chrono::duration<double>(interval * k));
-                    const auto late = count > 1 ? std::chrono::duration_cast<Duration>(std::chrono::duration<double>(interval / 2)) : Duration::max();
+                    const double frame = 2 * FramePacer::field_seconds;
+                    const auto after = std::chrono::duration_cast<Duration>(std::chrono::duration<double>(frame * t));
+                    const auto late = step < 0.5 ? std::chrono::duration_cast<Duration>(std::chrono::duration<double>(frame * step / 2)) : Duration::max();
                     if (gpu_mirror.presentPictureOf(self->renderer(), after, late)) {++self->shown;++sixty_fps::direct_shown;}
                 };
                 in_between->pictures = pictures;
@@ -778,6 +779,7 @@ int main(int argc, char** argv) {
                 runtime.take_vif1_transfer = nullptr;runtime.gs_sink.on_input = nullptr;
                 gpu_mirror.showPictureOf(nullptr); // The window no longer shows its pictures before they go.
                 in_between_started = false;delayed_main = {};in_between.reset();
+                gpu_mirror.dropKeptStates(); // No second renderer takes them now; the next start keeps states again.
                 std::cerr << "60 fps battles: off at flip " << runtime.gs_display_flips << std::endl;
             };
             if (const char* rate = std::getenv("BT2_BATTLE_FPS")) {
@@ -827,7 +829,11 @@ int main(int argc, char** argv) {
                 effectSettings().glare = s.glare;
                 effectSettings().depth_tint = s.depth_tint;
                 try {
-                    const unsigned fitting = s.battle_fps > 30 ? sixty_fps::picturesFor(s.battle_fps, s.frame_limit) : 0;
+                    unsigned fitting = s.battle_fps > 30 ? sixty_fps::picturesFor(s.battle_fps, s.frame_limit) : 0;
+                    // Unless VSync is off, the window shows no more pictures a second than the display refreshes: the rest
+                    // would be drawn for nothing (a 175 Hz display shows 4 a frame, 150 a second, of the 240 setting's 7).
+                    if (fitting > 1 && s.vsync != 2 && std::getenv("BT2_VIEWER"))
+                        if (const unsigned hz = viewer.screenRefresh(); hz >= 60) fitting = std::min(fitting, hz / 30 - 1);
                     const bool smooth = fitting > 0;
                     if (smooth) sixty_fps::pictures = fitting;
                     // Between 60 and 120 or 240 the second renderer changes queue: it is made again.
@@ -964,17 +970,27 @@ int main(int argc, char** argv) {
                 // The graphics card's pace in a fight with in-between pictures: at a flip whose last frame the GPU has not
                 // finished yet (GpuGsMirror::gpuPassedPoint) pictures are queuing up on it, and the game itself soon waits
                 // for them (a fight at 8x and 240 ran at half speed and filled the video memory, 2026-12-05). 8 such flips
-                // in the last 32 lower the battle frame rate a step for the session (240, 120, 60, then 30), said in the
-                // log; a picture setting changed starts again from the setting.
+                // in the last 32 lower the most in-between pictures a frame a step (to 4, then one less each time: 150, 120,
+                // 90, 60 a second), and below one turn them off for the session (30), said in the log. 256 fight flips in a
+                // row with the GPU on time raise it a step again, up to the setting's (before 2026-12-06 a heavy moment
+                // lowered it for the rest of the session). A picture setting changed starts again from the setting.
                 if (in_between && !exact_in_between && sixty_fps::paced() && !(pacer && pacer->freeRun())) {
-                    sixty_fps::gpu_behind = (sixty_fps::gpu_behind << 1) | (gpu_mirror.gpuPassedPoint() ? 0u : 1u);
+                    const bool behind = !gpu_mirror.gpuPassedPoint();
+                    sixty_fps::gpu_behind = (sixty_fps::gpu_behind << 1) | (behind ? 1u : 0u);
+                    sixty_fps::gpu_clean = behind ? 0 : sixty_fps::gpu_clean + 1;
                     if (++sixty_fps::gpu_counted >= 32 && std::popcount(sixty_fps::gpu_behind) >= 8) {
-                        sixty_fps::gpu_behind = 0;sixty_fps::gpu_counted = 0;
-                        const unsigned from = in_between->pictures, to = from == 7 ? 3 : from == 3 ? 1 : 0;
+                        sixty_fps::gpu_behind = 0;sixty_fps::gpu_counted = 0;sixty_fps::gpu_clean = 0;
+                        const unsigned from = in_between->pictures, to = from > 4 ? 4 : from - 1;
                         std::cerr << "Battle frame rate lowered at flip " << flip << " from " << 30 * (from + 1) << " to " << 30 * (to + 1)
                                   << " fps: the graphics card did not finish the fight's frames in time" << std::endl;
                         if (to) in_between->pictures = to;
                         else stop_sixty_fps();
+                    } else if (sixty_fps::gpu_clean >= 256 && in_between->pictures < sixty_fps::pictures) {
+                        sixty_fps::gpu_clean = 0;
+                        const unsigned from = in_between->pictures;
+                        in_between->pictures = from + 1;
+                        std::cerr << "Battle frame rate raised at flip " << flip << " from " << 30 * (from + 1) << " to " << 30 * (from + 2)
+                                  << " fps: the graphics card kept up" << std::endl;
                     }
                 }
                 if (in_between) try {if (exact_in_between) in_between_ready = in_between->wait();else in_between->keepPace();} catch (const std::exception& e) {stop_in_between(e);}

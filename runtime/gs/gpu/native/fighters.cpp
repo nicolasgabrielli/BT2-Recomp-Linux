@@ -246,7 +246,7 @@ bool fighters(const NativeRenderPass& pass,NativeContext& context) {
     memory.area[0]=std::uint32_t(lo_x);memory.area[1]=std::uint32_t(lo_y);memory.area[2]=side;memory.area[3]=pass.super_sample_reference?1u:0u;
     memory.buffers[0]=frame.FBP*32u;memory.buffers[1]=frame.FBW;memory.buffers[2]=zbuf.ZBP*32u;memory.buffers[3]=frame.FBW;
     memory.memory[0]=gs.get_vram_size()/4u;memory.memory[1]=width;memory.memory[2]=height;
-    gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
+    recordNative(context,"fighters",[&](Vulkan::CommandBuffer& cmd) {
         auto& colour=*images.colour;auto& depth=*images.depth;
         // GS memory as earlier work left it, read by the load pass's fragments.
         cmd.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,VK_ACCESS_2_MEMORY_WRITE_BIT,VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_READ_BIT);

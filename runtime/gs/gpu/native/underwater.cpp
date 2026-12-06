@@ -104,7 +104,7 @@ bool underwater(const NativeRenderPass& pass,NativeContext& context) {
     Push push{frame.FBP*32u,frame.FBW,gs.get_vram_size()/4u,side,{width,height},0,std::uint32_t(triangles.size()),
               {float(copyWidth),float(copyRows)},colour,0};
     auto* program=nativeComputeProgram(device,underwater_spv,3,sizeof push);
-    gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
+    recordNative(context,"underwater",[&](Vulkan::CommandBuffer& cmd) {
         cmd.set_program(program);
         cmd.set_storage_buffer(0,0,gs.get_vram_buffer());
         cmd.set_storage_buffer(0,1,source);

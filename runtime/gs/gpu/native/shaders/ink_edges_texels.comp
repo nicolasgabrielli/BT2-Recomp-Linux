@@ -1,0 +1,49 @@
+#version 450
+// Native pass "ink-edges", step 0a (runtime/gs/gpu/native/ink_edges.cpp): for each texel of the ids any sample of the area
+// may read, whether all its samples hold the same id, and which (0x100 | id), or 0 where they differ. Step 0b marks the
+// pixels whose every sample then reads one id, so step 1 computes them once.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, std430) readonly buffer GSMemory { uint words[]; };
+layout(set = 0, binding = 1, std430) buffer Scratch { uint scratch[]; };
+
+layout(push_constant) uniform Pass
+{
+	ivec2 origin; // The window's first texel (before the texture's wrap).
+	uvec2 size;   // Texels.
+	uint block;   // The ids' block and width.
+	uint width;
+	uvec2 mask;   // Texture width - 1, height - 1.
+	uint plane;   // Words per plane of GS memory.
+	uint samples;
+	uint reference; // Non-zero: GS memory has super-sample planes.
+	uint at;        // The flags' first word in the scratch buffer.
+} pass;
+
+uint ct32_word(uint block, uint width, uvec2 p)
+{
+	uint bx = (p.x & 63u) >> 3u, by = (p.y & 31u) >> 3u;
+	uint b = (bx & 1u) | ((by & 1u) << 1u) | ((bx & 2u) << 1u) | ((by & 2u) << 2u) | ((bx & 4u) << 2u);
+	uint px = p.x & 7u, py = p.y & 7u;
+	uint pixel = (px & 1u) | ((py & 1u) << 1u) | ((px & 6u) << 1u) | ((py & 6u) << 3u);
+	return (block * 64u + ((p.y >> 5u) * width + (p.x >> 6u)) * 2048u + b * 64u + pixel) & 0xFFFFFu;
+}
+
+void main()
+{
+	uvec2 w = gl_GlobalInvocationID.xy;
+	if (any(greaterThanEqual(w, pass.size)))
+		return;
+	// As step 1 reads a texel (id_at): the texture's wrap, then the sample's byte where the reference says samples.
+	uvec2 texel = uvec2(pass.origin + ivec2(w)) & pass.mask;
+	uint i = ct32_word(pass.block, pass.width, texel);
+	uint id = words[i] >> 24u;
+	bool same = true;
+	if (pass.samples > 1u && pass.reference != 0u && (words[i + pass.plane] >> 24u) == 0xFFu)
+	{
+		id = words[i + 2u * pass.plane] >> 24u;
+		for (uint s = 1u; s < pass.samples && same; s++)
+			same = (words[i + (s + 2u) * pass.plane] >> 24u) == id;
+	}
+	scratch[pass.at + w.y * pass.size.x + w.x] = same ? (0x100u | id) : 0u;
+}

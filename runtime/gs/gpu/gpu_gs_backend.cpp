@@ -45,6 +45,7 @@ struct GpuGsBackend::State {
     std::unique_ptr<NativePasses> native; // After the GS: unhooked first.
     std::shared_ptr<HdTexturePack> pack; // After the GS: destroyed first. Shared with a second renderer on the device.
     bool high_resolution=false,timestamps=false;unsigned scanouts=0;
+    bool second=false;unsigned vsyncs=0; // initShared's renderer, which never ends a frame: its pictures (vsync) count instead.
     unsigned samples=1; // Super-sampling now (init, setSuperSampling): which part of GS memory a state copy moves.
     std::atomic<unsigned> scanout_scale{2}; // setScanoutScale.
     Vulkan::ImageHandle picture; // The last scanout.
@@ -235,7 +236,7 @@ void GpuGsBackend::initShared(GpuGsBackend& primary,unsigned super_sampling,bool
     options.compute_queue=!graphics_queue && !std::getenv("BT2_IN_BETWEEN_GRAPHICS_QUEUE") && !nativePassEnabled("fighters");
     if(options.compute_queue)state->queue=Vulkan::CommandBuffer::Type::AsyncCompute;
     if(!state->gs.init(state->device.get(),options))throw std::runtime_error("GPU GS: paraLLEl-GS initialization failed (second renderer)");
-    state->samples=drawnSamples(state->gs,super_sampling);state->high_resolution=state->samples>=4;
+    state->samples=drawnSamples(state->gs,super_sampling);state->high_resolution=state->samples>=4;state->second=true;
     upscaleTextures(*state);
     // Its flushes only submit: the primary moves the shared device to its next frame context, so this
     // renderer can flush while the primary's frame is open.
@@ -313,24 +314,35 @@ std::span<const std::uint32_t> GpuGsBackend::readVram() {
 }
 
 namespace {
-// A copy between buffers of equal size on `queue`, ordered after all earlier work on it and before all later, and
-// after `wait` (a semaphore of work on another queue; may be empty). Returns a semaphore of its end.
-// `vram_used`: of the GS memory buffer (the first copy) only that much of each half: paraLLEl-GS keeps GS memory in 4 MB
-// slices (single-rate, reference, one per sample) and the same slices again in its second half (a shadow copy). The
-// buffer is made for 16 samples (dynamic super-sampling), so at lower resolutions most of it is unused.
+// BT2_GPU_TIMESTAMPS=1: the state copies are also timed on the GPU, as named intervals (intervalSummary).
+bool gpuIntervals() {static const bool on=std::getenv("BT2_GPU_TIMESTAMPS")!=nullptr;return on;}
+// A copy between buffers on `queue`, ordered after all earlier work on it and before all later, and after `wait` (a
+// semaphore of work on another queue; may be empty). Returns a semaphore of its end.
+// `vram_used`: of the GS memory buffer (the first copy) only that much: paraLLEl-GS keeps GS memory in 4 MB slices
+// (single-rate, reference, one per sample) and the same slices again in its second half, a shadow it fills itself right
+// before each read (the marked pages before a copy that reads them, a depth's slices before shading that reads them as a
+// texture), so a state needs only the first half: a kept slot is half the buffer. The buffer is made for 16 samples
+// (dynamic super-sampling), or 64, so at lower resolutions most of it is unused. The other copies are of equal sizes.
 Vulkan::Semaphore copyBuffers(Vulkan::Device& device,Vulkan::CommandBuffer::Type queue,Vulkan::Semaphore wait,
-                              std::initializer_list<std::pair<const Vulkan::Buffer*,const Vulkan::Buffer*>> copies,VkDeviceSize vram_used) {
+                              std::initializer_list<std::pair<const Vulkan::Buffer*,const Vulkan::Buffer*>> copies,VkDeviceSize vram_used,const char* tag) {
     auto cmd=device.request_command_buffer(queue);
     cmd->barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,VK_ACCESS_2_MEMORY_READ_BIT|VK_ACCESS_2_MEMORY_WRITE_BIT,
         VK_PIPELINE_STAGE_2_COPY_BIT,VK_ACCESS_2_TRANSFER_READ_BIT|VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    Vulkan::QueryPoolHandle started;
+    if(gpuIntervals())started=cmd->write_timestamp(VK_PIPELINE_STAGE_2_COPY_BIT);
     bool first=true;
     for(const auto& [to,from]:copies) {
         const VkDeviceSize size=to->get_create_info().size;
-        if(size!=from->get_create_info().size)throw std::runtime_error("GPU GS: state copy between buffers of different sizes");
-        if(first && vram_used*2<=size) {cmd->copy_buffer(*to,0,*from,0,vram_used);cmd->copy_buffer(*to,size/2,*from,size/2,vram_used);}
-        else cmd->copy_buffer(*to,*from);
+        if(first) {
+            if(vram_used>size || vram_used>from->get_create_info().size)throw std::runtime_error("GPU GS: state copy larger than its buffers");
+            cmd->copy_buffer(*to,0,*from,0,vram_used);
+        } else {
+            if(size!=from->get_create_info().size)throw std::runtime_error("GPU GS: state copy between buffers of different sizes");
+            cmd->copy_buffer(*to,*from);
+        }
         first=false;
     }
+    if(started)device.register_time_interval("GPU",std::move(started),cmd->write_timestamp(VK_PIPELINE_STAGE_2_COPY_BIT),tag);
     cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,
         VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,VK_ACCESS_2_MEMORY_READ_BIT|VK_ACCESS_2_MEMORY_WRITE_BIT);
     Vulkan::Semaphore done;
@@ -347,10 +359,10 @@ void GpuGsBackend::keepState(unsigned slot) {
     if(!k.vram) {
         Vulkan::BufferCreateInfo info{};info.domain=Vulkan::BufferDomain::Device;
         info.usage=VK_BUFFER_USAGE_TRANSFER_SRC_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-        info.size=vram.get_create_info().size;k.vram=s.device->create_buffer(info);
+        info.size=vram.get_create_info().size/2;k.vram=s.device->create_buffer(info); // The first half (copyBuffers).
         info.size=clut.get_create_info().size;k.clut=s.device->create_buffer(info);
     }
-    k.written=copyBuffers(*s.device,s.queue,std::move(k.read),{{k.vram.get(),&vram},{k.clut.get(),&clut}},VkDeviceSize(s.gs.get_vram_size())*(s.samples>1?2+s.samples:1));
+    k.written=copyBuffers(*s.device,s.queue,std::move(k.read),{{k.vram.get(),&vram},{k.clut.get(),&clut}},VkDeviceSize(s.gs.get_vram_size())*(s.samples>1?2+s.samples:1),"state kept (keepState)");
 }
 
 void GpuGsBackend::takeState(const GpuGsBackend& primary,unsigned slot) {
@@ -362,9 +374,14 @@ void GpuGsBackend::takeState(const GpuGsBackend& primary,unsigned slot) {
         auto& k=p.kept.at(slot);
         if(!k.vram)throw std::runtime_error("GPU GS: no kept state in that slot");
         // A slot taken again waits for nothing new: the queue waited for its copy the first time.
-        k.read=copyBuffers(*s.device,s.queue,std::move(k.written),{{&s.gs.get_vram_buffer(),k.vram.get()},{&s.gs.get_clut_buffer(),k.clut.get()}},VkDeviceSize(s.gs.get_vram_size())*(s.samples>1?2+s.samples:1));
+        k.read=copyBuffers(*s.device,s.queue,std::move(k.written),{{&s.gs.get_vram_buffer(),k.vram.get()},{&s.gs.get_clut_buffer(),k.clut.get()}},VkDeviceSize(s.gs.get_vram_size())*(s.samples>1?2+s.samples:1),"state taken (takeState)");
     }
     s.gs.invalidate_vram();
+}
+
+void GpuGsBackend::dropKeptStates() {
+    std::lock_guard guard(state_->kept_lock);
+    for(auto& k:state_->kept)k=State::Kept{};
 }
 
 void GpuGsBackend::readFifo(std::span<std::uint8_t> out) {
@@ -526,6 +543,7 @@ std::pair<unsigned,unsigned> GpuGsBackend::vsync(unsigned field) {
     info.force_progressive=true;info.anti_blur=true;info.high_resolution_scanout=state_->high_resolution;
     info.quad_resolution_scanout=state_->scanout_scale>=4;info.octo_resolution_scanout=state_->scanout_scale>=8;
     const auto result=state_->gs.vsync(info);
+    ++state_->vsyncs;
     state_->picture=result.image;
     if(!result.image)return {0,0};
     return {result.image->get_width(),result.image->get_height()};
@@ -636,6 +654,7 @@ bool GpuGsBackend::presentPictureOf(const GpuGsBackend& source,std::chrono::stea
     return state_->presenter && source.state_->picture && state_->presenter->showPicture(source.state_->picture,after,late);
 }
 unsigned GpuGsBackend::picturesDroppedLate() const {return state_ && state_->presenter?state_->presenter->droppedLate():0;}
+std::chrono::steady_clock::time_point GpuGsBackend::lastMainPresent() const {return state_ && state_->presenter?state_->presenter->lastMainPresent():std::chrono::steady_clock::time_point{};}
 unsigned GpuGsBackend::picturesReplaced() const {return state_ && state_->presenter?state_->presenter->replacedInBetween():0;}
 
 void GpuGsBackend::enableHdTextures(const std::filesystem::path& folder,std::uint64_t budget_bytes,GsTextureNames& names,bool playstation_buttons,
@@ -738,15 +757,28 @@ void GpuGsBackend::enableTimestamps() {
 }
 
 std::string GpuGsBackend::timestampSummary() const {
-    if(!state_ || !state_->timestamps || !state_->scanouts)return {};
+    if(!state_ || !state_->timestamps)return {};
+    // The main renderer per frame; the second renderer per picture it scanned out.
+    const unsigned count=state_->second?state_->vsyncs:state_->scanouts;
+    if(!count)return {};
     static constexpr const char* names[]{"host to VRAM","VRAM copies","palettes","texture uploads","triangle setup","binning","shading","readback","scanout","native passes"};
     double total=0;std::string parts;
     for(int n=0;n<int(ParallelGS::TimestampType::Count);++n) {
-        const double ms=state_->gs.get_accumulated_timestamps(ParallelGS::TimestampType(n))*1000/state_->scanouts;total+=ms;
+        const double ms=state_->gs.get_accumulated_timestamps(ParallelGS::TimestampType(n))*1000/count;total+=ms;
         char text[64];std::snprintf(text,sizeof text,"%s%s %.3f",parts.empty()?"":", ",names[n],ms);parts+=text;
     }
-    char head[96];std::snprintf(head,sizeof head,"GPU time per frame (%u frames): %.3f ms: ",state_->scanouts,total);
+    char head[128];std::snprintf(head,sizeof head,state_->second?"GPU time per in-between picture (%u pictures): %.3f ms: ":"GPU time per frame (%u frames): %.3f ms: ",count,total);
     return head+parts;
+}
+
+std::string GpuGsBackend::intervalSummary() const {
+    if(!state_ || state_->second || !gpuIntervals())return {};
+    std::string out;
+    state_->device->timestamp_log([&](const std::string& tag,const Vulkan::TimestampIntervalReport& r) {
+        char line[200];std::snprintf(line,sizeof line,"%sGPU interval %s: %.3f ms each, %.2f per frame context",out.empty()?"":"\n",tag.c_str(),r.time_per_accumulation*1000,r.accumulations_per_frame_context);
+        out+=line;
+    });
+    return out;
 }
 
 std::string GpuGsBackend::nativePassSummary() const {return state_ && state_->native?state_->native->summary():std::string();}

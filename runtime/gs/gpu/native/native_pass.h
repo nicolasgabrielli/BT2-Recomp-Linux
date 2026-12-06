@@ -5,6 +5,7 @@
 #pragma once
 #include "gs_interface.hpp"
 #include <cstdint>
+#include <functional>
 #include <span>
 
 using NativeRenderPass=ParallelGS::GSInterface::NativeRenderPass;
@@ -26,6 +27,10 @@ struct NativePass {
     bool (*draws)(const ParallelGS::RegisterState& registers);
     bool (*run)(const NativeRenderPass& pass,NativeContext& context);
 };
+
+// GSInterface::record_native_work for a pass named `name`: with BT2_GPU_TIMESTAMPS also timed on the GPU under that name
+// (GpuGsBackend::intervalSummary).
+void recordNative(NativeContext& context,const char* name,const std::function<void(Vulkan::CommandBuffer&)>& record);
 
 // A compute program of one of the passes' shaders: `buffers` storage buffers at set 0, bindings 0 on, then
 // `uniforms` uniform buffers, then `textures` combined image samplers, `push_bytes` of push constants and

@@ -120,6 +120,13 @@ public:
         }
         return {width,height};
     }
+    // The refresh rate of the screen the window is on, in whole hertz (rounded down; 0 when unknown).
+    unsigned screenRefresh() const {
+        sdlStart(SDL_INIT_VIDEO);
+        const SDL_DisplayID display=window_?SDL_GetDisplayForWindow(window_):SDL_GetPrimaryDisplay();
+        const SDL_DisplayMode* mode=display?SDL_GetDesktopDisplayMode(display):nullptr;
+        return mode && mode->refresh_rate>0?unsigned(mode->refresh_rate):0;
+    }
     // The window's size as a multiple of 640 x 448, or the whole screen without a border.
     void setLayout(unsigned scale,bool fullscreen) {
         if(scale==scale_ && fullscreen==fullscreen_)return;

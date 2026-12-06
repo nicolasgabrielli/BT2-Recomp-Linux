@@ -55,6 +55,9 @@ public:
     bool showPicture(Vulkan::ImageHandle picture,std::chrono::steady_clock::duration after,
                      std::chrono::steady_clock::duration late=std::chrono::steady_clock::duration::max());
     unsigned droppedLate() const {return dropped_late_;} // In-between pictures left out as late.
+    // When the last main picture (not an in-between one) was presented; any thread (the in-between pictures place theirs
+    // after it).
+    std::chrono::steady_clock::time_point lastMainPresent() const {return std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(main_present_.load()));}
     unsigned replacedInBetween() const {return replaced_in_between_;} // In-between pictures replaced while waiting.
     bool showAgain(const DisplayFrame& status) override;
     void setPanel(DisplayFrame panel) override;
@@ -106,6 +109,7 @@ private:
     std::shared_ptr<const DisplayFrame> panel_; // setPanel's, for every picture from then on.
     std::chrono::steady_clock::time_point last_present_{}; // On the thread: when the last picture was presented.
     std::chrono::steady_clock::time_point last_main_present_{}; // On the thread: when the last main picture was.
+    std::atomic<std::chrono::steady_clock::rep> main_present_{0}; // last_main_present_ for other threads (lastMainPresent).
     std::atomic<unsigned> dropped_late_{0},replaced_in_between_{0};
     std::array<std::chrono::steady_clock::duration,120> completion_{};std::size_t completion_next_=0,completion_count_=0; // usualCompletion.
     std::thread thread_; // Last: it starts in the constructor.

@@ -21,10 +21,12 @@
 // checks and snapshots); otherwise the thread may run up to a frame behind (keepPace): a picture it
 // finishes after its field is left out, and the game's thread waits only when the thread is more than a
 // frame behind, so a slower processor costs in-between pictures, not the game's pace.
-// 120 and 240 pictures a second (`pictures` 3 or 7, docs/plans/launcher/LINUX_RELEASE_PLAN.md, 2b): the first picture
+// More pictures a second (`pictures` up to 7: 240, docs/plans/launcher/LINUX_RELEASE_PLAN.md, 2b): the first picture
 // between two frames is drawn as the frame comes, at t = 1/(pictures+1); after the flip the same recorded frame is drawn
-// again at the other fractions, from the main renderer's state at its start and the pairings the first one found, each
-// handed over (on_picture) as soon as it is drawn. One that could not be ready by its time is left out.
+// again, from the main renderer's state at its start and the pairings the first one found, as many times as the GPU has
+// room for (docs/plans/graphics/SMOOTH_EVERYWHERE_PLAN.md, the user's request of 2026-12-06: "it runs at the frame rate
+// it gets"): each when the GPU has finished the last, at the t when it can be shown (drawn in about the time the last
+// took), never closer than 1/(pictures+1) to the one before, and handed over (on_picture) as soon as it is drawn.
 #pragma once
 #include "gs/cpu/gs_command_sink.h"
 #include "gs/gpu/gpu_gs_mirror.h"
@@ -112,10 +114,10 @@ public:
     void hideView(unsigned mark) {sink_.hidden_view=mark;}
     unsigned drawn=0,unpaired=0,not_fights=0,camera_cuts=0,scene_changes=0,late=0; // late: counted by the caller.
     std::atomic<unsigned> shown{0}; // Counted by whoever shows them (the caller, or on_picture on the thread).
-    // Called on the thread as soon as a fight's in-between picture is drawn, to show it from there: its job id, and
-    // that it is the k-th (from 1) of `count` pictures between the job's two frames.
-    std::function<void(std::uint64_t job,unsigned k,unsigned count)> on_picture;
-    // In-between pictures per frame: 1 (60 pictures a second), 3 (120) or 7 (240); read as a frame starts being drawn.
+    // Called on the thread as soon as a fight's in-between picture is drawn, to show it from there: its job id, its place
+    // t between the job's two frames (0 the older frame's picture, 1 the newer's) and the closest step between two.
+    std::function<void(std::uint64_t job,double t,double step)> on_picture;
+    // The most in-between pictures per frame: 1 (60 pictures a second) to 7 (240); read as a frame starts being drawn.
     std::atomic<unsigned> pictures{1};
     // The main sink's hud_stretch (gs/cpu/hud_layout.h), taken as a frame starts being drawn.
     std::atomic<float> hud_stretch{1};
@@ -182,6 +184,7 @@ private:
     void drawOthers(const Frame& frame,const Job& job,double first_seconds);
     bool drawAt(const Frame& frame,const Job& job,float t); // The whole frame again at t; whether a picture came out.
     double other_seconds_=0; // About how long one of the other pictures takes (the thread's).
+    double main_offset_=0; // About how long after a job starts its main picture is presented (the thread's; drawOthers).
     double stream_estimate_=0; // About how long a frame's first picture takes this thread as its commands come (drawOthers).
     GpuGsMirror& primary_;
     GsCommandSink sink_;

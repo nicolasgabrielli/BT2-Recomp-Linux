@@ -212,7 +212,7 @@ void GpuWindowPresenter::run() {
             while(std::chrono::steady_clock::now()<at)_mm_pause(); // What YieldProcessor is on x64.
 #endif
             last_present_=std::chrono::steady_clock::now();
-            if(request.main)last_main_present_=last_present_;
+            if(request.main) {last_main_present_=last_present_;main_present_=last_present_.time_since_epoch().count();}
             // BT2_PRESENT_TIMES=<file>: each present (steady clock, microseconds) and whether it was a picture of the game's
             // own (1) or an in-between one (0), on any system (the latency log's presents need DXGI's statistics).
             static std::ofstream present_times=[] {const char* p=std::getenv("BT2_PRESENT_TIMES");return p?std::ofstream(p):std::ofstream();}();
@@ -329,6 +329,10 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
     auto& target=device.get_swapchain_view().get_image();
     const int width=int(target.get_width()),height=int(target.get_height());
     auto cmd=device.request_command_buffer();
+    // BT2_GPU_TIMESTAMPS: the window's picture (resampling, sides, panel, the copy to the swapchain) as a GPU interval.
+    static const bool timed=std::getenv("BT2_GPU_TIMESTAMPS")!=nullptr;
+    Vulkan::QueryPoolHandle started;
+    if(timed)started=cmd->write_timestamp(VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT);
     cmd->image_barrier(target,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         VK_PIPELINE_STAGE_2_NONE,0,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT);
     VkClearValue black{};
@@ -420,6 +424,7 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
     cmd->image_barrier(target,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
         VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_NONE,0);
     cmd->swapchain_touch_in_stages(VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT);
+    if(started)device.register_time_interval("GPU",std::move(started),cmd->write_timestamp(VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT),request.main?"window picture (main)":"window picture (in-between)");
     device.submit(cmd,&done);
     if(before_change_)before_change_();
     device.end_frame_context();

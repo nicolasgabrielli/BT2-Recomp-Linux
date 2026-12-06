@@ -60,7 +60,7 @@ bool alphaToDepth(const NativeRenderPass& pass,NativeContext& context) {
     const Push push{{std::uint32_t(x0),std::uint32_t(y0)},{width,height},frame.FBP*32u,frame.FBW,tex0.TBP0,tex0.TBW,gs.get_vram_size()/4u,
                     1u<<(pass.sampling_rate_x_log2+pass.sampling_rate_y_log2),pass.super_sample_reference?1u:0u};
     auto* program=nativeComputeProgram(context.device,alpha_to_depth_spv,1,sizeof push);
-    gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
+    recordNative(context,"alpha-to-depth",[&](Vulkan::CommandBuffer& cmd) {
         cmd.set_program(program);
         cmd.set_storage_buffer(0,0,gs.get_vram_buffer());
         cmd.push_constants(&push,0,sizeof push);

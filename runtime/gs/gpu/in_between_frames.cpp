@@ -17,6 +17,7 @@ InBetweenFrames::InBetweenFrames(GpuGsMirror& primary,const Vif1& vif1,unsigned 
      thread_([](std::span<const std::uint8_t>,bool){throw std::logic_error("60 fps battles: the thread takes tasks only");},
              []{GpuGsBackend::registerRenderThread(1);giveWayToTheGame();}) {
     mirror_.attachShared(sink_,primary,super_sampling,graphics_queue);
+    if(std::getenv("BT2_GPU_TIMESTAMPS"))mirror_.enableTimestamps(); // Its GPU time per picture, printed at the end.
     names_.count_drawn=false; // Only the main renderer's names keep the naming log.
     // The renderer's GS thread names its textures; replays draw each frame after its flip.
     if(hd_textures)mirror_.shareHdTextures(primary,names_,replay_only);
@@ -285,7 +286,7 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
                 if(stream_.count>1)mirror_.markGpuPoint(); // drawOthers.
                 mirror_.holdPicture(unsigned(job.id%GpuGsBackend::held_slots)); // Shown a field later in delayed fights.
                 markReady(job.id);
-                if(on_picture)on_picture(job.id,1,stream_.count);
+                if(on_picture)on_picture(job.id,1.0/double(stream_.count+1),1.0/double(stream_.count+1));
             }
         }
         if(ready) {
@@ -312,38 +313,50 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
     return ready;
 }
 
-// On the thread, after the first in-between picture of a job: the others, at k/(count+1) for k from 2, each drawn from
-// the main renderer's state as the frame started and handed over at once. One that would be ready later than half an
-// interval after its time (the job's flip plus k intervals) is left out; the next may still fit.
-// They go only into the GPU's idle time: each waits until the GPU has passed the last picture drawn and the main
-// renderer's last frame (GpuGsBackend::gpuPassedPoint), and is left out when that comes too late. Drawn behind them, they
-// queued up on the GPU and held the game's own frames back: at 4x a fight at 240 ran at 34 fields a second, and the
-// pictures waiting to be freed filled the video memory (the user's 8x fight at 21:9, 2026-12-05).
+// On the thread, after the first in-between picture of a job: the others, as many as the GPU has room for, each drawn from
+// the main renderer's state as the frame started and handed over at once.
+// They go only into the GPU's idle time: each waits until the GPU has passed the picture before the last and the main
+// renderer's last frame (GpuGsBackend::gpuPassedPoint), and none starts too late to be drawn before the next frame's first
+// picture needs the thread. Drawn behind earlier work they queued up on the GPU and held the game's own frames back: at
+// 4x a fight at 240 ran at 34 fields a second, and the pictures waiting to be freed filled the video memory (the user's 8x
+// fight at 21:9, 2026-12-05).
+// Each is placed where it can be shown: drawn in about the time the last one took, after the job's main picture (as the
+// window presented it, or as usual when it has not yet), never closer than a step (1/(count+1)) to the picture before, and
+// not within half a step of the next frame's own picture. So the pictures follow what the GPU manages instead of fixed
+// places, of which the ones it missed left gaps (at 4x and 240: 115 a second shown, gaps of 13 to 22 ms).
 void InBetweenFrames::drawOthers(const Frame& frame,const Job& job,double first_seconds) {
     using Clock=std::chrono::steady_clock;
-    const unsigned count=stream_.count;
-    const std::chrono::duration<double> interval(frame_seconds/double(count+1));
+    const auto span=[](double seconds){return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(seconds));};
+    const double step=1.0/double(stream_.count+1);
     if(other_seconds_==0)other_seconds_=first_seconds;
     // One picture of its own in flight: the processor prepares the next while the GPU draws the last (waiting for the last
     // made them take turns: about 140 pictures a second even at 1x).
     const auto idle=[this]{return mirror_.gpuPassedPointBefore() && primary_.gpuPassedPoint();};
     // The next frame's first picture is drawn on this thread from that frame's commands as they come (they wait behind
     // these): its share of the frame is kept for it, so it is ready at its flip.
-    const auto stop=job.at+std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(frame_seconds-stream_estimate_-0.002));
-    for(unsigned k=2;k<=count;++k) {
-        const auto due=job.at+std::chrono::duration_cast<Clock::duration>(interval*double(k));
-        const auto latest=std::min(due+std::chrono::duration_cast<Clock::duration>(interval/2),stop)
-                         -std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(other_seconds_));
+    const auto stop=job.at+span(frame_seconds-stream_estimate_-0.002);
+    const auto main_shown=[&] {
+        const auto shown=primary_.lastMainPresent();
+        if(shown>=job.at-std::chrono::milliseconds(5)) {main_offset_=0.9*main_offset_+0.1*std::chrono::duration<double>(shown-job.at).count();return shown;}
+        return job.at+span(main_offset_);
+    };
+    double last=step; // The first picture's place.
+    for(;;) {
+        const auto latest=stop-span(other_seconds_);
         bool gpu_idle=idle();
         while(!gpu_idle && Clock::now()<latest) {std::this_thread::sleep_for(std::chrono::microseconds(500));gpu_idle=idle();}
-        if(!gpu_idle || Clock::now()>latest) {++others_left_out;if(!gpu_idle)++others_gpu_busy;continue;}
+        if(!gpu_idle || Clock::now()>latest) {++others_left_out;if(!gpu_idle)++others_gpu_busy;return;}
+        const double ready=std::chrono::duration<double>(Clock::now()+span(other_seconds_)-main_shown()).count()/frame_seconds;
+        const double t=std::max(last+step,ready);
+        if(t>1.0-step/2)return; // The next frame's own picture comes first.
         const auto begin=Clock::now();
-        if(!drawAt(frame,job,float(k)/float(count+1)))return;
+        if(!drawAt(frame,job,float(t)))return;
         mirror_.markGpuPoint();
         const double took=std::chrono::duration<double>(Clock::now()-begin).count();
         other_seconds_=0.8*other_seconds_+0.2*took;
         ++others_drawn;++drawn;drawing_seconds+=took;slowest_seconds=std::max(slowest_seconds,took);
-        on_picture(job.id,k,count);
+        on_picture(job.id,t,step);
+        last=t;
     }
 }
 

@@ -54,6 +54,7 @@ public:
     bool presentPictureOf(const GpuGsMirror& source,std::chrono::steady_clock::duration after,
                           std::chrono::steady_clock::duration late=std::chrono::steady_clock::duration::max()) {return gpu_.presentPictureOf(source.gpu_,after,late);}
     unsigned picturesDroppedLate() const {return gpu_.picturesDroppedLate();}
+    std::chrono::steady_clock::time_point lastMainPresent() const {return gpu_.lastMainPresent();}
     unsigned picturesReplaced() const {return gpu_.picturesReplaced();}
     // The frame's work is submitted before the second renderers stand still for the device's frame change.
     // A GPU point after it (gpuPassedPoint).
@@ -63,6 +64,7 @@ public:
     bool gpuPassedPoint() const {return gpu_.gpuPassedPoint();}
     bool gpuPassedPointBefore() const {return gpu_.gpuPassedPointBefore();}
     void keepState(unsigned slot) {const auto hold=use();gpu_.keepState(slot);}
+    void dropKeptStates() {const auto hold=use();gpu_.dropKeptStates();}
     // `primary`'s kept state must be complete (made at its last flip).
     void takeState(const GpuGsMirror& primary,unsigned slot) {const auto hold=use();gpu_.takeState(primary.gpu_,slot);}
     void submit() {const auto hold=use();gpu_.submit();} // The work so far, without ending the frame (gpu_gs_backend.h).

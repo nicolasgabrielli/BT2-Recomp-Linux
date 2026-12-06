@@ -57,6 +57,7 @@ public:
     bool presentPictureOf(const GpuGsBackend& source,std::chrono::steady_clock::duration after,
                           std::chrono::steady_clock::duration late=std::chrono::steady_clock::duration::max());
     unsigned picturesDroppedLate() const; // The window's in-between pictures left out as late.
+    std::chrono::steady_clock::time_point lastMainPresent() const; // The window's last main picture (GpuWindowPresenter::lastMainPresent).
     unsigned picturesReplaced() const;    // The window's in-between pictures replaced by newer ones while waiting.
     // GIF data in 128-bit units, as the GIF receives it on PATH3.
     void transfer(std::span<const std::uint8_t> data);
@@ -75,6 +76,8 @@ public:
     // (tools/graphics/gpu/parallel_gs_vram_backup.patch).
     static constexpr unsigned kept_slots=3;
     void keepState(unsigned slot);
+    // The kept slots' memory given back (half of GS memory each, 264 MB at 8x), once no second renderer takes them.
+    void dropKeptStates();
     void takeState(const GpuGsBackend& primary,unsigned slot);
     // The next quadwords of the local->host transfer the last TRXDIR started (zero past its end).
     void readFifo(std::span<std::uint8_t> out);
@@ -136,6 +139,8 @@ public:
     // the summary gives milliseconds per frame (per flush).
     void enableTimestamps();
     std::string timestampSummary() const;
+    // BT2_GPU_TIMESTAMPS: the named GPU intervals on the device (state copies, the window's pictures), main renderer only.
+    std::string intervalSummary() const;
 private:
     void copyDrawnPalettes(); // After a flush: the drawn palettes back to the texture names.
     void copyPageBeforeUpload(unsigned page); // GsTextureNames::on_late_upload.

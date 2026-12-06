@@ -158,7 +158,7 @@ bool glow(const NativeRenderPass& pass,NativeContext& context) {
     uniforms.memory[0]=gs.get_vram_size()/4u;uniforms.memory[1]=1u<<(pass.sampling_rate_x_log2+pass.sampling_rate_y_log2);
     uniforms.memory[2]=1;uniforms.memory[3]=1; // Reference planes present; a 24-bit depth buffer.
     auto* program=nativeComputeProgram(device,glow_spv,2,0,1,slotCount,1);
-    gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
+    recordNative(context,"glow",[&](Vulkan::CommandBuffer& cmd) {
         cmd.set_program(program);
         cmd.set_specialization_constant_mask(1);
         cmd.set_specialization_constant(0,uniforms.memory[1]);

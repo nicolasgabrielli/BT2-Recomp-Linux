@@ -70,7 +70,7 @@ bool dofWeight(const NativeRenderPass& pass,NativeContext& context) {
     Push push{{std::uint32_t(x0),std::uint32_t(y0),width,height},{frame.FBP*32u,frame.FBW,tex0.TBP0,tex0.TBW},
               {std::uint32_t(offset_x),std::uint32_t(offset_y),tex0.CBP,strength},{gs.get_vram_size()/4u,pass.super_sample_reference?1u:0u,0,0}};
     auto* program=nativeComputeProgram(context.device,dof_weight_spv,1,sizeof push,0,0,1);
-    gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
+    recordNative(context,"dof-weight",[&](Vulkan::CommandBuffer& cmd) {
         cmd.set_program(program);
         cmd.set_specialization_constant_mask(1);
         cmd.set_specialization_constant(0,samples);

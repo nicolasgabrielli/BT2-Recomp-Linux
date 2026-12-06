@@ -9,10 +9,14 @@
 // result is the renderer's exactly.
 #include "gs/gpu/native/effect_settings.h"
 #include "gs/gpu/native/native_pass.h"
+#include "gs/gpu/native/shaders/ink_edges_pixels_spv.h"
 #include "gs/gpu/native/shaders/ink_edges_resolve_spv.h"
 #include "gs/gpu/native/shaders/ink_edges_spv.h"
+#include "gs/gpu/native/shaders/ink_edges_texels_spv.h"
 #include <algorithm>
 #include <climits>
+#include <cstdlib>
+#include <string_view>
 
 namespace {
 using namespace ParallelGS;
@@ -21,8 +25,10 @@ constexpr std::uint32_t maxLayers=8,maxSprites=256;
 constexpr std::uint32_t flagTextured=1,flagTcc=2,flagBlend=4,flagColclamp=8; // shaders/ink_edges.comp
 
 struct Layer {std::uint32_t rect[4],state[4];std::int32_t offset[4];};
-struct Uniforms {std::uint32_t area[4],buffers[4],texture[4],memory[4];Layer layers[maxLayers];};
-struct ResolvePush {std::uint32_t origin[2],size[2],block,width,plane,samples,reference,extend;};
+struct Uniforms {std::uint32_t area[4],buffers[4],texture[4],memory[4],once[4];Layer layers[maxLayers];};
+struct ResolvePush {std::uint32_t origin[2],size[2],block,width,plane,samples,reference,extend,once,once_on;};
+struct TexelsPush {std::int32_t origin[2];std::uint32_t size[2],block,width,mask[2],plane,samples,reference,at;};
+struct PixelsPush {std::uint32_t origin[2],size[2];std::int32_t lo[2],hi[2];std::uint32_t window,texels,pixels,block,width,plane16,samples,reference;};
 
 struct Rect {int x0,y0,x1,y1;};
 // One layer: consecutive sprites drawn with the same state, colour, texture and texel offset.
@@ -180,13 +186,54 @@ bool inkEdges(const NativeRenderPass& pass,NativeContext& context) {
     const Outline outline=effectSettings().outline;
     const bool fine=outline==Outline::Fine;
     uniforms.memory[3]=(outline!=Outline::AsGame?1u:0u)|(fine?2u:0u);
+    // With super-sampling most pixels read one material id in every sample (inside a fighter, the stage): their samples
+    // all get the same result, which step 1 then computes once (sample 0's) instead of per sample (at 8x it was 4 ms of a
+    // frame's GPU time, 2026-12-06). Steps 0a and 0b find them: the ids' texels any sample of a pixel reads lie between
+    // `lo` and `hi` game pixels from it (every layer's offset, the read half a game pixel left, the one up for the
+    // continuous outline). BT2_INK_EDGES_ONCE=0 computes every sample (for comparisons).
+    static const bool once_allowed=!(std::getenv("BT2_INK_EDGES_ONCE") && std::string_view(std::getenv("BT2_INK_EDGES_ONCE"))=="0");
+    const int side=samples==64?8:samples==16?4:samples==4?2:1;
+    const int reach=fine?std::max(side/2,1):side,centre=side>1?std::max(reach/2,1):0;
+    const auto floorDiv=[](int v,int d){return v>=0?v/d:-((-v+d-1)/d);};
+    int lo_x=floorDiv(-centre,side),hi_x=0,lo_y=floorDiv(-centre,side),hi_y=floorDiv(side-1,side);
+    for(std::uint32_t l=0;l<count;++l) {
+        if(layers[l].tex==UINT32_MAX)continue;
+        lo_x=std::min(lo_x,floorDiv(layers[l].offset_x*reach-centre,side));hi_x=std::max(hi_x,floorDiv(side-1+layers[l].offset_x*reach-centre,side));
+        lo_y=std::min(lo_y,floorDiv(layers[l].offset_y*reach,side));hi_y=std::max(hi_y,floorDiv(side-1+layers[l].offset_y*reach,side));
+    }
+    const bool once=once_allowed && samples>1;
+    const std::uint32_t window_w=width+std::uint32_t(hi_x-lo_x),window_h=height+std::uint32_t(hi_y-lo_y);
+    const std::uint32_t results=width*height*samples,pixels_at=results,texels_at=pixels_at+width*height;
+    uniforms.once[0]=pixels_at;uniforms.once[1]=once?1u:0u;
     const ResolvePush push{{std::uint32_t(area.x0),std::uint32_t(area.y0)},{width,height},frame.FBP*32u,frame.FBW,
-                           plane_words*2u,samples,reference,fine?0u:1u};
+                           plane_words*2u,samples,reference,fine?0u:1u,pixels_at,once?1u:0u};
+    const TexelsPush texels_push{{area.x0+lo_x,area.y0+lo_y},{window_w,window_h},tex0.TBP0,tex0.TBW,{std::uint32_t(tex_w-1),std::uint32_t(tex_h-1)},
+                                 plane_words,samples,reference,texels_at};
+    const PixelsPush pixels_push{{std::uint32_t(area.x0),std::uint32_t(area.y0)},{width,height},{lo_x,lo_y},{hi_x,hi_y},window_w,texels_at,pixels_at,
+                                 frame.FBP*32u,frame.FBW,plane_words*2u,samples,reference};
 
     auto* edges=nativeComputeProgram(context.device,ink_edges_spv,2,0,1);
     auto* resolve=nativeComputeProgram(context.device,ink_edges_resolve_spv,2,sizeof push);
-    const auto& scratch=context.scratch(VkDeviceSize(width)*height*samples*4u);
-    gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
+    auto* texels=nativeComputeProgram(context.device,ink_edges_texels_spv,2,sizeof texels_push);
+    auto* pixels=nativeComputeProgram(context.device,ink_edges_pixels_spv,2,sizeof pixels_push);
+    const auto& scratch=context.scratch(VkDeviceSize(texels_at+window_w*window_h)*4u);
+    recordNative(context,"ink-edges",[&](Vulkan::CommandBuffer& cmd) {
+        if(once) {
+            cmd.set_program(texels);
+            cmd.set_storage_buffer(0,0,gs.get_vram_buffer());
+            cmd.set_storage_buffer(0,1,scratch);
+            cmd.push_constants(&texels_push,0,sizeof texels_push);
+            cmd.dispatch((window_w+7)/8,(window_h+7)/8,1);
+            cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_READ_BIT);
+            cmd.set_program(pixels);
+            cmd.set_storage_buffer(0,0,gs.get_vram_buffer());
+            cmd.set_storage_buffer(0,1,scratch);
+            cmd.push_constants(&pixels_push,0,sizeof pixels_push);
+            cmd.dispatch((width+7)/8,(height+7)/8,1);
+            cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_READ_BIT);
+        }
         cmd.set_program(edges);
         cmd.set_storage_buffer(0,0,gs.get_vram_buffer());
         cmd.set_storage_buffer(0,1,scratch);

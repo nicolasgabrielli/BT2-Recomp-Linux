@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 
 namespace {
@@ -94,6 +95,16 @@ Vulkan::Program* nativeComputeProgram(Vulkan::Device& device,std::span<const std
     layout.push_constant_size=push_bytes;
     layout.spec_constant_mask=(1u<<spec_constants)-1u;
     return device.request_program(spirv.data(),spirv.size_bytes(),&layout);
+}
+
+void recordNative(NativeContext& context,const char* name,const std::function<void(Vulkan::CommandBuffer&)>& record) {
+    static const bool timed=std::getenv("BT2_GPU_TIMESTAMPS")!=nullptr;
+    if(!timed) {context.gs.record_native_work(record);return;}
+    context.gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
+        auto started=cmd.write_timestamp(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT);
+        record(cmd);
+        context.device.register_time_interval("GPU",std::move(started),cmd.write_timestamp(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT),std::string("native ")+name);
+    });
 }
 
 const Vulkan::Buffer& NativeContext::scratch(VkDeviceSize bytes) {

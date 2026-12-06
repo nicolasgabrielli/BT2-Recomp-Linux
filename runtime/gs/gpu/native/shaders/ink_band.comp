@@ -4,7 +4,8 @@
 // 0, 1 and 2 game pixels down (whose band, three game pixels tall, steps at the game's pixels). A sample's alpha is
 // `strength` times the share of edge samples around it (weights 1 2 1 / 2 4 2 / 1 2 1 over the samples beside it), so
 // the thin band has smoothed edges. The game's next draw darkens the frame by that alpha. Samples are kept where they
-// differ and resolved as the renderer resolves them.
+// differ and resolved as the renderer resolves them. A pixel with no edge in it or beside it (most of the frame: the edge
+// buffer's pixels around it single-sampled and without an edge) has the weight 0 in every sample, without reading them.
 layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(set = 0, binding = 0, std430) buffer GSMemory { uint words[]; };
@@ -75,15 +76,28 @@ void main()
 	uint side = pass.samples == 64u ? 8u : (pass.samples == 16u ? 4u : 2u);
 	uint i = ct32_word(pass.frame, pass.frame_width, p);
 	bool sampled = words[i + pass.plane] == ~0u;
+	// No edge in the 3 x 3 pixels of the edge buffer around it: each sample's 3 x 3 samples lie in them, so every weight is 0.
+	bool quiet = true;
+	uint plane16 = pass.plane * 2u;
+	for (int dy = -1; dy <= 1 && quiet; dy++)
+		for (int dx = -1; dx <= 1 && quiet; dx++)
+		{
+			ivec2 n = ivec2(p) + ivec2(dx, dy);
+			if (any(lessThan(n, ivec2(pass.origin))) || any(greaterThanEqual(n, ivec2(pass.origin + pass.size))))
+				continue;
+			uint h = ct16_half(pass.edges, pass.edges_width, uvec2(n));
+			quiet = half_at(h + plane16) != 0xFFFFu && (half_at(h) & 0x7FFFu) == 0u;
+		}
 	uint v[64];
 	bool differ = false;
 	for (uint s = 0u; s < pass.samples; s++)
 	{
 		ivec2 q = ivec2(p * side + position(s));
 		uint weight = 0u;
-		for (int dy = -1; dy <= 1; dy++)
-			for (int dx = -1; dx <= 1; dx++)
-				weight += edge(q + ivec2(dx, dy), side) << uint(2 - abs(dx) - abs(dy));
+		if (!quiet)
+			for (int dy = -1; dy <= 1; dy++)
+				for (int dx = -1; dx <= 1; dx++)
+					weight += edge(q + ivec2(dx, dy), side) << uint(2 - abs(dx) - abs(dy));
 		uint alpha = (pass.strength * weight + 8u) / 16u;
 		uint colour = sampled ? words[i + (s + 2u) * pass.plane] : words[i];
 		v[s] = (colour & 0xFFFFFFu) | (alpha << 24u);

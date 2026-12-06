@@ -4,7 +4,8 @@
 // sample column: the game's copies one and two pixels apart then join into its band, as at 1x, instead of thin
 // lines a sample row apart (docs/plans/graphics/IMAGE_QUALITY_PLAN.md step 5); not for the outline "Fine", whose thin
 // band the native pass ink-band puts into the frame instead of the copies. At 1x nothing changes. Samples are
-// kept only where they differ and resolved as the renderer resolves a 16-bit buffer.
+// kept only where they differ and resolved as the renderer resolves a 16-bit buffer. A pixel computed once (step 0b) has
+// sample 0's result for all its samples.
 #extension GL_EXT_shader_16bit_storage : require
 #extension GL_EXT_shader_explicit_arithmetic_types_int16 : require
 layout(local_size_x = 8, local_size_y = 8) in;
@@ -22,6 +23,8 @@ layout(push_constant) uniform Pass
 	uint samples;   // Per pixel: 1, 4, 16 or 64 (a square grid).
 	uint reference; // Non-zero: GS memory has super-sample planes.
 	uint extend;    // Non-zero: edges extended down within their game pixel (not for the outline "Fine").
+	uint once;      // Step 0b's flags in the scratch buffer,
+	uint once_on;   // and whether they are there.
 } pass;
 
 uint ct16_half(uint block, uint width, uvec2 p)
@@ -37,7 +40,8 @@ uint ct16_half(uint block, uint width, uvec2 p)
 uvec2 position(uint s) { return uvec2(((s >> 1u) & 1u) | ((s >> 2u) & 2u) | ((s >> 3u) & 4u), (s & 1u) | ((s >> 1u) & 2u) | ((s >> 2u) & 4u)); }
 uint sample_at(uvec2 q) { return (q.y & 1u) | ((q.x & 1u) << 1u) | ((q.y & 2u) << 1u) | ((q.x & 2u) << 2u) | ((q.y & 4u) << 2u) | ((q.x & 4u) << 3u); }
 
-uint result(uvec2 local, uint s) { return results[(local.y * pass.size.x + local.x) * pass.samples + s]; }
+bool computed_once(uvec2 local) { return pass.once_on != 0u && results[pass.once + local.y * pass.size.x + local.x] != 0u; }
+uint result(uvec2 local, uint s) { return results[(local.y * pass.size.x + local.x) * pass.samples + (computed_once(local) ? 0u : s)]; }
 
 uint expand16(uint c)
 {
@@ -60,6 +64,13 @@ void main()
 		halves[h] = uint16_t(result(local, 0u));
 		if (pass.reference != 0u)
 			halves[h + pass.plane] = uint16_t(0u);
+		return;
+	}
+	if (pass.extend == 0u && computed_once(local))
+	{
+		// All its samples alike: as below when they do not differ.
+		halves[h] = uint16_t(result(local, 0u));
+		halves[h + pass.plane] = uint16_t(0u);
 		return;
 	}
 	uint side = pass.samples == 4u ? 2u : (pass.samples == 16u ? 4u : 8u);
