@@ -241,7 +241,10 @@ v0.3-linux at their word (2026-12-05: "Instalalo"; the installed programs equal 
 build that night came out as `v0.3.2-linux-dirty` (the notes not yet committed) and was deleted. Built again with fights at
 120 and 240 that never slow the game and menus in proportion (the tag on `969bf77`), then with the combo counter in
 proportion and menus with blurred sides (the tag on `ed77dcf`): 38 of 38 tests, the battle run `aeff76be1011da3b`, the
-signature valid; installed on the user's PC (the installed programs equal the package's). Release notes:
+signature valid; installed on the user's PC (the installed programs equal the package's). Built again for the user's
+try with smoother fights (the tag on `448b8e1`, 2026-12-06: in-between pictures following the GPU, cheaper ink passes,
+8x video memory in bounds): 39 of 39 tests, the battle run `aeff76be1011da3b`, the signature valid; installed (the
+installed programs equal the package's). Release notes:
 [RELEASE_NOTES_v0.3.2-linux.md](../../guides/release/RELEASE_NOTES_v0.3.2-linux.md). Publishing: the user's word.
 
 ## Phase 3: the updater (2026-12-04)
