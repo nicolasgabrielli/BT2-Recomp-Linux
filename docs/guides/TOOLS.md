@@ -616,7 +616,9 @@ frames. A second renderer on a worker thread draws it from the main renderer's s
 (`runtime/gs/gpu/in_between_frames.*`), and the window shows it a field after the flip. The second renderer works on
 the graphics card's async compute queue, beside the main one; its scanouts stay on the graphics queue.
 
-**`BT2_BATTLE_FPS=<60|120|240>`** (the setting "Battle frame rate") draws 1, 3 or 7 pictures between two fight frames: the
+**`BT2_BATTLE_FPS=<60|120|240>`** (the setting "Battle frame rate") draws up to 1, 3 or 7 pictures between two fight frames (those
+after the first only into the GPU's idle time; a fight whose frames the GPU does not finish in time lowers the rate a step,
+said in the log as "Battle frame rate lowered"; [release plan](../plans/launcher/LINUX_RELEASE_PLAN.md), 2b): the
 first as the frame comes, the others after its flip from the same recorded frame, each handed to the window at once and
 shown k/(n+1) of a frame after the flip's own picture. A picture that could not be ready by its time is left out (by the
 worker, or by the window when it would go out more than half an interval late). With 3 or 7 the second renderer works

@@ -1,0 +1,84 @@
+diff --git a/Granite/vulkan/device.cpp b/Granite/vulkan/device.cpp
+--- a/Granite/vulkan/device.cpp
++++ b/Granite/vulkan/device.cpp
+@@ -1929,6 +1929,7 @@
+ {
+ 	DRAIN_FRAME_LOCK();
+ 	end_frame_nolock();
++	reclaim_completed_frames_nolock();
+ }
+ 
+ void Device::end_frame_nolock()
+@@ -2717,6 +2718,7 @@
+ 	promote_read_write_caches_to_read_only();
+ 
+ 	frame().begin();
++	reclaim_completed_frames_nolock();
+ 	recalibrate_timestamps();
+ 	frame_context_begin_ts = write_calibrated_timestamp_nolock();
+ }
+@@ -2973,6 +2975,42 @@
+ 	return true;
+ }
+ 
++void Device::PerFrame::reclaim_if_complete()
++{
++	if (destroyed_images.empty() && destroyed_buffers.empty() && allocations.empty())
++		return;
++	if (!wait(0))
++		return;
++
++	VkDevice vkdevice = device.get_device();
++	for (auto &view : destroyed_image_views)
++		managers.descriptor_buffer.free_image_view(view);
++	for (auto &view : destroyed_buffer_views)
++		managers.descriptor_buffer.free_buffer_view(view);
++	for (auto &image : destroyed_images)
++		table.vkDestroyImage(vkdevice, image, nullptr);
++	for (auto &buffer : destroyed_buffers)
++		table.vkDestroyBuffer(vkdevice, buffer, nullptr);
++	if (!allocations.empty())
++	{
++		std::lock_guard<std::mutex> holder{device.lock.memory_lock};
++		for (auto &alloc : allocations)
++			alloc.free_immediate(managers.memory);
++	}
++	destroyed_image_views.clear();
++	destroyed_buffer_views.clear();
++	destroyed_images.clear();
++	destroyed_buffers.clear();
++	allocations.clear();
++}
++
++void Device::reclaim_completed_frames_nolock()
++{
++	for (size_t i = 0; i < per_frame.size(); i++)
++		if (i != frame_context_index)
++			per_frame[i]->reclaim_if_complete();
++}
++
+ void Device::PerFrame::begin()
+ {
+ 	VkDevice vkdevice = device.get_device();
+diff --git a/Granite/vulkan/device.hpp b/Granite/vulkan/device.hpp
+--- a/Granite/vulkan/device.hpp
++++ b/Granite/vulkan/device.hpp
+@@ -654,6 +654,9 @@
+ 		bool wait(uint64_t timeout);
+ 		void begin();
+ 		void trim_command_pools();
++		// BT2 Recomp patch: a past frame context's destroyed images and buffers and its memory freed as soon as the GPU
++		// is done with it, not when the context begins again (many large images a frame piled up for all the frame contexts).
++		void reclaim_if_complete();
+ 
+ 		Device &device;
+ 		unsigned frame_index;
+@@ -885,6 +888,8 @@
+ 	void submit_secondary(CommandBuffer &primary, CommandBuffer &secondary);
+ 	void wait_idle_nolock();
+ 	void end_frame_nolock();
++	// BT2 Recomp patch: PerFrame::reclaim_if_complete for every frame context but the current one (with the lock held).
++	void reclaim_completed_frames_nolock();
+ 
+ 	void add_debug_channel_buffer(DebugChannelInterface *iface, std::string tag, BufferHandle buffer);
+ 	void parse_debug_channel(const PerFrame::DebugChannel &channel);

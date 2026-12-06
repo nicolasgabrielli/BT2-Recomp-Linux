@@ -52,6 +52,12 @@ Then (the same night, the user: "Instalalo"): **v0.3.2-linux built again with al
 tests in the container, battle run `aeff76be1011da3b`, signature valid) and **installed on the user's PC** over v0.3-linux
 (`~/.local/share/bt2-recomp`, saves and settings kept). Not published.
 
+Then (the same night, the user at 8x, 21:9 and 240: "terrible performance; ultrawide menus very stretched"): **fights at
+120 and 240 no longer slow the game** (Granite frees finished frame contexts at once, the extra pictures only into the
+GPU's idle time, the flip's picture shown by the presenter past the deadline, the frame rate lowered a step when the
+GPU falls behind): 4x and 240 at 59.94 fields a second and 3.4 GB (was 34 to 55 and 14.4 GB); 8x lowers to 30. Gate:
+37/37, battle run `aeff76be1011da3b`. Next: the menus laid out across the width in proportion (the user's choice).
+
 **Next:** the user's look in play, with the installed v0.3.2-linux, at the fine outline, the effects and the menu over the
 game, and at 8x, smooth 2D art and the HUD; publishing v0.3.2-linux waits for the user's word. Open:
 super attacks' cut-ins and split-screen fights with the HUD rule; the plan

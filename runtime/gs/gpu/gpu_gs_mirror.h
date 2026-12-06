@@ -53,7 +53,11 @@ public:
     unsigned picturesDroppedLate() const {return gpu_.picturesDroppedLate();}
     unsigned picturesReplaced() const {return gpu_.picturesReplaced();}
     // The frame's work is submitted before the second renderers stand still for the device's frame change.
-    void flip() {const auto hold=use();FrameProfile::Scope timed(frame_profile.flush);gpu_.awaitFrameChange();gpu_.endFrame();whileFollowersPaused([this]{gpu_.changeFrame();});}
+    // A GPU point after it (gpuPassedPoint).
+    void flip() {const auto hold=use();FrameProfile::Scope timed(frame_profile.flush);gpu_.awaitFrameChange();gpu_.endFrame();gpu_.markGpuPoint();whileFollowersPaused([this]{gpu_.changeFrame();});}
+    // GpuGsBackend::markGpuPoint after the work queued so far, and gpuPassedPoint (without waiting for the GS thread).
+    void markGpuPoint() {const auto hold=use();gpu_.markGpuPoint();}
+    bool gpuPassedPoint() const {return gpu_.gpuPassedPoint();}
     void keepState(unsigned slot) {const auto hold=use();gpu_.keepState(slot);}
     // `primary`'s kept state must be complete (made at its last flip).
     void takeState(const GpuGsMirror& primary,unsigned slot) {const auto hold=use();gpu_.takeState(primary.gpu_,slot);}

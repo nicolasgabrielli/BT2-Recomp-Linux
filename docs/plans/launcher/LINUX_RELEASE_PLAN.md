@@ -97,6 +97,28 @@ did not hold on the developer's PC (a 1x fight): a picture takes 4.5 ms of the w
   870 frames with all 7 (117 with 6), up to 240 presents a second, 2.5% of pictures left out, the flip's pictures 30.00 a
   second. Switching 60, 120, 240, 30 during a fight works. The battle run unchanged (`aeff76be1011da3b`). Not measured
   yet: higher resolutions with 120 and 240, HD textures, other PCs. Not yet seen by the user in play.
+- **The user's play at 8x, 21:9, 240 (2026-12-05: "the performance is terrible"):** watched live, the game used 11.8 GB of
+  the card's 16 and 1.7 GB more in system memory, thousands of "will exceed memory budget" warnings, in-between pictures
+  of 20 ms (the longest 805 ms). Reproduced with the CPU fight fullscreen at 3440 x 1440 (`BT2_SETTINGS_CHANGE` with the
+  user's settings): 8x and 240 ran the game at 27 to 42 fields a second; even 4x and 240 at 34 to 55 for the fight's first
+  half, 14.4 GB of video memory. Found, by logging every large image the device made and by sampling the game thread's
+  stacks (`eu-stack`, the probe preloaded with a library that allows it): (1) each in-between picture makes about 62 MB
+  of new images at 4x (two scanout images, two super-sampled textures of the frame), 240 MB at 8x, freed only when the
+  device's frame context comes round again (8 of them, at the game's flips): gigabytes waited to be freed; (2) the worker
+  judged lateness by its own clock, so pictures queued up on the GPU behind each other and the game's frames behind them;
+  (3) at 120 and 240 the flip's own picture waited on the game's thread for its first in-between partner, about 17 ms
+  after the flip, past the field's deadline: the game lost that time each frame (56% of the game thread's samples).
+  **Fixed:** Granite frees a past frame context's images, buffers and memory as soon as its work is done
+  (`tools/graphics/gpu/granite_reclaim_completed_frames.patch`); the pictures after a frame's first are drawn only into the
+  GPU's idle time (`GpuGsBackend::markGpuPoint`, `gpuPassedPoint`: a fence after the last picture and after the main
+  renderer's last frame) and stop in time for the next frame's first picture; past the deadline the flip's own picture is
+  shown by the presenter at its time (`presentRendererAt`) while the game goes on; and a fight whose frames the GPU does
+  not finish in time (8 of the last 32 flips) lowers its frame rate a step for the session, 240, 120, 60, then 30, said in
+  the log. **Measured** (the same fight, fullscreen 3440 x 1440, 21:9): 4x and 240: 59.94 fields a second throughout,
+  3.4 GB of video memory, about 130 pictures a second (those the GPU has time for); 4x and 120: 59.94, 7,024 of 7,025
+  pictures shown, 3.1 GB; 8x and 240: lowered to 30 within the first 150 flips (this card cannot draw 8x and in-between
+  pictures at 21:9), 59.94 fields a second, no memory warning. Gate: 37/37 tests in Debug and Release, battle run
+  `aeff76be1011da3b`.
 
 ### Applied while the game runs (2026-12-04)
 

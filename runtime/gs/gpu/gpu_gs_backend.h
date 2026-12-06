@@ -90,6 +90,12 @@ public:
     // waited for, and Granite then waits itself.
     void awaitFrameChange();
     void markFrameChange();
+    // A point on the GPU after the work submitted so far (an empty submission with a fence on the graphics queue, where
+    // the scanouts go), and whether the GPU has passed the last point marked (true when none was): the 120 and 240 fps
+    // pictures after a frame's first are drawn only into the GPU's idle time, and a fight whose frames the GPU does not
+    // finish in time lowers its frame rate (in_between_frames.cpp, probe/entry_probe.cpp). Any thread.
+    void markGpuPoint();
+    bool gpuPassedPoint() const;
     // Submits the work taken so far without ending the frame. Between flips the renderer holds a command
     // buffer, and the device's next frame context (a readback, the window presenter) waits for it.
     void submit();

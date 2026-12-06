@@ -71,6 +71,12 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-05 (late night): fights at 120 and 240 no longer slow the game.** At 8x and 240 a player's fight ran at half
+  speed and filled the graphics card's memory. The extra pictures now go only into the card's idle time, its memory is
+  freed as soon as the card is done with it, and a fight the card cannot keep up with lowers its frame rate a step
+  instead of slowing down. Measured at 3440 x 1440: 4x and 240 at full speed with 3.4 GB of video memory (was 14 GB),
+  4x and 120 with every picture; 8x drops to 30 pictures a second on this card
+  ([release plan](plans/launcher/LINUX_RELEASE_PLAN.md), 2b).
 - **2026-12-05 (night): a fine outline, the effects as settings, the menu over the running game.** The fighters' outline
   is a thin, smooth dark line by default ("Outline: Fine"; the game's whole-pixel copies, which made it step, are
   replaced), with Thick, As the game, Original and Off. The Effects tab turns the game's post-processing off as the

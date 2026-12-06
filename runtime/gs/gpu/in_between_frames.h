@@ -121,6 +121,7 @@ public:
     std::atomic<float> hud_stretch{1};
     static constexpr double frame_seconds=2*1001.0/60000; // A fight frame: two NTSC fields.
     unsigned others_drawn=0,others_left_out=0; // The pictures after the first: drawn, or left out as they would be late.
+    unsigned others_gpu_busy=0; // Of those left out: as the GPU was still busy with earlier work (drawOthers).
     std::uint64_t refused_pairs=0,blended_words=0; // Changed unpack pairs left as they are, words blended (vu/vif1_blend.h).
     double waited_seconds=0; // The game's thread waiting for the frame.
     unsigned paced_waits=0; // Flips at which keepPace waited (more than 2 ms).
@@ -181,6 +182,7 @@ private:
     void drawOthers(const Frame& frame,const Job& job,double first_seconds);
     bool drawAt(const Frame& frame,const Job& job,float t); // The whole frame again at t; whether a picture came out.
     double other_seconds_=0; // About how long one of the other pictures takes (the thread's).
+    double stream_estimate_=0; // About how long a frame's first picture takes this thread as its commands come (drawOthers).
     GpuGsMirror& primary_;
     GsCommandSink sink_;
     GsTextureNames names_;
