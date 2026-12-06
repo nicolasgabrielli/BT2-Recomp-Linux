@@ -51,6 +51,10 @@ Tenkaichi 3 recomp. Optimise it until it runs at 240 fps or more". The user also
    **Next, in order:** (a) one picture in flight: wait for the picture before the last, not the last; (b) GPU timestamps
    for the second renderer and the presenter, then the costliest fixed part; (c) step 3's second worker for the
    processor's share. (`BT2_SCANOUT_SCALE` takes only 4 or 8.)
+   **(a) done 2026-12-05:** drawOthers waits for the GPU to pass the picture before its last (`gpuPassedPointBefore`):
+   at 1x and 240, 5,769 in-between pictures shown in the fight (was 4,168; about 180 pictures a second in all); at 4x,
+   3,669 (was 2,941; about 125 a second); the game at 59.94 fields a second in both. Video memory at 4x up to 7.6 GB
+   (3.1 before: more in flight).
 3. **More than one worker.** Two second renderers drawing alternate pictures of a frame halve the processor bound; check
    the GPU stays below its frame (the governor of 2b still steps the rate down where it does not).
 4. **The native passes at 8x** (7.32 ms): their time per pass (`BT2_GPU_PASS_TIMES` kinds), then the costly ones made per

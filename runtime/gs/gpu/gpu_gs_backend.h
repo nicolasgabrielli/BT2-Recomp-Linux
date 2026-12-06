@@ -99,6 +99,7 @@ public:
     // finish in time lowers its frame rate (in_between_frames.cpp, probe/entry_probe.cpp). Any thread.
     void markGpuPoint();
     bool gpuPassedPoint() const;
+    bool gpuPassedPointBefore() const; // The point marked before the last (true when none was): one picture in flight.
     // Submits the work taken so far without ending the frame. Between flips the renderer holds a command
     // buffer, and the device's next frame context (a readback, the window presenter) waits for it.
     void submit();

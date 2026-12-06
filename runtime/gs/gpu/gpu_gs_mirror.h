@@ -58,6 +58,7 @@ public:
     // GpuGsBackend::markGpuPoint after the work queued so far, and gpuPassedPoint (without waiting for the GS thread).
     void markGpuPoint() {const auto hold=use();gpu_.markGpuPoint();}
     bool gpuPassedPoint() const {return gpu_.gpuPassedPoint();}
+    bool gpuPassedPointBefore() const {return gpu_.gpuPassedPointBefore();}
     void keepState(unsigned slot) {const auto hold=use();gpu_.keepState(slot);}
     // `primary`'s kept state must be complete (made at its last flip).
     void takeState(const GpuGsMirror& primary,unsigned slot) {const auto hold=use();gpu_.takeState(primary.gpu_,slot);}

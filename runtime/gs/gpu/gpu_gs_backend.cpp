@@ -96,7 +96,7 @@ struct GpuGsBackend::State {
     // The work before each of the last frame changes (awaitFrameChange, markFrameChange): one fewer than the frame contexts.
     std::array<Vulkan::Fence,frame_contexts-1> frame_changes;unsigned next_frame_change=0;
     std::mutex frame_change_lock; // The game's thread and the presenter's thread.
-    mutable Vulkan::Fence gpu_point;mutable std::mutex gpu_point_lock; // markGpuPoint (its wait is not const).
+    mutable Vulkan::Fence gpu_point,gpu_point_before;mutable std::mutex gpu_point_lock; // markGpuPoint (its wait is not const).
     ~State() {presenter.reset();picture.reset();for(auto& h:held)h.reset();}
 };
 
@@ -494,7 +494,13 @@ void GpuGsBackend::markGpuPoint() {
     auto& s=*state_;
     Vulkan::Fence fence;s.device->submit_empty(Vulkan::CommandBuffer::Type::Generic,&fence);
     std::lock_guard guard(s.gpu_point_lock);
-    s.gpu_point=std::move(fence);
+    s.gpu_point_before=std::move(s.gpu_point);s.gpu_point=std::move(fence);
+}
+
+bool GpuGsBackend::gpuPassedPointBefore() const {
+    const auto& s=*state_;
+    std::lock_guard guard(s.gpu_point_lock);
+    return !s.gpu_point_before || s.gpu_point_before->wait_timeout(0);
 }
 
 bool GpuGsBackend::gpuPassedPoint() const {

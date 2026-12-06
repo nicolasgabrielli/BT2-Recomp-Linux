@@ -324,7 +324,9 @@ void InBetweenFrames::drawOthers(const Frame& frame,const Job& job,double first_
     const unsigned count=stream_.count;
     const std::chrono::duration<double> interval(frame_seconds/double(count+1));
     if(other_seconds_==0)other_seconds_=first_seconds;
-    const auto idle=[this]{return mirror_.gpuPassedPoint() && primary_.gpuPassedPoint();};
+    // One picture of its own in flight: the processor prepares the next while the GPU draws the last (waiting for the last
+    // made them take turns: about 140 pictures a second even at 1x).
+    const auto idle=[this]{return mirror_.gpuPassedPointBefore() && primary_.gpuPassedPoint();};
     // The next frame's first picture is drawn on this thread from that frame's commands as they come (they wait behind
     // these): its share of the frame is kept for it, so it is ready at its flip.
     const auto stop=job.at+std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(frame_seconds-stream_estimate_-0.002));
