@@ -55,6 +55,7 @@ public:
                           std::chrono::steady_clock::duration late=std::chrono::steady_clock::duration::max()) {return gpu_.presentPictureOf(source.gpu_,after,late);}
     unsigned picturesDroppedLate() const {return gpu_.picturesDroppedLate();}
     std::chrono::steady_clock::time_point lastMainPresent() const {return gpu_.lastMainPresent();}
+    double videoMemoryUse() const {return gpu_.videoMemoryUse();}
     unsigned picturesReplaced() const {return gpu_.picturesReplaced();}
     // The frame's work is submitted before the second renderers stand still for the device's frame change.
     // A GPU point after it (gpuPassedPoint).

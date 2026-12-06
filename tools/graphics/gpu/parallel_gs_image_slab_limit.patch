@@ -1,0 +1,53 @@
+--- a/gs/gs_interface.hpp
++++ b/gs/gs_interface.hpp
+@@ -277,6 +277,9 @@
+ 	// When false, a flush only submits: the device's next frame context is left to its owner, so a second
+ 	// interface on the same device can flush from another thread without waiting for the first one's frame.
+ 	void set_frame_boundaries(bool enable);
++	// BT2 Recomp patch: the most memory the pool of recycled images may hold (made budget / 3 at init); a pool above it
++	// is emptied at once.
++	void set_image_slab_limit(VkDeviceSize bytes);
+ 
+ 	// GS memory as the renderer holds it on the GPU (with super-samples), and its CLUT: for copying the state of
+ 	// one interface into another on the same device. Flush first; the copies are the caller's commands.
+--- a/gs/gs_interface.cpp
++++ b/gs/gs_interface.cpp
+@@ -4759,6 +4759,11 @@
+ 	renderer.set_frame_boundaries(enable);
+ }
+ 
++void GSInterface::set_image_slab_limit(VkDeviceSize bytes)
++{
++	renderer.set_image_slab_limit(bytes);
++}
++
+ void GSInterface::set_hacks(const Hacks &hacks_)
+ {
+ 	hacks = hacks_;
+--- a/gs/gs_renderer.hpp
++++ b/gs/gs_renderer.hpp
+@@ -340,6 +340,8 @@
+ 
+ 	void set_field_aware_super_sampling(bool enable);
+ 	void set_frame_boundaries(bool enable);
++	// BT2 Recomp patch: GSInterface::set_image_slab_limit.
++	void set_image_slab_limit(VkDeviceSize bytes);
+ 	// BT2 Recomp patch: an image 2^scale_log2 times as large as a cached texture just created (create_cached_texture),
+ 	// filled by texture_upscale_record from it after the uploads (flush_cache_upload).
+ 	Vulkan::ImageHandle create_upscaled_texture(Vulkan::ImageHandle source, uint32_t scale_log2);
+--- a/gs/gs_renderer.cpp
++++ b/gs/gs_renderer.cpp
+@@ -374,6 +374,13 @@
+ 	frame_boundaries = enable;
+ }
+ 
++void GSRenderer::set_image_slab_limit(VkDeviceSize bytes)
++{
++	max_image_slab_size = bytes;
++	if (total_image_slab_size > max_image_slab_size)
++		flush_slab_cache();
++}
++
+ void GSRenderer::set_field_aware_super_sampling(bool enable)
+ {
+ 	field_aware_super_sampling = enable;

@@ -58,6 +58,7 @@ public:
                           std::chrono::steady_clock::duration late=std::chrono::steady_clock::duration::max());
     unsigned picturesDroppedLate() const; // The window's in-between pictures left out as late.
     std::chrono::steady_clock::time_point lastMainPresent() const; // The window's last main picture (GpuWindowPresenter::lastMainPresent).
+    double videoMemoryUse() const; // The share of the device's own memory budget in use (the most used heap; 0 when unknown).
     unsigned picturesReplaced() const;    // The window's in-between pictures replaced by newer ones while waiting.
     // GIF data in 128-bit units, as the GIF receives it on PATH3.
     void transfer(std::span<const std::uint8_t> data);

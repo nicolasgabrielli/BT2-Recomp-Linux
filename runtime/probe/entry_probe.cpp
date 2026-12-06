@@ -131,6 +131,8 @@ inline bool paced() {
 std::uint32_t gpu_behind = 0;
 unsigned gpu_counted = 0;
 unsigned gpu_clean = 0; // Fight flips in a row at which the GPU had finished the last frame: the rate steps back up after 256.
+unsigned gpu_rest = 256; // How long the next rest for the graphics card lasts, in flips (doubles each time, up to 4,096).
+unsigned restart_at = 0; // The flip at which the in-between pictures start again after such a rest (0: none waiting).
 }
 
 // The aspect ratio patch in the game's memory (the start's BT2_GAME_PATCHES, then the in-game menu's), taken off again when
@@ -768,9 +770,12 @@ int main(int argc, char** argv) {
                     const auto late = step < 0.5 ? std::chrono::duration_cast<Duration>(std::chrono::duration<double>(frame * step / 2)) : Duration::max();
                     if (gpu_mirror.presentPictureOf(self->renderer(), after, late)) {++self->shown;++sixty_fps::direct_shown;}
                 };
-                in_between->pictures = pictures;
+                // At 8x (64 samples) a picture costs about 12 ms of GPU even with the cheaper ink passes: they start at one a
+                // frame (60) and step up only as the card keeps up, instead of stepping down from the setting through a
+                // second of late frames at each step (2026-12-06).
+                in_between->pictures = gpu_mirror.superSampling() >= 64 ? std::min(pictures, 1u) : pictures;
                 in_between->hud_stretch = hud_stretch;
-                sixty_fps::gpu_behind = 0;sixty_fps::gpu_counted = 0;
+                sixty_fps::gpu_behind = 0;sixty_fps::gpu_counted = 0;sixty_fps::gpu_clean = 0;
                 std::cerr << "60 fps battles: in-between pictures on, " << in_between->pictures << " a frame" << (in_between->replay_only ? " (replay check)" : "") << std::endl;
             };
             // Switched off from the in-game menu: as a failure ends them, without the failure.
@@ -842,8 +847,8 @@ int main(int argc, char** argv) {
                     if (smooth && !in_between) start_sixty_fps("1");
                     else if (!smooth && in_between) stop_sixty_fps();
                     else if (in_between && !in_between->replay_only && !in_between->scan_replay && !delay_fights && !std::getenv("BT2_PICTURE_AT_DEADLINE"))
-                        in_between->pictures = sixty_fps::pictures; // From the next frame.
-                    sixty_fps::gpu_behind = 0;sixty_fps::gpu_counted = 0;
+                        in_between->pictures = gpu_mirror.superSampling() >= 64 ? std::min(sixty_fps::pictures, 1u) : sixty_fps::pictures; // From the next frame (8x: from one, as at the start).
+                    sixty_fps::gpu_behind = 0;sixty_fps::gpu_counted = 0;sixty_fps::gpu_clean = 0;sixty_fps::gpu_rest = 256;sixty_fps::restart_at = 0;
                 } catch (const std::exception& e) {std::cerr << "Battle frame rate: " << e.what() << std::endl;}
                 std::cerr << "Picture settings at flip " << runtime.gs_display_flips << ": " << gpu_mirror.superSampling() << " samples per pixel, aspect "
                           << aspect.name << " (" << aspect_width << ":" << aspect_height << "), frame rate limit " << s.frame_limit << ", VSync " << vsync_modes[s.vsync]
@@ -969,23 +974,41 @@ int main(int argc, char** argv) {
                 static const bool exact_in_between = in_between && (in_between->replay_only || in_between->scan_replay || std::getenv("BT2_SIXTY_FPS_SNAPSHOT"));
                 // The graphics card's pace in a fight with in-between pictures: at a flip whose last frame the GPU has not
                 // finished yet (GpuGsMirror::gpuPassedPoint) pictures are queuing up on it, and the game itself soon waits
-                // for them (a fight at 8x and 240 ran at half speed and filled the video memory, 2026-12-05). 8 such flips
-                // in the last 32 lower the most in-between pictures a frame a step (to 4, then one less each time: 150, 120,
-                // 90, 60 a second), and below one turn them off for the session (30), said in the log. 256 fight flips in a
-                // row with the GPU on time raise it a step again, up to the setting's (before 2026-12-06 a heavy moment
-                // lowered it for the rest of the session). A picture setting changed starts again from the setting.
+                // for them (a fight at 8x and 240 ran at half speed and filled the video memory, 2026-12-05). A flip also
+                // counts as behind when over 90% of the video memory budget is used (at 8x it filled and the GPU slowed down,
+                // 2026-12-06). 8 such flips in the last 32 lower the most in-between pictures a frame a step (to 4, then one
+                // less each time: 150, 120, 90, 60 a second), and below one turn them off (30, the second renderer and its
+                // memory freed) for 256 flips, then twice as long each time it happens again, up to 4,096 (about 2 minutes),
+                // said in the log; they then start again at 60. 256 fight flips in a row with
+                // the GPU on time and under 80% of the memory raise it a step again, up to the setting's (before 2026-12-06
+                // a heavy moment lowered it, or turned the pictures off, for the rest of the session). A picture setting
+                // changed starts again from the setting.
+                if (!in_between && sixty_fps::restart_at && flip >= sixty_fps::restart_at) {
+                    sixty_fps::restart_at = 0;
+                    start_sixty_fps("1");
+                    if (in_between) {in_between->pictures = 1;std::cerr << "Battle frame rate back to 60 fps at flip " << flip << std::endl;}
+                }
                 if (in_between && !exact_in_between && sixty_fps::paced() && !(pacer && pacer->freeRun())) {
-                    const bool behind = !gpu_mirror.gpuPassedPoint();
+                    const double memory = gpu_mirror.videoMemoryUse();
+                    const bool behind = !gpu_mirror.gpuPassedPoint() || memory > 0.9;
                     sixty_fps::gpu_behind = (sixty_fps::gpu_behind << 1) | (behind ? 1u : 0u);
                     sixty_fps::gpu_clean = behind ? 0 : sixty_fps::gpu_clean + 1;
+                    if (sixty_fps::gpu_clean >= 2048) sixty_fps::gpu_rest = 256; // A long good stretch: the next rest short again.
                     if (++sixty_fps::gpu_counted >= 32 && std::popcount(sixty_fps::gpu_behind) >= 8) {
                         sixty_fps::gpu_behind = 0;sixty_fps::gpu_counted = 0;sixty_fps::gpu_clean = 0;
                         const unsigned from = in_between->pictures, to = from > 4 ? 4 : from - 1;
-                        std::cerr << "Battle frame rate lowered at flip " << flip << " from " << 30 * (from + 1) << " to " << 30 * (to + 1)
-                                  << " fps: the graphics card did not finish the fight's frames in time" << std::endl;
-                        if (to) in_between->pictures = to;
-                        else stop_sixty_fps();
-                    } else if (sixty_fps::gpu_clean >= 256 && in_between->pictures < sixty_fps::pictures) {
+                        const char* why = memory > 0.9 ? "the video memory is nearly full" : "the graphics card did not finish the fight's frames in time";
+                        if (to) {
+                            in_between->pictures = to;
+                            std::cerr << "Battle frame rate lowered at flip " << flip << " from " << 30 * (from + 1) << " to " << 30 * (to + 1) << " fps: " << why << std::endl;
+                        } else {
+                            std::cerr << "Battle frame rate at 30 fps from flip " << flip << " for " << sixty_fps::gpu_rest << " flips: " << why << std::endl;
+                            stop_sixty_fps();
+                            sixty_fps::restart_at = flip + sixty_fps::gpu_rest;
+                            sixty_fps::gpu_rest = std::min(sixty_fps::gpu_rest * 2, 4096u);
+                        }
+                    } else if (sixty_fps::gpu_clean >= 256 && in_between->pictures < (gpu_mirror.superSampling() >= 64 ? std::min(sixty_fps::pictures, 1u) : sixty_fps::pictures)
+                               && memory < 0.8) { // At 8x two a frame never fit (about 12 ms of GPU each): no more than one.
                         sixty_fps::gpu_clean = 0;
                         const unsigned from = in_between->pictures;
                         in_between->pictures = from + 1;

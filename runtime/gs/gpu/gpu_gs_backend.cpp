@@ -27,7 +27,14 @@
 #include <stdexcept>
 
 namespace {
-constexpr std::size_t frame_contexts=8; // The device's: how far the GPU may be behind before a frame change waits.
+// The device's frame contexts: how far the GPU may be behind before a frame change waits. Memory freed while a context's
+// work may still run is given back when that context comes round again, so with 64 samples (65-layer textures made again
+// for every in-between picture) 8 contexts held the card's 16 GB full and the GPU fell further behind (2026-12-06): 4 then.
+// BT2_FRAME_CONTEXTS=<2..8> sets it (for measurements).
+unsigned frameContexts(unsigned super_sampling) {
+    if(const char* set=std::getenv("BT2_FRAME_CONTEXTS"))return std::clamp(unsigned(std::strtoul(set,nullptr,10)),2u,8u);
+    return super_sampling==64?4:8;
+}
 // With super-sampling, the game's buffers are read as textures with their samples (paraLLEl-GS's super-sampled
 // textures): its depth of field, the pause's blurred scene and other effects that draw the picture again keep
 // the resolution instead of falling back to game pixels (docs/plans/graphics/IMAGE_QUALITY_PLAN.md, step 4).
@@ -95,7 +102,7 @@ struct GpuGsBackend::State {
         gif_dump.write(reinterpret_cast<const char*>(data.data()),std::streamsize(data.size()));
     }
     // The work before each of the last frame changes (awaitFrameChange, markFrameChange): one fewer than the frame contexts.
-    std::array<Vulkan::Fence,frame_contexts-1> frame_changes;unsigned next_frame_change=0;
+    std::vector<Vulkan::Fence> frame_changes;unsigned next_frame_change=0; // One fewer than the frame contexts (init).
     std::mutex frame_change_lock; // The game's thread and the presenter's thread.
     mutable Vulkan::Fence gpu_point,gpu_point_before;mutable std::mutex gpu_point_lock; // markGpuPoint (its wait is not const).
     ~State() {presenter.reset();picture.reset();for(auto& h:held)h.reset();}
@@ -120,6 +127,27 @@ template<typename State> void upscaleTextures(State& state) {
     state.gs.set_texture_upscale_record([device=state.device.get()](Vulkan::CommandBuffer& cmd,const Vulkan::Image& source,const Vulkan::Image& target) {
         recordTextureUpscale(*device,cmd,source,target);
     });
+}
+// The largest budget of the device's own memory heaps (VK_EXT_memory_budget), and how much of it is in use: the most
+// used share of any of them (0 when none is known).
+VkDeviceSize deviceLocalBudget(Vulkan::Device& device) {
+    Vulkan::HeapBudget heaps[VK_MAX_MEMORY_HEAPS]={};
+    device.get_memory_budget(heaps);
+    VkDeviceSize most=0;
+    const auto& properties=device.get_memory_properties();
+    for(std::uint32_t h=0;h<properties.memoryHeapCount;++h)
+        if(properties.memoryHeaps[h].flags&VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)most=std::max(most,heaps[h].budget_size);
+    return most;
+}
+double deviceLocalUse(Vulkan::Device& device) {
+    Vulkan::HeapBudget heaps[VK_MAX_MEMORY_HEAPS]={};
+    device.get_memory_budget(heaps);
+    double most=0;
+    const auto& properties=device.get_memory_properties();
+    for(std::uint32_t h=0;h<properties.memoryHeapCount;++h)
+        if((properties.memoryHeaps[h].flags&VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) && heaps[h].budget_size)
+            most=std::max(most,double(heaps[h].device_usage)/double(heaps[h].budget_size));
+    return most;
 }
 // The samples paraLLEl-GS draws for `asked`: no more than the device can (64 needs subgroups of 64 lanes: AMD's) and GS
 // memory holds (64 only when the renderer was made at 64, init). Said in the log when fewer.
@@ -161,7 +189,8 @@ void GpuGsBackend::init(unsigned super_sampling) {
     if(!state->context->init_instance_and_device(instance_extensions.data(),unsigned(instance_extensions.size()),device_extensions,1,Vulkan::CONTEXT_CREATION_ENABLE_PUSH_DESCRIPTOR_BIT))
         throw std::runtime_error("GPU GS: no usable Vulkan device");
     state->device->set_context(*state->context);
-    state->device->init_frame_contexts(frame_contexts);
+    const unsigned contexts=frameContexts(super_sampling);
+    state->device->init_frame_contexts(contexts);state->frame_changes.resize(contexts-1);
     ParallelGS::GSOptions options;options.super_sampling=ParallelGS::SuperSampling(super_sampling);
     options.super_sampled_textures=superSampledTextures(super_sampling);
     options.dynamic_super_sampling=true; // setSuperSampling.
@@ -220,6 +249,7 @@ void GpuGsBackend::init(unsigned super_sampling) {
 void GpuGsBackend::initShared(GpuGsBackend& primary,unsigned super_sampling,bool graphics_queue) {
     auto state=std::make_unique<State>();
     state->context=primary.state_->context;state->device=primary.state_->device;
+    state->frame_changes.resize(primary.state_->frame_changes.size()); // The device's frame contexts (init).
     ParallelGS::GSOptions options;options.super_sampling=ParallelGS::SuperSampling(super_sampling);
     options.super_sampled_textures=superSampledTextures(super_sampling);
     options.dynamic_super_sampling=true; // setSuperSampling.
@@ -246,6 +276,10 @@ void GpuGsBackend::initShared(GpuGsBackend& primary,unsigned super_sampling,bool
     // 60 ms each, stalled its GS thread: an in-between picture lost).
     ParallelGS::Hacks hacks;hacks.unsynced_readbacks=true;
     state->gs.set_hacks(hacks);
+    // Its pool of recycled images at a quarter of paraLLEl-GS's own (a third of the video memory budget each): an
+    // in-between picture makes its textures again from each state it takes, so at 8x (65 layers each) the pool filled
+    // 5 GB beside the main renderer's, the card's 16 GB were used up and the GPU fell behind (2026-12-06).
+    state->gs.set_image_slab_limit(deviceLocalBudget(*state->device)/12);
     state->native=std::make_unique<NativePasses>(state->gs,*state->device);
     state_=std::move(state);
 }
@@ -654,6 +688,7 @@ bool GpuGsBackend::presentPictureOf(const GpuGsBackend& source,std::chrono::stea
     return state_->presenter && source.state_->picture && state_->presenter->showPicture(source.state_->picture,after,late);
 }
 unsigned GpuGsBackend::picturesDroppedLate() const {return state_ && state_->presenter?state_->presenter->droppedLate():0;}
+double GpuGsBackend::videoMemoryUse() const {return state_?deviceLocalUse(*state_->device):0;}
 std::chrono::steady_clock::time_point GpuGsBackend::lastMainPresent() const {return state_ && state_->presenter?state_->presenter->lastMainPresent():std::chrono::steady_clock::time_point{};}
 unsigned GpuGsBackend::picturesReplaced() const {return state_ && state_->presenter?state_->presenter->replacedInBetween():0;}
 

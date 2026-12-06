@@ -76,8 +76,10 @@ film decoder's rounding.
   the game's frames now follow what the card manages instead of fixed places that left gaps, the frame rate steps back
   up after a heavy moment, and no more pictures are drawn than the display shows (150 a second on a 175 Hz screen). Each
   picture costs less: half the state copied, and at 8x the fine outline's two passes about 7 times cheaper (5.3 to 1.4
-  ms of GPU), with GS memory unchanged. Measured at 3440 x 1440: 4x went from 114 to 135 pictures a second with shorter
-  gaps; 8x reached about 60 until the video memory filled (next)
+  ms of GPU), with GS memory unchanged. The video memory at 8x no longer fills (the second renderer's image pool and the
+  frames in flight cut), and a card that falls behind gets the pictures back after a rest instead of losing them for
+  the session. Measured at 3440 x 1440 and 175 Hz: 4x went from 114 to 143 pictures a second (gaps under 14 ms); 8x
+  holds 60 in lighter stretches and 30 in heavy ones (it was 30 throughout)
   ([smooth motion plan](plans/graphics/SMOOTH_EVERYWHERE_PLAN.md), 2026-12-06).
 - **2026-12-05 (late night): the combo counter and damage in proportion; menus with blurred sides.** At 21:9 the
   fight's "HITS!" counter and damage numbers kept being stretched: they are drawn by two functions of the game apart from

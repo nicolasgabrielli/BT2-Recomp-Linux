@@ -128,5 +128,30 @@ Results, fullscreen at 21:9: **4x and 240** (capped to 150 by the 175 Hz display
 gaps 9.8 ms (p90) and 15 ms (p99); the window dropped 153 pictures late (was 1,299). **8x** (with all of the above): about
 60 pictures a second from flip 156 to 750, then the video memory
 reached 15.7 of the card's 16 GB (5.8 GB without in-between pictures: each picture makes its 65-layer textures again),
-the GPU fell behind and the pictures were turned off for the session. Next: the governor watching video memory, a rest
-with retries instead of turning off, then the glow (1 ms a run at 8x).
+the GPU fell behind and the pictures were turned off for the session.
+
+Then, the same day:
+6. **Video memory at 8x.** The log showed paraLLEl-GS allocating 65 MiB textures (512 x 512, 65 layers) without end and
+   Granite's tracked use at 44 GB: every in-between picture makes its super-sampled textures again, and memory freed
+   while a frame context's work may still run comes back only when that context comes round. Done: the second renderer's
+   pool of recycled images at budget / 12 (`parallel_gs_image_slab_limit.patch`, `set_image_slab_limit`; paraLLEl-GS
+   makes it budget / 3 for each renderer) and 4 frame contexts instead of 8 at 64 samples (`BT2_FRAME_CONTEXTS`).
+   Fullscreen 8x: 16.3 GB with only the pool limit, 13.8 with 4 contexts, then 9.6 GB.
+7. **The governor watches video memory** (`GpuGsBackend::videoMemoryUse`, VK_EXT_memory_budget): a flip over 90% of the
+   budget counts as behind, and it steps up only under 80%. Below one picture a frame it turns the pictures off (the
+   second renderer and its memory freed) for 256 flips, then 512, up to 4,096 (2 minutes), and starts them again at 60;
+   after 2,048 good flips the next rest is short again.
+8. **At 8x, one picture a frame at most**, from the start (two would need about 25 ms of GPU each frame beside the main
+   picture's 12).
+
+Final measurements, fullscreen at 21:9 on the 3,440 x 1,440, 175 Hz display, the setting 240:
+- **4x:** 143 pictures a second (median of 2 s windows from 6 s; 120 to 150, the display's cap), gaps 8.6 ms (p90) and
+  13.3 ms (p99), 4.7 GB of video memory. Before this day: 114 (85 to 168), 13.2 and 22 ms.
+- **8x:** 60 a second for the fight's first 24 s, then 30 where the fight gets heavier (the GPU behind with one picture a
+  frame, 9.6 GB at most); retries at flips 993 and 1,536 lasted a second each. Before: 30 from flip 154.
+- 60 fps check mode exact at 4x (flips 500, 900, 1,100) and 8x (500, 900); GS memory hashes equal with ink-edges computed
+  per sample; gate on this PC as before, battle run `aeff76be1011da3b`.
+
+Left: 8x cannot hold 60 in the fight's heavier stretches on this card (shading alone is 8.5 ms a picture); the glow
+(1 ms a run at 8x), the window's resampling of the 8x picture (0.7 ms) and the state copies (1 ms each) are the next
+costs.

@@ -7,9 +7,10 @@ Updated: 2026-12-06. Finished work: [December history](2026-12.md).
 Open (2026-12-06, the user: "optimize what we have", about two days; the native renderer stopped): smooth motion from
 cheaper paraLLEl-GS pictures ([smooth motion plan](../plans/graphics/SMOOTH_EVERYWHERE_PLAN.md), 2026-12-06). Done and
 measured: half-size state copies, in-between pictures placed where the GPU can show them, the governor stepping both
-ways, the count capped at the display's refresh, ink-edges and ink-band cheaper (GS memory equal at 8x). Next: the
-governor watching video memory (8x filled 15.7 of 16 GB and turned the pictures off), a rest with retries instead of
-turning off, then glow. How to measure: `work/perf/fight.sh <name> <samples> <battle fps> <frames> <env...>` (fullscreen,
+ways and watching video memory, rests with retries instead of turning off, the count capped at the display's refresh
+(one at 8x), ink-edges and ink-band cheaper (GS memory equal at 8x), the second renderer's image pool and 4 frame
+contexts at 8x. 4x: 143 pictures a second; 8x: 60 in lighter stretches, 30 in heavy ones. Waiting for the user's play
+of it. Next costs: glow, the window's 8x resampling, the state copies. How to measure: `work/perf/fight.sh <name> <samples> <battle fps> <frames> <env...>` (fullscreen,
 the user's settings; it opens the game's window for 2 to 3 minutes). Gate on this PC: everything but the 24 PCSX2
 comparisons (their captures are not here) and the audio suite (needs `scipy`), as before; battle run `aeff76be1011da3b`.
 

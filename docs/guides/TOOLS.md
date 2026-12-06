@@ -731,6 +731,8 @@ and the [performance findings](../reference/PERFORMANCE_FINDINGS.md) for what wa
   in-between pictures (`state kept (keepState)`, `state taken (takeState)`), each window picture (main and in-between)
   and each native pass by name (`native ink-edges` ...), in milliseconds each; with in-between pictures the second
   renderer's stages are printed per picture too (`GPU time per in-between picture`).
+- **`BT2_FRAME_CONTEXTS=<2..8>`** sets how many frame contexts the GPU device has (8, or 4 when the game starts at 8x):
+  how far the GPU may be behind before a frame change waits, and how long freed memory waits to be reused.
 - **`BT2_INK_EDGES_ONCE=0`** makes the native pass ink-edges compute every sample of every pixel, as before 2026-12-06,
   instead of once for pixels whose samples all read one id (to compare: GS memory hashes equal). To measure one stretch of a fight, make two
   runs to its start and its end, scale each run's numbers so they add up to its shading total, and subtract.
