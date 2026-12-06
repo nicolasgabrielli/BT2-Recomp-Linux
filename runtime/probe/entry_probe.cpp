@@ -118,6 +118,14 @@ inline std::chrono::steady_clock::duration partnerReadyAfterFlip() {
 }
 unsigned fight_waits = 0;
 bool counting = false;
+// A 3D scene's frame stepped at 30 a second (its flip two fields after the last, with VU1's scene drawn): the story map,
+// cut-scenes and story scenes, which do not wait in the fight's 0x28C790, get pictures between frames as fights do
+// (docs/plans/graphics/SMOOTH_EVERYWHERE_PLAN.md, step 1). Set at each flip. BT2_SMOOTH_FIGHTS_ONLY=1: fights only.
+bool scene_frame = false;
+inline bool paced() {
+    static const bool fights_only = std::getenv("BT2_SMOOTH_FIGHTS_ONLY") != nullptr;
+    return fight_waits > 0 || (scene_frame && !fights_only);
+}
 // The graphics card's pace in fights (see the flip): the last 32 fight flips, a bit set where the GPU had not finished the
 // last frame. Cleared when the in-between pictures start or a picture setting changes.
 std::uint32_t gpu_behind = 0;
@@ -911,6 +919,9 @@ int main(int argc, char** argv) {
                 // take the game's shape. The first frame with a 3D scene takes the wide shape back.
                 {
                     static unsigned without_scene = 0, without_elements = 0;
+                    static unsigned last_flip_field = 0;
+                    sixty_fps::scene_frame = runtime.gs_sink.scene_draws && runtime.vblank_deliveries - last_flip_field == 2;
+                    last_flip_field = runtime.vblank_deliveries;
                     without_scene = runtime.gs_sink.scene_draws ? 0 : without_scene + 1;runtime.gs_sink.scene_draws = 0;
                     const bool menu = applied_aspect && without_scene >= 3;
                     if (menu_layout.stretch > 1.001f) without_elements = menu_layout.moved ? 0 : without_elements + 1;
@@ -935,7 +946,7 @@ int main(int argc, char** argv) {
                 // Low input lag: whether the picture after this flip may go out at the end of its field (not in fast
                 // forward, not in a fight with 60 fps, whose in-between picture needs that time), and whether this
                 // flip's own picture already went out so (host/early_picture.h).
-                const bool low_lag_allowed = low_lag::field_picture && pacer && !pacer->freeRun() && !(in_between && sixty_fps::fight_waits > 0);
+                const bool low_lag_allowed = low_lag::field_picture && pacer && !pacer->freeRun() && !(in_between && sixty_fps::paced());
                 const bool early_shown = low_lag::field_picture && low_lag::early.flipped(runtime.gs_privileged, runtime.gs_sink.transfers, low_lag_allowed);
                 // BT2_SAMPLE_PROFILE=<path>: sample where this thread executes, from flip
                 // BT2_SAMPLE_FROM (default 1) to the end of the run or to flip BT2_SAMPLE_TO (host/sample_profiler.h).
@@ -955,7 +966,7 @@ int main(int argc, char** argv) {
                 // for them (a fight at 8x and 240 ran at half speed and filled the video memory, 2026-12-05). 8 such flips
                 // in the last 32 lower the battle frame rate a step for the session (240, 120, 60, then 30), said in the
                 // log; a picture setting changed starts again from the setting.
-                if (in_between && !exact_in_between && sixty_fps::fight_waits > 0 && !(pacer && pacer->freeRun())) {
+                if (in_between && !exact_in_between && sixty_fps::paced() && !(pacer && pacer->freeRun())) {
                     sixty_fps::gpu_behind = (sixty_fps::gpu_behind << 1) | (gpu_mirror.gpuPassedPoint() ? 0u : 1u);
                     if (++sixty_fps::gpu_counted >= 32 && std::popcount(sixty_fps::gpu_behind) >= 8) {
                         sixty_fps::gpu_behind = 0;sixty_fps::gpu_counted = 0;
@@ -984,7 +995,7 @@ int main(int argc, char** argv) {
                         try {
                             // A free run (fast forward, fast loading) shows no in-between pictures: its frames are handed on as
                             // other frames, replayed for the renderer's state without a picture drawn.
-                            in_between->start(sixty_fps::fight_waits > 0 && !(pacer && pacer->freeRun()), runtime.vif1, display, runtime.gs_crt_request[1], flip, flip % GpuGsBackend::kept_slots);
+                            in_between->start(sixty_fps::paced() && !(pacer && pacer->freeRun()), runtime.vif1, display, runtime.gs_crt_request[1], flip, flip % GpuGsBackend::kept_slots);
                             in_between_started = true;in_between_vblank = runtime.vblank_deliveries;in_between_flip = flip;
                             sixty_fps::job_flip[in_between->lastJob() % sixty_fps::job_flip.size()] = flip;
                         } catch (const std::exception& e) {stop_in_between(e);}
@@ -1054,7 +1065,7 @@ int main(int argc, char** argv) {
                 if (!show || !width) return;
                 viewer.setFreeRun(pacer && pacer->freeRun());
                 const double waited_before = pacer ? pacer->waited_seconds : 0;
-                const bool delayed = on_gpu && in_between && delay_fights && sixty_fps::fight_waits > 0 && !(pacer && pacer->freeRun())
+                const bool delayed = on_gpu && in_between && delay_fights && sixty_fps::paced() && !(pacer && pacer->freeRun())
                                      && !in_between->replay_only && !in_between->scan_replay;
                 // The picture goes out ahead of its field's deadline, at the same moment in every field (FramePacer::
                 // waitToShow), and the deadline is waited for after it: the game's pace and input are unchanged, the
@@ -1082,7 +1093,7 @@ int main(int argc, char** argv) {
                         while (!in_between->readyFor(job) && in_between->busy() && Clock::now() < pacer->deadline()) yieldThread();
                     }
                     shown_at = pacer->waitToShow(Clock::now());
-                } else if (ahead && in_between && sixty_fps::fight_waits > 0 && !pacer->freeRun()) {
+                } else if (ahead && in_between && sixty_fps::paced() && !pacer->freeRun()) {
                     // A 60 fps fight: the flip's picture no earlier than its in-between partner can follow a field later.
                     sixty_fps::main_flipped = t0;
                     // With 120 or 240 the first in-between picture follows a quarter or an eighth of a frame later.

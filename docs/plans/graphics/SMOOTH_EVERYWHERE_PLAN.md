@@ -25,6 +25,11 @@ Tenkaichi 3 recomp. Optimise it until it runs at 240 fps or more". The user also
 1. **Pictures between frames in every 3D scene.** Find the frame wait of the story map and cut-scenes (a call trace of
    the timer waits in story episode 0, `BT2_START_EPISODE=0,0,marker:14`), count it as the fight's is counted, and check
    the blend there (camera cuts, scene changes, pairing; `vu/vif1_blend.h`) with 60 fps check mode and pictures.
+   **Done 2026-12-05:** rather than each scene's wait, a frame whose flip comes two fields after the last with VU1's 3D
+   scene drawn counts as a fight frame does (`sixty_fps::scene_frame`, `paced()`; `BT2_SMOOTH_FIGHTS_ONLY=1` keeps the
+   old rule). Story episode 0 from its map: 804 in-between pictures drawn where there were none outside its fight;
+   60 fps check mode exact at flips 300, 500, 900 and 1,100 (700 has none: not a 3D frame at 30); blended pictures of
+   the pre-fight scene and the fight lie between their frames. Gate: 38/38, battle run `aeff76be1011da3b`.
 2. **A cheaper in-between picture.** The second renderer drops its whole texture cache at each state it takes
    (`GpuGsBackend::takeState`, `invalidate_vram`), so every picture re-reads and re-makes every texture (64 layers each
    at 8x). Invalidate only the pages drawn since that state was taken; measure the worker's time per picture.
