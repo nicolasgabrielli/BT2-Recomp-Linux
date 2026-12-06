@@ -33,6 +33,15 @@ Tenkaichi 3 recomp. Optimise it until it runs at 240 fps or more". The user also
 2. **A cheaper in-between picture.** The second renderer drops its whole texture cache at each state it takes
    (`GpuGsBackend::takeState`, `invalidate_vram`), so every picture re-reads and re-makes every texture (64 layers each
    at 8x). Invalidate only the pages drawn since that state was taken; measure the worker's time per picture.
+   **Tried 2026-12-05, reverted:** paraLLEl-GS kept the pages written since a take (rendering, copies, uploads) and the
+   second renderer, taking the same kept state again (a frame's pictures after its first), invalidated only those. The
+   CPU fight at 4x and 240, fullscreen at 3,440 x 1,440: 6.12 ms per in-between picture against 6.03 with the full
+   invalidation, 2,941 and 2,741 shown, and **the GPU 93 to 95% busy in both**: at 4x the GPU is the bound, not the
+   processor. About 3.5 pictures a 33 ms frame at 93% busy is some 9 ms of GPU per picture, against 3.6 ms for a frame's
+   render passes. **Next:** where the rest goes, per picture: the 4x scanout, the window's Lanczos resampling of each
+   2,560 x 1,792 picture to 3,440 x 1,440 (`present_scale`), the second renderer's re-made textures and their 2D
+   upscaling, the state copies (`BT2_GPU_PASS_TIMES` covers only the main renderer's passes: extend it to the second
+   renderer and the presenter).
 3. **More than one worker.** Two second renderers drawing alternate pictures of a frame halve the processor bound; check
    the GPU stays below its frame (the governor of 2b still steps the rate down where it does not).
 4. **The native passes at 8x** (7.32 ms): their time per pass (`BT2_GPU_PASS_TIMES` kinds), then the costly ones made per
