@@ -20,6 +20,32 @@ Tenkaichi 3 recomp. Optimise it until it runs at 240 fps or more". The user also
   extra ones left out as the GPU or the worker is busy); 120 shows every picture. At 8x the user's session had 32 to 48 ms
   per picture, so fights lowered themselves to 30 ([release plan](../launcher/LINUX_RELEASE_PLAN.md), 2b).
 
+## How the Tenkaichi 3 port does it (read 2026-12-06)
+
+Read from the user's checkout of Tenkaichi3Decomp (HEAD `48d66c1`; only `port/` and its documents, never `src/`), each
+claim checked against the source by a second reader. Its port code is AGPL-3.0-only since `06e4671` (its README.md,
+172-176): ideas only, no code.
+
+- **The same idea, another renderer.** BT3's logic also steps 30 times a second in a fight; the port redraws each tick's
+  finished draw list 1, 3 or 7 more times at t = k/steps between the last two ticks (`port/src/gs/gs_draw.c`, 4976-5033),
+  never extrapolating. Its vertex programs are GPU shaders and the GS output is rasterized by the GPU, so an in-between
+  picture is the recorded list drawn again with blended uniforms (bones, pivots, screen matrix): no game code, no VU1 on
+  the processor, no texture decoding (`gs_gpu.c`, 1223-1271). Bound by one processor core at about 243 pictures a second
+  at any resolution on a fast card (its docs/port/README.md, 2117-2118); measured 60.0, 120.0 and 239.8 a second.
+- **What is blended:** the vertex programs' uniforms (fighters, stage, shadows); x, y and z of what the game transforms
+  itself (effects, HUD, 2D, sky), pieces of up to 16 triangles paired by signature and range, still or large pieces
+  re-projected by the camera's change; the camera through matrix square roots, so turns do not shrink the picture
+  (`gs_draw.c`, 2903-2908, 3196-3268); not colours, texture coordinates, buffer-to-buffer passes, 2D jumping over 5 pixels
+  or pieces without a pair.
+- **Pacing:** pictures evenly spaced within the tick; a cost cap keeps in-between pictures under 70% of a tick, stepping
+  8, 4, 2, 1 a tick and back up when there is room (`gs_draw.c`, 4939-4972); at a camera cut the real picture is shown
+  again instead of leaving a gap. Latency +17, +25 and +29 ms at 60, 120 and 240; Low input lag works with it.
+- **What BT2-Recomp can take:** cheaper fixed work per picture (step 2b: the presenter's resampling, the scanout); a
+  governor that steps back up, as that cap; the real picture repeated at camera cuts; a second worker (step 3); VU1 not
+  run again for batches that did not change; camera blending by rotation; Low input lag with pictures between frames.
+  Their renderer itself (VU1 as shaders, hardware rasterization) is the [plan beyond 4x](QUALITY_BEYOND_4X_PLAN.md)'s
+  item 6 and would reopen the user's decision of 2026-10-21 (paraLLEl-GS the only renderer): the user's call.
+
 ## Steps, in order
 
 1. **Pictures between frames in every 3D scene.** Find the frame wait of the story map and cut-scenes (a call trace of
