@@ -239,8 +239,9 @@ outline, the effects, the menu over the game and the outline's blocks fixed (the
 the container 37 of 37 tests, the battle run `aeff76be1011da3b`, the signature valid; installed on the user's PC over
 v0.3-linux at their word (2026-12-05: "Instalalo"; the installed programs equal the package's, SDL3 from `lib/`). A first
 build that night came out as `v0.3.2-linux-dirty` (the notes not yet committed) and was deleted. Built again with fights at
-120 and 240 that never slow the game and menus in proportion (the tag on `969bf77`): 38 of 38 tests, the battle run
-`aeff76be1011da3b`, the signature valid; installed on the user's PC (the installed programs equal the package's). Release notes:
+120 and 240 that never slow the game and menus in proportion (the tag on `969bf77`), then with the combo counter in
+proportion and menus with blurred sides (the tag on `ed77dcf`): 38 of 38 tests, the battle run `aeff76be1011da3b`, the
+signature valid; installed on the user's PC (the installed programs equal the package's). Release notes:
 [RELEASE_NOTES_v0.3.2-linux.md](../../guides/release/RELEASE_NOTES_v0.3.2-linux.md). Publishing: the user's word.
 
 ## Phase 3: the updater (2026-12-04)
