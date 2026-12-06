@@ -42,6 +42,15 @@ Tenkaichi 3 recomp. Optimise it until it runs at 240 fps or more". The user also
    2,560 x 1,792 picture to 3,440 x 1,440 (`present_scale`), the second renderer's re-made textures and their 2D
    upscaling, the state copies (`BT2_GPU_PASS_TIMES` covers only the main renderer's passes: extend it to the second
    renderer and the presenter).
+   **Then measured at 1x and 240** (same fight, fullscreen): 4,168 in-between pictures shown in the fight (about 3.6 a
+   frame, some 140 pictures a second with the flips'), 5.68 ms of the worker per picture, the GPU 72% busy, 4,650 left
+   out with the GPU busy. So most of a picture's cost does not depend on the samples: the worker's processor time
+   (VIF1/VU1 again, the second renderer's GS thread about 3 ms) and fixed GPU work per picture (scanout, the window's
+   resampling to 3,440 x 1,440, state copies, re-made textures). And drawOthers waits until the GPU has finished the
+   last picture before preparing the next (`gpuPassedPoint`), so processor and GPU take turns instead of overlapping.
+   **Next, in order:** (a) one picture in flight: wait for the picture before the last, not the last; (b) GPU timestamps
+   for the second renderer and the presenter, then the costliest fixed part; (c) step 3's second worker for the
+   processor's share. (`BT2_SCANOUT_SCALE` takes only 4 or 8.)
 3. **More than one worker.** Two second renderers drawing alternate pictures of a frame halve the processor bound; check
    the GPU stays below its frame (the governor of 2b still steps the rate down where it does not).
 4. **The native passes at 8x** (7.32 ms): their time per pass (`BT2_GPU_PASS_TIMES` kinds), then the costly ones made per
