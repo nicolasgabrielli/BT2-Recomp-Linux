@@ -243,8 +243,8 @@ build that night came out as `v0.3.2-linux-dirty` (the notes not yet committed) 
 proportion and menus with blurred sides (the tag on `ed77dcf`): 38 of 38 tests, the battle run `aeff76be1011da3b`, the
 signature valid; installed on the user's PC (the installed programs equal the package's). Built again for the user's
 try with smoother fights (the tag on `448b8e1`, 2026-12-06: in-between pictures following the GPU, cheaper ink passes,
-8x video memory in bounds): 39 of 39 tests, the battle run `aeff76be1011da3b`, the signature valid; installed (the
-installed programs equal the package's). Release notes:
+8x video memory in bounds), then on `1527ed8` (the stage kept super-sampled): 39 of 39 tests, the battle run
+`aeff76be1011da3b`, the signature valid; installed (the installed programs equal the package's). Release notes:
 [RELEASE_NOTES_v0.3.2-linux.md](../../guides/release/RELEASE_NOTES_v0.3.2-linux.md). Publishing: the user's word.
 
 ## Phase 3: the updater (2026-12-04)
