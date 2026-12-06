@@ -16,6 +16,7 @@
 // the texture names (gs/textures/gs_texture_names.h) in step with the renderer. The GS memory layout
 // functions below are the reference the texture names' tables are checked against.
 class GsTextureNames;
+class MenuLayout;
 
 class GsCommandSink {
 public:
@@ -45,6 +46,9 @@ public:
     // fight HUD's DIRECT transfers (Route::hud) are drawn narrower in a copy, which is checked and handed on in its place
     // (gs/cpu/hud_layout.h); the game's own data is never changed.
     float hud_stretch=1;
+    // Optional: the menus laid out across a wider picture (gs/cpu/menu_layout.h); while its stretch is above 1 every
+    // transfer but the fight HUD's goes through it, in copies checked and handed on in its place.
+    MenuLayout* menu_layout=nullptr;
     unsigned scene_draws=0; // GIF tags of VU1's 3D scene (depth tested and written), counted until the caller clears it.
     void transferAll(std::span<const std::span<const std::uint8_t>> group);
     struct State {
@@ -120,6 +124,7 @@ private:
     Route route_=Route::other;
     std::uint32_t scene_frame_=~0u; // FBP of the frame VU1's 3D draws last went into (hud_stretch).
     std::vector<std::vector<std::uint8_t>> hud_copies_;std::vector<std::span<const std::uint8_t>> hud_group_;
+    std::vector<std::vector<std::uint8_t>> menu_copies_;std::vector<std::span<const std::uint8_t>> menu_group_;
     void run(std::span<const std::uint8_t> data,bool apply);
     // Texture names' lockstep (transferAll): the transfer being run, how much of it went on to the
     // renderer, and where the qword being run starts.

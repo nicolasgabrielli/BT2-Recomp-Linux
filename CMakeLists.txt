@@ -128,6 +128,7 @@ set(BT2_EE_HOT_SOURCES
     runtime/ee/ps2_fpu.cpp
     runtime/gs/cpu/gs_command_sink.cpp
     runtime/gs/cpu/hud_layout.cpp
+    runtime/gs/cpu/menu_layout.cpp
     runtime/gs/textures/gs_texture_names.cpp
     runtime/gs/textures/texture_colours.cpp
     runtime/ee/guest_interface.cpp
@@ -323,6 +324,9 @@ add_test(NAME game-patches COMMAND bt2-game-patches-tests)
 add_executable(bt2-hud-layout-tests runtime/tests/hud_layout_tests.cpp runtime/gs/cpu/hud_layout.cpp)
 bt2_target_defaults(bt2-hud-layout-tests)
 add_test(NAME hud-layout COMMAND bt2-hud-layout-tests)
+add_executable(bt2-menu-layout-tests runtime/tests/menu_layout_tests.cpp runtime/gs/cpu/menu_layout.cpp runtime/gs/textures/gs_texture_names.cpp runtime/gs/textures/texture_colours.cpp)
+bt2_target_defaults(bt2-menu-layout-tests)
+add_test(NAME menu-layout COMMAND bt2-menu-layout-tests)
 add_executable(bt2-dma-chain-tests runtime/tests/dma_chain_tests.cpp runtime/ee/dma_chain.cpp)
 bt2_target_defaults(bt2-dma-chain-tests)
 add_test(NAME dma-chain COMMAND bt2-dma-chain-tests)
@@ -346,7 +350,7 @@ if(BT2_GPU_GS)
     bt2_target_defaults(bt2-gpu-gs)
     target_link_libraries(bt2-gpu-gs PRIVATE parallel-gs)
     bt2_host_libraries(bt2-gpu-gs PUBLIC winmm) # The GS threads' diagnostic sampler (host/sample_profiler.h); on Linux the window's surface.
-    add_executable(bt2-gpu-gs-tests runtime/tests/gpu_gs_tests.cpp runtime/gs/cpu/gs_command_sink.cpp runtime/gs/cpu/hud_layout.cpp runtime/gs/textures/gs_texture_names.cpp runtime/gs/textures/texture_colours.cpp)
+    add_executable(bt2-gpu-gs-tests runtime/tests/gpu_gs_tests.cpp runtime/gs/cpu/gs_command_sink.cpp runtime/gs/cpu/hud_layout.cpp runtime/gs/cpu/menu_layout.cpp runtime/gs/textures/gs_texture_names.cpp runtime/gs/textures/texture_colours.cpp)
     target_include_directories(bt2-gpu-gs-tests PRIVATE "${BT2_XXHASH_DIR}")
     bt2_ee_target(bt2-gpu-gs-tests)
     target_link_libraries(bt2-gpu-gs-tests PRIVATE bt2-gpu-gs)

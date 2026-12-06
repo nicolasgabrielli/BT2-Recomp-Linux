@@ -71,6 +71,12 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-05 (late night): menus in proportion on wide screens.** At 21:9 and other wide shapes the menus' titles,
+  items, characters, text and buttons keep their shape, spread across the screen toward its sides like the fight's HUD,
+  with the backgrounds widened behind them; films and loading pictures are shown at 4:3. The port finds each element
+  in the game's drawing and how much of its texture is visible, so no screen needs its own rules. Checked on the title
+  screen, the main menu, Dueling, the character select, Options and Evolution Z. The setting "Menus" (UI) also offers
+  4:3 with side bars and Stretched ([release plan](plans/launcher/LINUX_RELEASE_PLAN.md), 2c).
 - **2026-12-05 (late night): fights at 120 and 240 no longer slow the game.** At 8x and 240 a player's fight ran at half
   speed and filled the graphics card's memory. The extra pictures now go only into the card's idle time, its memory is
   freed as soon as the card is done with it, and a fight the card cannot keep up with lowers its frame rate a step

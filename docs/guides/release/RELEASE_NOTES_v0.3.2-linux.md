@@ -22,8 +22,13 @@ v0.3 is installed: unpack `BT2-Recomp-v0.3.2-linux-x64.tar.gz` and run `./instal
 - **HUD in proportion** (on): at a wider shape the fight's gauges, portraits, timer, radar, combo counter and the
   attacks' names keep their shape at the screen's edges instead of being stretched. The HUD is found by the game code
   that draws it, so story text and the story map stay as the game draws them.
-- **Menus at 4:3** (on): at a wider shape, menus, films and loading screens are shown at the game's own shape with bars
-  at the sides instead of stretched.
+- **Menus in proportion** (UI, "Menus"): at a wider shape the menus' pictures, titles, items and text keep their shape,
+  spread across the screen toward its sides like the fight's HUD, the backgrounds widened behind them; films and
+  loading pictures are shown at 4:3. "4:3" shows the menus at the game's own shape with bars at the sides, "Stretched"
+  widens everything.
+- **Fights at 120 and 240 never slow the game:** the pictures between frames go only into the graphics card's idle
+  time, and a fight the card cannot keep up with lowers its frame rate a step (said in `user/last-run.log`); at 8x on an
+  ultrawide screen that is 30.
 - **Settings as tabs**, like the Tenkaichi 3 port's: Video, Effects, Audio, Controls, UI and Misc; L1 and R1 (Q and E,
   Page Up and Page Down) move between them, in the launcher and over the game. "Skip the intro" (Misc) starts at the
   main menu with your save loaded.

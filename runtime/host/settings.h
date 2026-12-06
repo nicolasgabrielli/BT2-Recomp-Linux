@@ -29,6 +29,9 @@ inline constexpr unsigned battle_frame_rates[]{30,60,120,240};
 // outline (Settings::outline) and the fights' distance blur (Settings::distance_blur) with its strength in percent.
 inline constexpr const char* outline_choices[]{"fine","thick","game","original","off"};
 inline constexpr const char* distance_blurs[]{"original","light","off"};
+// How menus are shown at a wider aspect ratio: their elements at their own proportions across the picture (gs/cpu/
+// menu_layout.h), the game's 4:3 shape with side bars, or stretched with the picture.
+inline constexpr const char* menu_shapes[]{"in_proportion","four_three","stretched"};
 inline constexpr unsigned distance_blur_percent[]{100,25,0};
 
 struct Settings {
@@ -51,7 +54,7 @@ struct Settings {
     bool glare=true;                // The glare added over the fights' picture (the native pass glare-off when off). At once.
     bool depth_tint=true;           // The fights' tint by distance (the native pass depth-tint-off when off). At once.
     bool hud_in_proportion=true;    // At a wider aspect ratio the fight's HUD keeps its shape at the screen's edges (ee/hud_packets.h, gs/cpu/hud_layout.h).
-    bool menus_four_three=true;     // At a wider aspect ratio, pictures without a 3D scene (menus, films) at the game's shape with side bars.
+    unsigned menus=0;               // menu_shapes: at a wider aspect ratio, pictures without a 3D scene (menus, films). At once.
     unsigned battle_fps=30;         // Pictures a second in fights (battle_frame_rates): above 30, pictures between the fight's frames.
     bool playstation_buttons=true;  // HD textures: the pack's PlayStation button art (pack 2's "Original Buttons"), else its Xbox art. From the next start.
     InputMapping mapping;           // Keys and gamepad buttons of the PS2 buttons.
@@ -87,7 +90,7 @@ struct Settings {
         std::ostringstream out;
         out<<"disc = "<<disc<<"\nstick_sensitivity = "<<mapping.stick_sensitivity<<"\ninteger_scaling = "<<integer_scaling<<"\nfullscreen = "<<fullscreen<<"\nwindow_scale = "<<window_scale
            <<"\nshow_frame_rate = "<<show_frame_rate<<"\nvariable_refresh = "<<variable_refresh<<"\nlow_input_lag = "<<low_input_lag<<"\nmaster_volume = "<<master_volume<<"\nmusic_volume = "<<music_volume
-           <<"\nvoice_volume = "<<voice_volume<<"\neffects_volume = "<<effects_volume<<"\nhd_textures = "<<hd_textures<<"\nsuper_sampling = "<<super_sampling<<"\naspect_ratio = "<<aspect_choices[aspect].name<<"\nframe_limit = "<<frame_limit<<"\nvsync = "<<vsync_modes[vsync]<<"\noutline = "<<outline_choices[outline]<<"\nsmooth_2d = "<<smooth_2d<<"\ndistance_blur = "<<distance_blurs[distance_blur]<<"\nglare = "<<glare<<"\ndepth_tint = "<<depth_tint<<"\nbattle_fps = "<<battle_fps<<"\nhud_proportional = "<<hud_in_proportion<<"\nmenus_four_three = "<<menus_four_three<<"\nplaystation_buttons = "<<playstation_buttons<<"\nfast_forward_key = "<<fast_forward_key
+           <<"\nvoice_volume = "<<voice_volume<<"\neffects_volume = "<<effects_volume<<"\nhd_textures = "<<hd_textures<<"\nsuper_sampling = "<<super_sampling<<"\naspect_ratio = "<<aspect_choices[aspect].name<<"\nframe_limit = "<<frame_limit<<"\nvsync = "<<vsync_modes[vsync]<<"\noutline = "<<outline_choices[outline]<<"\nsmooth_2d = "<<smooth_2d<<"\ndistance_blur = "<<distance_blurs[distance_blur]<<"\nglare = "<<glare<<"\ndepth_tint = "<<depth_tint<<"\nbattle_fps = "<<battle_fps<<"\nhud_proportional = "<<hud_in_proportion<<"\nmenus = "<<menu_shapes[menus]<<"\nplaystation_buttons = "<<playstation_buttons<<"\nfast_forward_key = "<<fast_forward_key
            <<"\nfast_forward_button = "<<buttonName(fast_forward_button)<<"\nfast_forward_toggle = "<<fast_forward_toggle<<"\nfast_loading = "<<fast_loading<<"\nquick_start = "<<quick_start<<"\ncheck_updates = "<<check_updates<<"\nstruggle_buttons = "<<struggle_buttons
            <<"\noverlay_start_select = "<<overlay_start_select<<"\nsecond_controller = "<<second_controller<<"\nmemory_card = "<<memory_card
            <<"\nonline_port = "<<online_port<<"\nonline_address = "<<online_address<<"\nonline_delay = "<<online_delay<<"\nonline_upnp = "<<online_upnp<<"\n";
@@ -166,7 +169,9 @@ struct Settings {
             // The earlier keys (the HUD told apart by its draws: a beta that moved story text) start the setting as now.
             else if(key=="hud_in_proportion" || key=="hud_in_proportion_beta")number(0,1);
             else if(key=="hud_proportional")s.hud_in_proportion=number(0,1);
-            else if(key=="menus_four_three")s.menus_four_three=number(0,1);
+            // The earlier switch (4:3 or stretched) is left: menus in proportion came after it, at the user's choice.
+            else if(key=="menus_four_three")number(0,1);
+            else if(key=="menus")s.menus=choice(menu_shapes,"in_proportion, four_three or stretched");
             else if(key=="battle_fps") {
                 s.battle_fps=number(30,240);
                 if(std::find(std::begin(battle_frame_rates),std::end(battle_frame_rates),s.battle_fps)==std::end(battle_frame_rates))

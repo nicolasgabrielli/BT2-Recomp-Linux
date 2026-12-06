@@ -56,7 +56,11 @@ Then (the same night, the user at 8x, 21:9 and 240: "terrible performance; ultra
 120 and 240 no longer slow the game** (Granite frees finished frame contexts at once, the extra pictures only into the
 GPU's idle time, the flip's picture shown by the presenter past the deadline, the frame rate lowered a step when the
 GPU falls behind): 4x and 240 at 59.94 fields a second and 3.4 GB (was 34 to 55 and 14.4 GB); 8x lowers to 30. Gate:
-37/37, battle run `aeff76be1011da3b`. Next: the menus laid out across the width in proportion (the user's choice).
+37/37, battle run `aeff76be1011da3b`. Then **menus in proportion** (`gs/cpu/menu_layout.*`, the setting "Menus": In
+proportion, 4:3, Stretched): each element of a menu frame anchored to its side by its texture's visible part, bars
+carrying their icons and names, backgrounds stretched, films at 4:3; checked on six screens at 21:9
+(`work/frames/menu-ultrawide/menus-en-proporcion-21-9.png`); about 1.4 ms of the game's thread a menu frame. Gate: 38/38,
+battle run `aeff76be1011da3b`.
 
 **Next:** the user's look in play, with the installed v0.3.2-linux, at the fine outline, the effects and the menu over the
 game, and at 8x, smooth 2D art and the HUD; publishing v0.3.2-linux waits for the user's word. Open:

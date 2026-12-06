@@ -85,8 +85,8 @@ public:
         aspect_width_=width;aspect_height_=height;
         if(hwnd_)applyLayout();
     }
-    // The pictures shown at the game's own shape within the wider window (the setting "Menus at 4:3": menus, films and
-    // loading screens with bars at the sides); the window keeps its size.
+    // The pictures shown at the game's own shape within the wider window, with bars at the sides (the setting "Menus":
+    // 4:3 for menus, films and loading screens; In proportion for films and loading pictures); the window keeps its size.
     void setGameShape(bool on) {game_shape_=on;}
     // Pictures of the game shown at most per second (the setting "Frame rate limit"; 0: every one).
     void setPictureLimit(unsigned per_second) {picture_limit_=per_second;}

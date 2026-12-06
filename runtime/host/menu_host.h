@@ -347,7 +347,9 @@ inline MenuScreen interfaceTab(Settings& s,std::function<void()> changed) {
     MenuEntry hud=toggle("HUD in proportion",s.hud_in_proportion,changed,"At a wider aspect ratio: the fight's gauges, portraits, timer and radar keep their shape, at the screen's edges; the rest of the game's 2D (story text, the story map) is drawn as the game draws it. Off: stretched with the picture. Applies at once.");
     hud.available=[&s]{return s.aspect!=0;};
     screen.entries.push_back(hud);
-    MenuEntry menus=toggle("Menus at 4:3",s.menus_four_three,changed,"At a wider aspect ratio: menus, films and loading screens at the game's own shape, with bars at the sides. Off: stretched to the screen. Applies at once.");
+    static const char* const menu_labels[]{"In proportion","4:3","Stretched"};
+    MenuEntry menus=cycle("Menus",s.menus,std::size(menu_labels),[](unsigned n){return std::string(menu_labels[n]);},changed,
+        "At a wider aspect ratio. In proportion: the menus' pictures and text keep their shape, spread across the screen toward its sides, the backgrounds widened; films and loading pictures at 4:3. 4:3: menus, films and loading screens at the game's own shape, with bars at the sides. Stretched: everything widened with the picture. Applies at once.");
     menus.available=[&s]{return s.aspect!=0;};
     screen.entries.push_back(menus);
     return screen;

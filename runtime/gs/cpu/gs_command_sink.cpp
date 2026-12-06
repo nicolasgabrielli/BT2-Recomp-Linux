@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <algorithm>
 #include "gs_command_sink.h"
+#include "gs/cpu/menu_layout.h"
 #include "gs/textures/gs_texture_names.h"
 
 // GsCommandSink implementation: GIF parsing, register writes and transfer tracking. Kept out of the
@@ -30,6 +31,16 @@ void GsCommandSink::transferAll(std::span<const std::span<const std::uint8_t>> g
             layout.image_left=0; // Only the first transfer of a group can start with IMAGE data left over.
         }
         if(any)group=hud_group_;
+    }
+    if(menu_layout && menu_layout->stretch>1.001f && route_!=Route::hud) {
+        // The menus across the wider picture, in copies checked and handed on in its place (gs/cpu/menu_layout.h).
+        menu_copies_.resize(group.size());menu_group_.assign(group.begin(),group.end());
+        bool any=false;unsigned image_left=state.image_qwords_left;
+        for(std::size_t n=0;n<group.size();++n) {
+            if(menu_layout->layout(group[n],state.regs,image_left,menu_copies_[n])) {menu_group_[n]=menu_copies_[n];any=true;}
+            image_left=0;
+        }
+        if(any)group=menu_group_;
     }
     // Rollback: the register state and the counters are copied.
     const auto saved_state=state;

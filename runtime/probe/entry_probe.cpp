@@ -5,6 +5,7 @@
 #endif
 #include "host/viewer_window.h"
 #include "gs/textures/gs_texture_names.h"
+#include "gs/cpu/menu_layout.h"
 #include "ee/hud_packets.h"
 #include "probe_state.h"
 #include "game_starter.h"
@@ -129,9 +130,17 @@ const GamePatch* applied_aspect = nullptr;
 // The HUD's narrowing in fights (gs/cpu/hud_layout.h), as chosen; the sink takes it at each flip after a fight frame (a
 // frame that waited for the fight's step) and 1 after any other, so menus keep their 2D as the game draws it.
 float hud_stretch = 1;
-// "Menus at 4:3" (BT2_MENUS_STRETCHED=1 off): with a wider aspect ratio, pictures of frames without a 3D scene (menus,
-// films, loading screens) are shown at the game's own shape with bars at the sides.
-bool menus_game_shape = !std::getenv("BT2_MENUS_STRETCHED");
+// The setting "Menus" (Settings::menus; BT2_MENUS=in_proportion|four_three|stretched for tool runs): with a wider aspect
+// ratio, frames without a 3D scene (menus, films, loading screens) have their elements laid out across the picture at their
+// own proportions (gs/cpu/menu_layout.h; a picture with none, a film or a loading picture, at the game's shape), or are
+// shown at the game's own shape with bars at the sides, or stretched.
+unsigned menus_shape = [] {
+    const char* text = std::getenv("BT2_MENUS");
+    if (!text) return 0u;
+    for (unsigned n = 0; n < std::size(menu_shapes); ++n) if (std::string_view(text) == menu_shapes[n]) return n;
+    throw std::runtime_error("BT2_MENUS is in_proportion, four_three or stretched");
+}();
+MenuLayout menu_layout;
 // The HUD's narrowing for that shape (its width over 4:3's), or 1 for none or a stretched HUD.
 inline float hudStretch(const GamePatch* aspect, bool in_proportion) {
     return aspect && in_proportion ? float(double(aspect->aspect_width) * 3 / (double(aspect->aspect_height) * 4)) : 1.0f;
@@ -797,7 +806,7 @@ int main(int argc, char** argv) {
                     if (applied_aspect) applyGamePatch(runtime.memory(), *applied_aspect);
                     viewer.setAspect(s.aspect ? aspect_width : 0, s.aspect ? aspect_height : 0);
                     hud_stretch = hudStretch(applied_aspect, s.hud_in_proportion);
-                    menus_game_shape = s.menus_four_three;
+                    menus_shape = s.menus;
                     if (in_between) in_between->hud_stretch = hud_stretch;
                 } catch (const std::exception& e) {std::cerr << "Aspect ratio: " << e.what() << std::endl;}
                 viewer.setPictureLimit(s.frame_limit);
@@ -896,12 +905,22 @@ int main(int argc, char** argv) {
             }
             runtime.on_display_flip = [&runtime, viewer_mode] {
                 const auto flip = runtime.gs_display_flips;
-                // Menus at 4:3: after three frames in a row without VU1's 3D scene the pictures take the game's shape; the
-                // first frame with it takes the wide shape back.
+                // Menus: after three frames in a row without VU1's 3D scene a frame is a menu's. In proportion, its elements
+                // are laid out across the picture from the next frame on (menu_layout, in the sink); three such frames in a
+                // row with no element to move (a film, a loading picture) take the game's shape. At 4:3 a menu's pictures
+                // take the game's shape. The first frame with a 3D scene takes the wide shape back.
                 {
-                    static unsigned without_scene = 0;
+                    static unsigned without_scene = 0, without_elements = 0;
                     without_scene = runtime.gs_sink.scene_draws ? 0 : without_scene + 1;runtime.gs_sink.scene_draws = 0;
-                    const bool game_shape = menus_game_shape && applied_aspect && without_scene >= 3;
+                    const bool menu = applied_aspect && without_scene >= 3;
+                    if (menu_layout.stretch > 1.001f) without_elements = menu_layout.moved ? 0 : without_elements + 1;
+                    else without_elements = 0;
+                    const std::uint32_t shown[2]{std::uint32_t(runtime.gs_privileged[7] & 0x1FF), std::uint32_t(runtime.gs_privileged[9] & 0x1FF)}; // DISPFB1, DISPFB2.
+                    menu_layout.newFrame(shown);
+                    menu_layout.stretch = menu && menus_shape == 0
+                        ? float(double(applied_aspect->aspect_width) * 3 / (double(applied_aspect->aspect_height) * 4)) : 1.0f;
+                    runtime.gs_sink.menu_layout = &menu_layout;
+                    const bool game_shape = menu && (menus_shape == 1 || (menus_shape == 0 && without_elements >= 3));
                     static bool shown_game_shape = false;
                     if (game_shape != shown_game_shape) {
                         viewer.setGameShape(game_shape);shown_game_shape = game_shape;

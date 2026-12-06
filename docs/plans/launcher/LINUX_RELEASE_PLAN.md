@@ -18,7 +18,7 @@ recompiled code on paraLLEl-GS. Features are taken over by what they do for the 
 | A setup window: choose the disc image, it is checked, Play | The launcher's Play asks for the disc image the first time (the desktop's file dialog), checks it is SLUS-21441 and links it into `data`; `install.sh` puts the game in the applications menu | 1 |
 | Internal resolution 1x to 8x | "Resolution": 1x (640 x 448), 2x (1280 x 896), 4x (2560 x 1792), each also with smoother edges; changed while the game runs | 2, done |
 | 4:3, 16:9, 21:9 and wider, the fight not stretched | 4:3, 16:9, 16:10, 21:9, 32:9 and "Screen" (the display's own shape, 3440 x 1440 say): the fight and the story map wider, menus and the HUD stretched | 2, done |
-| Menus at their true shape (Widescreen, beta) or 4:3 with side bars | The fight's HUD in proportion at the screen's edges ("HUD in proportion", beta, off); menus, films and loading screens at 4:3 with side bars ("Menus at 4:3", on) | 2c, done |
+| Menus at their true shape (Widescreen, beta) or 4:3 with side bars | The fight's HUD in proportion at the screen's edges ("HUD in proportion", on); "Menus": In proportion (each element at its shape, spread across the screen), 4:3 with side bars, or Stretched | 2c, done |
 | Frame rate meter | The setting "Frame rate display" | done before |
 | (FPS limit) | "Frame rate limit": 30, 60, 120, 144 or 240 pictures a second at most, or none; "VSync": auto, on, off | 2, done |
 | Smooth motion: 60, 120 or 240 pictures a second in fights | "Battle frame rate": 30, 60, 120 or 240 (1, 3 or 7 pictures between two frames), changed while the game runs | 2b, done |
@@ -197,6 +197,24 @@ At a wider shape the game's 2D (the fight's gauges and radar, the menus) is stre
   picture; the window keeps its size). Each change is logged ("Picture shape at flip"). Checked: from the start into a
   fight the game's shape from flip 3 and wide from the fight's first 3D at flip 76; the Dueling menu at the game's shape
   throughout. Menus that draw 3D (a scene behind them) stay wide and stretched.
+- **Menus in proportion** (2026-12-05, night; the user at 21:9 turned "Menus at 4:3" off as the menus looked stretched,
+  and asked, chose "the menu spread across the width, like the fight's HUD" over 4:3 with bars or with blurred sides):
+  the setting "Menus" (UI): In proportion (default), 4:3, Stretched (`menus = in_proportion|four_three|stretched`; the
+  old `menus_four_three` key is left, `BT2_MENUS` for tool runs). The menus' 2D was studied in GS dumps of the main
+  menu, Dueling, Options and Evolution Z: a few dozen textured quads and sprites, each in its own GIF tag with its
+  texture uploaded just before, many of them 512 wide with only a part visible (titles, item names), backgrounds as one
+  quad or as eight opaque tiles. In a menu frame (no 3D scene for three flips) `gs/cpu/menu_layout.*` rewrites each
+  element in a copy of its transfer: backgrounds (visible across 90% of the width, or large and opaque) stay; an element at
+  least half on a bar already placed (three times as wide as tall, four times its size) moves with it (an icon or a name
+  on its bar, a roster's portraits); one with even margins away from the edge
+  stays centred (the title screen's logo, a question); others go to the left edge (starting in the left quarter), the
+  right edge (ending in the right quarter) or the nearer one, drawn `stretch` times narrower. The visible part comes from
+  the texture's texels, read with a copy of GS memory and the CLUT (`GsTextureNames`), once per texture, palette and
+  region. A run with no element to move for three frames (a film, a loading picture) is shown at 4:3. Checked at 21:9
+  (pictures in `work/frames/menu-ultrawide/`): the title screen and its memory card question, the main menu, Dueling,
+  Options, Evolution Z, the character select (each side toward its edge, the divider in the middle) and its "Normal,
+  Custom, Evolution Z" choice; the intro films at 4:3. Tests: `menu-layout` (each rule, a texture visible in half).
+  Menus over a 3D scene stay wide and stretched.
 - **Open:** story mode's screens, super attacks and other fights' HUD elements not yet looked at; Tenkaichi3Decomp's
   third choice, menus at their true shape across the whole picture.
 

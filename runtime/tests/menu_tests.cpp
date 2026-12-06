@@ -55,6 +55,8 @@ int main() {
               "the game's own distance blur by default; older files' light depth of field read as Light");
         check(Settings{}.glare && Settings::parse("disc =\n").glare,"the glare on by default, also in older files");
         check(Settings{}.depth_tint && Settings::parse("disc =\n").depth_tint,"the depth tint on by default, also in older files");
+        check(Settings{}.menus==0 && Settings::parse("menus_four_three = 0\n").menus==0 && Settings::parse("menus = four_three\n").menus==1
+              && Settings::parse("menus = stretched\n").menus==2,"menus in proportion by default, also in older files; 4:3 and stretched by name");
         {
             bool refused=false;
             try {Settings::parse("outline = thin\n");} catch(const std::exception&) {refused=true;}
@@ -93,7 +95,7 @@ int main() {
             check(labels(tab(2))==std::vector<std::string>{"Master volume","Music","Voices","Effects"},"audio");
             const auto controls=labels(tab(3));
             check(std::find(controls.begin(),controls.end(),"Beam struggles by buttons")!=controls.end(),"beam struggles by buttons among the controls");
-            check(labels(tab(4))==std::vector<std::string>{"HUD in proportion","Menus at 4:3"},"UI: the 2D on a wider picture");
+            check(labels(tab(4))==std::vector<std::string>{"HUD in proportion","Menus"},"UI: the 2D on a wider picture");
             check(labels(tab(5))==std::vector<std::string>{"Skip the intro","Fast loading"},"misc in the in-game menu: skip the intro, fast loading");
             // L1 and R1 between the tabs, around the ends; a tab replaces the screen.
             Menu m;m.open(window);m.press(MenuKey::TabRight);
