@@ -123,7 +123,8 @@ is outside this project's rules (AGENTS.md). What can be taken is the result for
    picture's proportions and place against the left edge; story episode 0's map identical with and without, its fight's
    counter narrowed.
 6. **A hardware-rasterised GS renderer with any resolution and a scale per axis** (as PCSX2's): the largest path, only if
-   1 and 2 fall short. The native fight passes are a start.
+   1 and 2 fall short. The native fight passes are a start. **Decided by the user on 2026-12-06:** built beside
+   paraLLEl-GS as the [native renderer plan](NATIVE_RENDERER_PLAN.md).
 7. **The effects as settings, a fine outline, the menu over the running game — built 2026-12-05** (the user, with a
    picture of the beam struggle: "fix the characters' outline, and the effects too; I would like to turn some
    post-processing effects off as the Tenkaichi 3 port does; a menu like Tenkaichi 3's, inside the game, with the game

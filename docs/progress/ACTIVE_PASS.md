@@ -73,6 +73,13 @@ Then (the user, at 8x and 21:9: "it drops to 30 fps ... always ... as smooth as 
 game steps 30 a second in 3D scenes as on the PS2; pictures between frames only in fights; a frame's GPU time 3.6 ms at
 4x, 17.5 at 8x). **Next: that plan's step 1** (pictures between frames in story scenes and the map).
 
+Then (2026-12-06, the user: "native renderer", after the Tenkaichi 3 port's approach was read from their checkout):
+**the [native renderer plan](../plans/graphics/NATIVE_RENDERER_PLAN.md)** (designed by a panel of three proposals and
+three judges): a GS-level hardware renderer beside paraLLEl-GS, which stays the default and the reference. Stage 1's
+documents done (the decision in AGENTS.md, the implementation plan, the runtime layout; Tenkaichi3Decomp's port is
+AGPL). Open questions 1 to 4 (the exactness bar for GPU triangles, readbacks, player sessions, the queue rule) wait for
+the user; stage 2 (front end, frame record, census) does not depend on them.
+
 **Next:** the user's look in play, with the installed v0.3.2-linux, at the fine outline, the effects and the menu over the
 game, and at 8x, smooth 2D art and the HUD; publishing v0.3.2-linux waits for the user's word. Open:
 super attacks' cut-ins and split-screen fights with the HUD rule; the plan

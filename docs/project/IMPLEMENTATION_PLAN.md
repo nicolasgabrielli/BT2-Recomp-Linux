@@ -10,7 +10,7 @@ Target: *Dragon Ball Z: Budokai Tenkaichi 2*, North American PS2 release SLUS-21
 | --- | --- |
 | Game code | The recompiled EE code is the base. Hand-written C++ only where it pays off (hardware-facing code, hot loops). No full decompilation. An EE interpreter only as a logged bridge for code the map does not hold yet, compiled natively at the next build (2026-10-18, [plan](../plans/ee/WHOLE_GAME_COVERAGE_PLAN.md)). |
 | IOP side | Native RPC services answer the game's SIF RPC requests (disc, files and heap, controller, memory card, sounds, CRI ADX); no IOP code runs (2026-10-11). |
-| Graphics | The game's own GIF and VIF packets, rendered on the GPU by [paraLLEl-GS](../reference/REFERENCE_ARCHITECTURE.md#parallel-gs-gs-rendering-reference); VU1 programs native, the heaviest hand-written. The only renderer; the GS command sink checks the packets on the game's thread (the CPU renderer was removed 2026-10-21), and each renderer takes its data on a GS thread of its own (2026-10-25). |
+| Graphics | The game's own GIF and VIF packets, rendered on the GPU by [paraLLEl-GS](../reference/REFERENCE_ARCHITECTURE.md#parallel-gs-gs-rendering-reference); VU1 programs native, the heaviest hand-written. The default renderer and the reference; the GS command sink checks the packets on the game's thread (the CPU renderer was removed 2026-10-21), and each renderer takes its data on a GS thread of its own (2026-10-25). A native renderer with the GPU's rasterizer is built beside it and replaces it only by the user's decision (2026-12-06, [plan](../plans/graphics/NATIVE_RENDERER_PLAN.md)). |
 | Films and sound | The game's Sofdec library decodes the films through a native IPU; ADX streams and a native effects sampler are mixed by the port. |
 | Enhancements | Off by default, settings in the launcher and the in-game menu. They must leave the fight's speed, physics and results exactly as in the original (the user, 2026-10-20), and the port must not be held back by the processor or the graphics card. |
 | Hardware use | The port uses the machine: work that does not feed back into the game runs on threads of its own (the GS threads, the in-between pictures), and RAM and VRAM hold what avoids waits (HD textures streamed ahead). Emulated work becomes native code where a measurement shows it pays (the user, 2026-10-25). The game's own computation (its lighting, its physics) stays the game's. |
@@ -43,7 +43,9 @@ Done: native services, GPU rendering, films, the 3D pipeline, sound, controller,
 
 Next, in order:
 
-0. **Smooth motion everywhere, toward 240 pictures a second** (the user, 2026-12-05): pictures between frames in every 3D
+0. **The native renderer** (the user's decision, 2026-12-06): its stages in order, from the decision record and
+   baselines to the fight drawn natively and its in-between pictures ([plan](../plans/graphics/NATIVE_RENDERER_PLAN.md)).
+   **Smooth motion everywhere, toward 240 pictures a second** (the user, 2026-12-05): pictures between frames in every 3D
    scene, cheaper in-between pictures, more workers, cheaper native passes at 8x, 8 x 4 samples for ultrawide
    ([plan](../plans/graphics/SMOOTH_EVERYWHERE_PLAN.md)).
 1. **The user's open reports**, as detail comes: the destroyed Namek's flicker at 60 fps ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)); Frieza over the ocean and characters under water with HD ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md)). Stops in the user's play are mapped with `discovery_loop.py --player-stop`.

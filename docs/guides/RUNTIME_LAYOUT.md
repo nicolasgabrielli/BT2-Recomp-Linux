@@ -111,7 +111,8 @@ on the EE runtime: `EeRuntime` owns one `Vif1` and hands it the words of each VI
 ## gs: graphics
 
 The GS is the PS2's graphics chip. The port checks every command the game sends it and draws them on the graphics card
-with paraLLEl-GS. There is only this one renderer; the CPU renderer was removed on 2026-10-21.
+with paraLLEl-GS, the default renderer and the reference; the CPU renderer was removed on 2026-10-21. A native renderer
+(the GPU's rasterizer) is being built beside it ([plan](../plans/graphics/NATIVE_RENDERER_PLAN.md)).
 
 **`gs/cpu/`**: `gs_command_sink.*` checks the GIF data, follows the GS registers, data read back to the game and
 FINISH, hands accepted data to the GPU renderer, and feeds the texture names in step with it. It keeps no GS memory

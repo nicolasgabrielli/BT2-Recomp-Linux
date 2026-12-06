@@ -44,7 +44,8 @@ claim checked against the source by a second reader. Its port code is AGPL-3.0-o
   governor that steps back up, as that cap; the real picture repeated at camera cuts; a second worker (step 3); VU1 not
   run again for batches that did not change; camera blending by rotation; Low input lag with pictures between frames.
   Their renderer itself (VU1 as shaders, hardware rasterization) is the [plan beyond 4x](QUALITY_BEYOND_4X_PLAN.md)'s
-  item 6 and would reopen the user's decision of 2026-10-21 (paraLLEl-GS the only renderer): the user's call.
+  item 6 and would reopen the user's decision of 2026-10-21 (paraLLEl-GS the only renderer): the user's call. **The user
+  chose it on 2026-12-06:** [native renderer plan](NATIVE_RENDERER_PLAN.md).
 
 ## Steps, in order
 

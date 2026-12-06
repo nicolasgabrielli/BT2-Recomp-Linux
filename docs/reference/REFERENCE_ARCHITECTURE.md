@@ -19,7 +19,7 @@ Snapshot: `e22a34beb564e2d0f32bd60b02f0a95d9645ddcc`. These are source observati
 
 ## Tenkaichi3Decomp (native port reference)
 
-[Tenkaichi3Decomp](https://github.com/z3xox/Tenkaichi3Decomp) (snapshot `80e0dd42f751f26214843c7c0f4a281ea0b66cfb`) is a native PC port of *Budokai Tenkaichi 3* (SLUS-21678), built from the BT3-Decompiled matching decompilation: "the game's own code compiled for PC, with a new renderer, sound and input layer underneath; it is not an emulator." Its port code (`port/`) is MIT; the decompiled game code (`src/`, `include/`) belongs to the game's rights holders and must not be copied. BT3 shares BT2's engine lineage, so its notes are the closest available evidence for how this engine uses the hardware.
+[Tenkaichi3Decomp](https://github.com/z3xox/Tenkaichi3Decomp) (snapshot `80e0dd42f751f26214843c7c0f4a281ea0b66cfb`) is a native PC port of *Budokai Tenkaichi 3* (SLUS-21678), built from the BT3-Decompiled matching decompilation: "the game's own code compiled for PC, with a new renderer, sound and input layer underneath; it is not an emulator." Its port code (`port/`) was MIT at that snapshot and is AGPL-3.0-only since `06e4671` (2026-10-14, its README.md, 172-176): ideas only, no code; the decompiled game code (`src/`, `include/`) belongs to the game's rights holders and must not be copied. BT3 shares BT2's engine lineage, so its notes are the closest available evidence for how this engine uses the hardware.
 
 | Area | Tenkaichi3Decomp approach | BT2 use |
 | --- | --- | --- |
