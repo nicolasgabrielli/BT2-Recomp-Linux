@@ -133,12 +133,12 @@ float hud_stretch = 1;
 // The setting "Menus" (Settings::menus; BT2_MENUS=in_proportion|four_three|stretched for tool runs): with a wider aspect
 // ratio, frames without a 3D scene (menus, films, loading screens) have their elements laid out across the picture at their
 // own proportions (gs/cpu/menu_layout.h; a picture with none, a film or a loading picture, at the game's shape), or are
-// shown at the game's own shape with bars at the sides, or stretched.
+// shown at the game's own shape with black bars or the picture blurred beside it, or stretched.
 unsigned menus_shape = [] {
     const char* text = std::getenv("BT2_MENUS");
     if (!text) return 0u;
     for (unsigned n = 0; n < std::size(menu_shapes); ++n) if (std::string_view(text) == menu_shapes[n]) return n;
-    throw std::runtime_error("BT2_MENUS is in_proportion, four_three or stretched");
+    throw std::runtime_error("BT2_MENUS is in_proportion, four_three, four_three_blurred or stretched");
 }();
 MenuLayout menu_layout;
 // The HUD's narrowing for that shape (its width over 4:3's), or 1 for none or a stretched HUD.
@@ -920,7 +920,8 @@ int main(int argc, char** argv) {
                     menu_layout.stretch = menu && menus_shape == 0
                         ? float(double(applied_aspect->aspect_width) * 3 / (double(applied_aspect->aspect_height) * 4)) : 1.0f;
                     runtime.gs_sink.menu_layout = &menu_layout;
-                    const bool game_shape = menu && (menus_shape == 1 || (menus_shape == 0 && without_elements >= 3));
+                    const bool game_shape = menu && (menus_shape == 1 || menus_shape == 2 || (menus_shape == 0 && without_elements >= 3));
+                    viewer.setSideFill(menus_shape == 2); // gs/gpu/present_sides.h
                     static bool shown_game_shape = false;
                     if (game_shape != shown_game_shape) {
                         viewer.setGameShape(game_shape);shown_game_shape = game_shape;

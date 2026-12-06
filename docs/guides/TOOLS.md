@@ -548,9 +548,10 @@ Each of these is also a player setting in the launcher.
   `frame_limit`, `vsync`, `variable_refresh`; the settings file's names), each change over the one before. For
   checking the live changes in a test run ([release plan](../plans/launcher/LINUX_RELEASE_PLAN.md), "Applied while
   the game runs").
-- **`BT2_MENUS=<in_proportion|four_three|stretched>`** (the setting "Menus") decides frames without a 3D scene at a wider
-  picture: by default their elements are laid out across it at their own proportions (`gs/cpu/menu_layout.h`; a film or
-  a loading picture with none at the game's shape), or they are shown at the game's shape with side bars, or stretched
+- **`BT2_MENUS=<in_proportion|four_three|four_three_blurred|stretched>`** (the setting "Menus") decides frames without a
+  3D scene at a wider picture: by default their elements are laid out across it at their own proportions
+  (`gs/cpu/menu_layout.h`; a film or a loading picture with none at the game's shape), or they are shown at the game's
+  shape with black side bars or with the picture blurred and darkened beside it (`gs/gpu/present_sides.h`), or stretched
   ("Picture shape at flip" in the log at each change).
 - **`BT2_HUD_IN_PROPORTION=1`** (the setting "HUD in proportion", on for players) draws the fight's HUD at its own
   proportions at the screen's edges with a wider picture; without it the HUD is stretched with the picture. The HUD's

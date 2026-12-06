@@ -63,6 +63,9 @@ public:
     // A picture resampled as the window resamples one it shows at another size by less than twice (present_scale.h),
     // read back: for the filter's test.
     DisplayFrame scaledPicture(const DisplayFrame& picture,unsigned width,unsigned height);
+    // A window of `width` x `height` with `picture` copied to its columns from `first` (as wide as the picture, the same
+    // height) and the bars beside it filled as the window fills them (present_sides.h), read back: for its test.
+    DisplayFrame sidesPicture(const DisplayFrame& picture,unsigned width,unsigned height,int first);
     // Completes queued work and returns GS memory (4 MB, GS address order) for comparison.
     std::span<const std::uint32_t> readVram();
     // The renderer's state on the GPU (GS memory with its super-samples, and the CLUT) kept in one of

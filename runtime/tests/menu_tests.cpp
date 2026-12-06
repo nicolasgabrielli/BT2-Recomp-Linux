@@ -56,7 +56,8 @@ int main() {
         check(Settings{}.glare && Settings::parse("disc =\n").glare,"the glare on by default, also in older files");
         check(Settings{}.depth_tint && Settings::parse("disc =\n").depth_tint,"the depth tint on by default, also in older files");
         check(Settings{}.menus==0 && Settings::parse("menus_four_three = 0\n").menus==0 && Settings::parse("menus = four_three\n").menus==1
-              && Settings::parse("menus = stretched\n").menus==2,"menus in proportion by default, also in older files; 4:3 and stretched by name");
+              && Settings::parse("menus = four_three_blurred\n").menus==2 && Settings::parse("menus = stretched\n").menus==3,
+              "menus in proportion by default, also in older files; 4:3, blurred sides and stretched by name");
         {
             bool refused=false;
             try {Settings::parse("outline = thin\n");} catch(const std::exception&) {refused=true;}

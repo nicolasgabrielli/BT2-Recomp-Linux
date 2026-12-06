@@ -116,6 +116,12 @@ is outside this project's rules (AGENTS.md). What can be taken is the result for
    mask any more (the names come with TEST 0); a GIF tag narrower than three quarters of the frame is anchored whole by
    its middle (a long name crossing the middle stays in one piece). Checked: the beam struggle's names in proportion at
    43:18, story episode 0's scenes before the fight identical with and without, unit tests.
+   **The combo counter and the damage (the user, 2026-12-05: "the hits and hit counters and damage look stretched too"):**
+   drawn before 0x111138, by 0x111D00 and 0x111FE8 (their DIRECT blocks went on the plain route: a route log of the frame
+   showed them; a call trace of the quad packet builder 0x113430 named its callers 0x111FAC and 0x1122A0 ahead of the
+   HUD's four parts), now wrapped as HUD drawers too. Checked: "8 HITS!", the fist and "1990" at 21:9 with the 4:3
+   picture's proportions and place against the left edge; story episode 0's map identical with and without, its fight's
+   counter narrowed.
 6. **A hardware-rasterised GS renderer with any resolution and a scale per axis** (as PCSX2's): the largest path, only if
    1 and 2 fall short. The native fight passes are a start.
 7. **The effects as settings, a fine outline, the menu over the running game — built 2026-12-05** (the user, with a

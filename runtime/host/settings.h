@@ -30,8 +30,9 @@ inline constexpr unsigned battle_frame_rates[]{30,60,120,240};
 inline constexpr const char* outline_choices[]{"fine","thick","game","original","off"};
 inline constexpr const char* distance_blurs[]{"original","light","off"};
 // How menus are shown at a wider aspect ratio: their elements at their own proportions across the picture (gs/cpu/
-// menu_layout.h), the game's 4:3 shape with side bars, or stretched with the picture.
-inline constexpr const char* menu_shapes[]{"in_proportion","four_three","stretched"};
+// menu_layout.h), the game's 4:3 shape with black side bars or with the picture blurred beside it (gs/gpu/present_sides.h),
+// or stretched with the picture.
+inline constexpr const char* menu_shapes[]{"in_proportion","four_three","four_three_blurred","stretched"};
 inline constexpr unsigned distance_blur_percent[]{100,25,0};
 
 struct Settings {
@@ -171,7 +172,7 @@ struct Settings {
             else if(key=="hud_proportional")s.hud_in_proportion=number(0,1);
             // The earlier switch (4:3 or stretched) is left: menus in proportion came after it, at the user's choice.
             else if(key=="menus_four_three")number(0,1);
-            else if(key=="menus")s.menus=choice(menu_shapes,"in_proportion, four_three or stretched");
+            else if(key=="menus")s.menus=choice(menu_shapes,"in_proportion, four_three, four_three_blurred or stretched");
             else if(key=="battle_fps") {
                 s.battle_fps=number(30,240);
                 if(std::find(std::begin(battle_frame_rates),std::end(battle_frame_rates),s.battle_fps)==std::end(battle_frame_rates))

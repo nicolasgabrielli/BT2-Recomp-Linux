@@ -71,6 +71,11 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-05 (late night): the combo counter and damage in proportion; menus with blurred sides.** At 21:9 the
+  fight's "HITS!" counter and damage numbers kept being stretched: they are drawn by two functions of the game apart from
+  the rest of the HUD, now found and laid out too. "Menus" gets every option shown before choosing: "4:3, blurred
+  sides" fills the bars beside a 4:3 menu with the picture itself, blurred and darkened. On the user's "blurry stage":
+  with Distance blur Off the stage is sharp at 4x and 8x; what stays coarse is the game's own low-resolution foliage.
 - **2026-12-05 (late night): menus in proportion on wide screens.** At 21:9 and other wide shapes the menus' titles,
   items, characters, text and buttons keep their shape, spread across the screen toward its sides like the fight's HUD,
   with the backgrounds widened behind them; films and loading pictures are shown at 4:3. The port finds each element

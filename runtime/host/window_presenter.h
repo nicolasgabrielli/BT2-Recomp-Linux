@@ -27,6 +27,9 @@ public:
     // over every picture shown from now on, stretched over the window; an empty one takes it away. Presenters that cannot
     // lay one over ignore it.
     virtual void setPanel(DisplayFrame /*panel*/) {}
+    // The bars beside a picture narrower than the window filled with the picture itself, widened, blurred and darkened
+    // (gs/gpu/present_sides.h), instead of black.
+    virtual void setSideFill(bool /*on*/) {}
     // The last picture presented again with another status line (the game stands still and the line says why).
     // False when there is none or a newer picture is on its way.
     virtual bool showAgain(const DisplayFrame& /*status*/) {return false;}

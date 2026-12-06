@@ -58,13 +58,15 @@ public:
     unsigned replacedInBetween() const {return replaced_in_between_;} // In-between pictures replaced while waiting.
     bool showAgain(const DisplayFrame& status) override;
     void setPanel(DisplayFrame panel) override;
+    void setSideFill(bool on) override {side_fill_=on;}
     static constexpr unsigned thread_index=2; // The thread's command pools (gpu_gs_backend.h).
 private:
     std::atomic<unsigned> vsync_{[] { // The mode, plus 4 with variable refresh.
         const char* v=std::getenv("BT2_VSYNC");const char* vrr=std::getenv("BT2_VARIABLE_REFRESH");
         return (v && std::string_view(v)=="on"?1u:v && std::string_view(v)=="off"?2u:0u)|(vrr && std::string_view(vrr)=="1"?4u:0u);
     }()};
-    unsigned applied_vsync_=~0u; // On the presenter's thread: the vsync_ its swapchain was set to.
+    unsigned applied_vsync_=~0u;
+    std::atomic<bool> side_fill_{false}; // setSideFill. // On the presenter's thread: the vsync_ its swapchain was set to.
     struct Request {
         void* window=nullptr;std::optional<DisplayFrame> frame;Vulkan::ImageHandle picture;Rect at;
         unsigned client_width=0,client_height=0;bool smooth=false;DisplayFrame status;Rect status_at;

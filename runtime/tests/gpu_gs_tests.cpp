@@ -499,6 +499,21 @@ void presentScale(GpuGsBackend& gpu) {
     for(const auto p:larger.bgra)if((p&0xFFFFFFu)!=0x806040u)throw std::runtime_error("Window scaling: a flat colour enlarged changed");
 }
 
+// The bars beside a narrower picture filled with it (present_sides.h): a picture red on its left half and blue on its right,
+// 64 x 48 in a window 160 wide: the picture's own columns stay exactly, the left bar is a darkened red, the right a
+// darkened blue (the blur stretches the picture over the window), neither black nor as bright as the picture.
+void presentSides(GpuGsBackend& gpu) {
+    DisplayFrame picture;picture.width=64;picture.height=48;picture.bgra.resize(64*48);
+    for(unsigned y=0;y<48;++y)for(unsigned x=0;x<64;++x)picture.bgra[y*64+x]=x<32?0xFFFF0000u:0xFF0000FFu;
+    const auto window=gpu.sidesPicture(picture,160,48,48);
+    for(unsigned y=0;y<48;++y)for(unsigned x=0;x<64;++x)
+        if(window.bgra[y*160+48+x]!=picture.bgra[y*64+x])throw std::runtime_error("Side fill: the picture's own columns changed");
+    const auto left=window.bgra[24*160+4],right=window.bgra[24*160+155];
+    const unsigned lr=(left>>16)&0xFF,lb=left&0xFF,rr=(right>>16)&0xFF,rb=right&0xFF;
+    if(!(lr>60 && lr<200 && lb<40) || !(rb>60 && rb<200 && rr<40))
+        throw std::runtime_error("Side fill: the bars are "+std::to_string(left)+" and "+std::to_string(right)+", not a darkened red and blue");
+}
+
 // The 2D art upscaled as it is cached (gs/gpu/texture_upscale.h): a 16 x 16 palette texture (PSMT8) split by a stepped
 // diagonal, white above it and black below, drawn by a sprite four times as large with 16 samples. As 2D art (no depth
 // test) it is drawn from the texture made four times as large with its diagonal smoothed, so pixels along the diagonal
@@ -585,6 +600,7 @@ int main() try {
     GsCommandSink validator;validator.transfer(sprite);
     if(validator.transfers!=1)throw std::runtime_error("The sink lost the transfer");
     presentScale(gpu);
+    presentSides(gpu);
     textureUpscaling(gpu);
     secondRenderer(gpu);
     nativeAlphaFill(gpu);
@@ -611,7 +627,7 @@ int main() try {
         if(narrow.setSuperSampling(64)!=16)throw std::runtime_error("8x asked of GS memory made for 16: 16 drawn");
     }
     hdTexturePackLoading(gpu); // Last: the pack stays on the renderer.
-    std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows; 2D art is upscaled with its diagonals smoothed and 3D is not; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the glare is left out and the ink band cleared or drawn fine; the ids copied into the depth keep its samples; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; "
+    std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows; the bars beside a narrower picture are filled with it, blurred; 2D art is upscaled with its diagonals smoothed and 3D is not; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the glare is left out and the ink band cleared or drawn fine; the ids copied into the depth keep its samples; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; "
              <<(eight?"at 8x the glow and underwater passes too, and 8x and 4x change places; ":"8x not drawn by this card (4x in its place); ")
              <<"HD textures load on their thread\n";
     return 0;

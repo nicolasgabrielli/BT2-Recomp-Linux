@@ -115,8 +115,8 @@ the game plays.
   and combo counter keep their shape at the screen's edges (HUD in
   proportion, UI tab, on); the menus' pictures and text keep their shape too,
   spread across the screen toward its sides, while films and loading pictures
-  are shown at 4:3 (Menus: In proportion, 4:3 with bars at the sides, or
-  Stretched).
+  are shown at 4:3 (Menus: In proportion, 4:3 with bars at the sides, 4:3
+  with the picture blurred at the sides, or Stretched).
 - Frame rate limit (30 to 240 pictures a second, or none) and VSync (Auto,
   On, Off) under Settings > Video. The game always keeps its
   own speed.

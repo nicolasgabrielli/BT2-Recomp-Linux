@@ -94,6 +94,8 @@ public:
     void setPictureLimit(unsigned per_second) {picture_limit_=per_second;}
     // The settings "VSync" and "Variable refresh rate" for the pictures shown on the GPU (WindowPresenter::setVsync).
     void setVsync(unsigned mode,bool variable_refresh) {if(presenter_)presenter_->setVsync(mode,variable_refresh);}
+    // The bars beside a narrower picture filled with it, blurred (the setting "Menus: 4:3, blurred sides").
+    void setSideFill(bool on) {if(presenter_)presenter_->setSideFill(on);}
     void setStatus(std::string text) {status_=std::move(text);} // Drawn in the top left corner; empty for none.
     // The status line changed while no picture comes (the game waits): shown at once over the last picture.
     void showStatusNow(std::string text) {

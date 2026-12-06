@@ -62,6 +62,12 @@ carrying their icons and names, backgrounds stretched, films at 4:3; checked on 
 (`work/frames/menu-ultrawide/menus-en-proporcion-21-9.png`); about 1.4 ms of the game's thread a menu frame. Gate: 38/38,
 battle run `aeff76be1011da3b`.
 
+Then (the same night, the user: all the options, hits and damage still stretched, a blurry stage): **the combo counter
+and damage in proportion** (0x111D00 and 0x111FE8 wrapped as HUD drawers), **"Menus: 4:3, blurred sides"**
+(`gs/gpu/present_sides.*`), and the stage looked at: with Distance blur Off it is sharp at 4x and 8x (pictures
+compared), the coarse edges are the game's low-resolution foliage (an HD pack, or upscaling 3D textures:
+[plan](../plans/graphics/TEXTURE_UPSCALING_PLAN.md), would help).
+
 **Next:** the user's look in play, with the installed v0.3.2-linux, at the fine outline, the effects and the menu over the
 game, and at 8x, smooth 2D art and the HUD; publishing v0.3.2-linux waits for the user's word. Open:
 super attacks' cut-ins and split-screen fights with the HUD rule; the plan

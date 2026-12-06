@@ -215,6 +215,12 @@ At a wider shape the game's 2D (the fight's gauges and radar, the menus) is stre
   Options, Evolution Z, the character select (each side toward its edge, the divider in the middle) and its "Normal,
   Custom, Evolution Z" choice; the intro films at 4:3. Tests: `menu-layout` (each rule, a texture visible in half).
   Menus over a 3D scene stay wide and stretched.
+- **Every option** (the user, 2026-12-05: "I'd like all the options to be there"): "Menus" also has "4:3, blurred sides",
+  the third choice of the pictures shown before deciding: the bars beside the 4:3 picture filled with the picture itself,
+  made 128 then 24 pixels wide and stretched back (a soft blur of its colours), darkened to 55%
+  (`gs/gpu/present_sides.*`, `shaders/present_sides.comp`; the window composes into its own image when the bars are
+  filled, as for the in-game menu). GPU test: the picture's columns unchanged, a darkened red and blue beside a red and
+  blue picture. Not yet seen in the window: the run's window did not come to the front for a screenshot.
 - **Open:** story mode's screens, super attacks and other fights' HUD elements not yet looked at; Tenkaichi3Decomp's
   third choice, menus at their true shape across the whole picture.
 

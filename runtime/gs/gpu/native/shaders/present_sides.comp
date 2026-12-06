@@ -1,0 +1,24 @@
+#version 450
+// The bars beside a picture narrower than the window filled with the picture itself (runtime/gs/gpu/present_sides.cpp, the
+// setting "Menus: 4:3, blurred sides"): `blurred` is the picture made tiny, so stretched over the window it is a soft
+// blur of its colours; it is darkened, and the picture's own columns are left for the picture.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D blurred;
+layout(set = 0, binding = 1, rgba8) uniform writeonly image2D picture;
+
+layout(push_constant) uniform Pass
+{
+	ivec2 size;    // The window's picture.
+	ivec2 columns; // The picture's own columns, [first, last).
+	float dim;     // The brightness kept.
+} pass;
+
+void main()
+{
+	ivec2 q = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(q, pass.size)) || (q.x >= pass.columns.x && q.x < pass.columns.y))
+		return;
+	vec3 colour = textureLod(blurred, (vec2(q) + 0.5) / vec2(pass.size), 0.0).rgb;
+	imageStore(picture, q, vec4(colour * pass.dim, 1.0));
+}

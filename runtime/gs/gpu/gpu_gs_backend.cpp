@@ -1,4 +1,5 @@
 #include "gs/gpu/gpu_gs_backend.h"
+#include "gs/gpu/present_sides.h"
 #include "gs/gpu/hd_texture_image.h"
 #include "gs/gpu/gpu_window_presenter.h"
 #include "gs/gpu/present_scale.h"
@@ -569,6 +570,40 @@ DisplayFrame GpuGsBackend::scaledPicture(const DisplayFrame& picture,unsigned wi
     auto cmd=device.request_command_buffer();
     scaleSharp(device,*cmd,*source,width,height,copy,scaled);
     cmd->copy_image_to_buffer(*buffer,*scaled,0,{0,0,0},{width,height,1},0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1});
+    cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_HOST_BIT,VK_ACCESS_2_HOST_READ_BIT);
+    Vulkan::Fence fence;
+    device.submit(cmd,&fence);
+    fence->wait();
+    DisplayFrame frame;frame.width=width;frame.height=height;frame.bgra.resize(std::size_t(width)*height);
+    const auto* rgba=static_cast<const std::uint32_t*>(device.map_host_buffer(*buffer,Vulkan::MEMORY_ACCESS_READ_BIT));
+    for(std::size_t i=0;i<frame.bgra.size();++i) {const auto p=rgba[i];frame.bgra[i]=0xFF000000u|((p&0xFF)<<16)|(p&0xFF00)|((p>>16)&0xFF);}
+    device.unmap_host_buffer(*buffer,Vulkan::MEMORY_ACCESS_READ_BIT);
+    return frame;
+}
+
+DisplayFrame GpuGsBackend::sidesPicture(const DisplayFrame& picture,unsigned width,unsigned height,int first) {
+    auto& device=*state_->device;
+    auto info=Vulkan::ImageCreateInfo::immutable_2d_image(picture.width,picture.height,VK_FORMAT_B8G8R8A8_UNORM);
+    info.usage=VK_IMAGE_USAGE_TRANSFER_SRC_BIT;info.initial_layout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    const Vulkan::ImageInitialData data{picture.bgra.data(),0,0};
+    const auto source=device.create_image(info,&data);
+    auto window=Vulkan::ImageCreateInfo::immutable_2d_image(width,height,VK_FORMAT_R8G8B8A8_UNORM);
+    window.usage=VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_STORAGE_BIT;window.initial_layout=VK_IMAGE_LAYOUT_UNDEFINED;
+    const auto composed=device.create_image(window);
+    Vulkan::ImageHandle small,tiny;
+    Vulkan::BufferCreateInfo buffer_info{};
+    buffer_info.domain=Vulkan::BufferDomain::CachedHost;buffer_info.size=VkDeviceSize(width)*height*4;buffer_info.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    const auto buffer=device.create_buffer(buffer_info);
+    auto cmd=device.request_command_buffer();
+    cmd->image_barrier(*composed,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_GENERAL,VK_PIPELINE_STAGE_2_NONE,0,
+        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    fillSides(device,*cmd,*source,small,tiny,*composed,first,first+int(picture.width));
+    cmd->image_barrier(*composed,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+        VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    cmd->blit_image(*composed,*source,{first,0,0},{int(picture.width),int(picture.height),1},{0,0,0},{int(picture.width),int(picture.height),1},0,0,0,0,1,VK_FILTER_NEAREST);
+    cmd->image_barrier(*composed,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+        VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_READ_BIT);
+    cmd->copy_image_to_buffer(*buffer,*composed,0,{0,0,0},{width,height,1},0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1});
     cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_HOST_BIT,VK_ACCESS_2_HOST_READ_BIT);
     Vulkan::Fence fence;
     device.submit(cmd,&fence);

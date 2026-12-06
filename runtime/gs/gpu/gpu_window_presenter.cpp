@@ -9,6 +9,7 @@
 #endif
 #include "gs/gpu/gpu_window_presenter.h"
 #include "gs/gpu/present_panel.h"
+#include "gs/gpu/present_sides.h"
 #include "gs/gpu/present_scale.h"
 #include "thread_id.hpp"
 #include "wsi.hpp"
@@ -91,6 +92,7 @@ struct GpuWindowPresenter::State {
     // The in-game menu over the picture: the window's picture composed first (kept while its size stays), and the menu's
     // picture uploaded (kept while it is the same).
     Vulkan::ImageHandle composed,panel;const DisplayFrame* panel_of=nullptr;std::shared_ptr<const DisplayFrame> panel_kept;
+    Vulkan::ImageHandle side_small,side_tiny; // fillSides.
     ~State() {enlarged.reset();copy.reset();scaled.reset();wsi.reset();} // The swapchain goes before its platform.
 };
 
@@ -331,16 +333,18 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
         VK_PIPELINE_STAGE_2_NONE,0,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT);
     VkClearValue black{};
     cmd->clear_image(target,black);
-    // With the in-game menu over it, the picture is composed in an image of the window's size first, the menu laid over
-    // it there (present_panel.h), then copied to the window.
-    const bool composing=request.panel && request.panel->width && width>0 && height>0;
+    // With the in-game menu over it, or the bars beside a narrower picture filled (present_sides.h), the picture is composed
+    // in an image of the window's size first, the menu laid over it there (present_panel.h), then copied to the window.
+    const bool with_panel=request.panel && request.panel->width;
+    const bool sides=side_fill_ && source && at.width>0 && (at.x>0 || at.x+at.width<width);
+    const bool composing=(with_panel || sides) && width>0 && height>0;
     if(composing) {
         if(!s.composed || s.composed->get_width()!=unsigned(width) || s.composed->get_height()!=unsigned(height)) {
             auto info=Vulkan::ImageCreateInfo::immutable_2d_image(unsigned(width),unsigned(height),VK_FORMAT_R8G8B8A8_UNORM);
             info.usage=VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_STORAGE_BIT;info.initial_layout=VK_IMAGE_LAYOUT_UNDEFINED;
             s.composed=device.create_image(info);
         }
-        if(s.panel_of!=request.panel.get()) {
+        if(with_panel && s.panel_of!=request.panel.get()) {
             const DisplayFrame& panel=*request.panel;
             auto info=Vulkan::ImageCreateInfo::immutable_2d_image(panel.width,panel.height,VK_FORMAT_B8G8R8A8_UNORM);
             info.usage=VK_IMAGE_USAGE_SAMPLED_BIT;info.initial_layout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -353,6 +357,13 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
     }
     auto& drawn=composing?*s.composed:target;
     cmd->barrier(VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    if(sides && composing) {
+        cmd->image_barrier(*s.composed,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+            VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+        fillSides(device,*cmd,*source,s.side_small,s.side_tiny,*s.composed,at.x,at.x+at.width);
+        cmd->image_barrier(*s.composed,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+            VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    }
     // A rectangle of the source copied into one of the picture drawn, both cut to the target's area.
     const auto blit=[&](const Vulkan::Image& from,Rect to,VkFilter filter) {
         const int x0=std::max(to.x,0),y0=std::max(to.y,0),x1=std::min(to.x+to.width,width),y1=std::min(to.y+to.height,height);
@@ -401,7 +412,7 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
     if(composing) {
         cmd->image_barrier(*s.composed,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
             VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_READ_BIT|VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
-        blendPanel(device,*cmd,*s.panel,*s.composed);
+        if(with_panel)blendPanel(device,*cmd,*s.panel,*s.composed);
         cmd->image_barrier(*s.composed,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
             VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_READ_BIT);
         cmd->blit_image(target,*s.composed,corner(0,0),extent(width,height),corner(0,0),extent(width,height),0,0,0,0,1,VK_FILTER_NEAREST);
