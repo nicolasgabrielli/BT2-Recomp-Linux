@@ -1,6 +1,45 @@
 #include "gs/gpu/gpu_gs_mirror.h"
+#include "gs/drawlist/gs_front_end.h"
+#include "gs/textures/gs_texture_names.h"
 #include "host/thread_priority.h"
+#include <cstdio>
+#include <cstdlib>
 #include <iostream>
+#include <string_view>
+
+struct DrawListFollower {
+    GsFrontEnd front_end;
+    bool checking=false;
+    std::unique_ptr<GsTextureNames> names;GsCommandSink sink; // check: the reference, decoding everything.
+    std::uint64_t compared=0,mismatched_transfers=0;std::string first_mismatch;
+    void transfer(std::span<const std::uint8_t> data) {
+        front_end.transfer(data);
+        if(!checking)return;
+        sink.transfer(data);++compared;
+        bool differs=front_end.q!=sink.state.q;unsigned first=~0u;
+        for(unsigned r=0;r<front_end.regs.size();++r)
+            if(front_end.regs[r]!=sink.state.regs[r]) {differs=true;if(first==~0u)first=r;}
+        if(differs) {
+            if(!mismatched_transfers)first_mismatch="transfer "+std::to_string(compared)+(first!=~0u?", register "+std::to_string(first):", Q");
+            ++mismatched_transfers;
+        }
+    }
+    ~DrawListFollower() {
+        std::cerr<<std::dec<<front_end.census.text()<<std::endl;
+        if(front_end.refused) {
+            std::cerr<<"GS draw list: "<<front_end.refused<<" refused (";
+            bool first=true;
+            for(const auto& [what,count]:front_end.refused_registers) {
+                std::cerr<<(first?"":", ")<<(what==0x100?std::string("PRIM type 7"):what==0x153?std::string("upload format"):what==0x200?std::string("IMAGE without an upload")
+                                           :"register 0x"+[](unsigned r){char b[8];std::snprintf(b,sizeof b,"%X",r);return std::string(b);}(what))<<" "<<count;
+                first=false;
+            }
+            std::cerr<<")"<<std::endl;
+        }
+        if(checking)std::cerr<<"GS draw list check: "<<compared<<" transfers compared with the command sink, "<<mismatched_transfers
+                             <<" with the register files differing"<<(mismatched_transfers?" (first: "+first_mismatch+")":"")<<std::endl;
+    }
+};
 
 void GpuGsMirror::attach(GsCommandSink& cpu,unsigned super_sampling) {
     gpu_.init(super_sampling);
@@ -41,7 +80,14 @@ WindowPresenter& GpuGsMirror::windowPresenter() {
 void GpuGsMirror::startThread(GsCommandSink& cpu,unsigned thread_index) {
     named_.on_accepted=[this](std::span<const std::uint8_t> data){gpu_.transfer(data);};
     // With texture names, transfers run again through the GS thread's sink, which hands them on in step.
+    if(const char* mode=std::getenv("BT2_GS_DRAW_LIST"); mode && thread_index==0) {
+        const std::string_view m(mode);
+        if(m!="census" && m!="check")throw std::runtime_error("BT2_GS_DRAW_LIST is census or check");
+        draw_list_.reset(new DrawListFollower);
+        if(m=="check") {draw_list_->checking=true;draw_list_->names=std::make_unique<GsTextureNames>();draw_list_->sink.texture_names=draw_list_->names.get();}
+    }
     thread_=std::make_unique<GsRenderThread>([this](std::span<const std::uint8_t> data,bool transfer) {
+        if(transfer && draw_list_)draw_list_->transfer(data);
         if(transfer && named_.texture_names)named_.transfer(data);else gpu_.transfer(data);
     },[thread_index]{
         GpuGsBackend::registerRenderThread(thread_index);
@@ -50,6 +96,10 @@ void GpuGsMirror::startThread(GsCommandSink& cpu,unsigned thread_index) {
     cpu.on_accepted=[this](std::span<const std::uint8_t> data){thread_->push(data,false);};
     cpu.on_accepted_transfer=[this](std::span<const std::uint8_t> data){thread_->push(data,true);};
 }
+
+void DrawListDeleter::operator()(DrawListFollower* follower) const {delete follower;}
+
+void GpuGsMirror::flipDrawList() {draw_list_->front_end.flip();}
 
 void GpuGsMirror::nameTextures(GsTextureNames& names) {
     drain();

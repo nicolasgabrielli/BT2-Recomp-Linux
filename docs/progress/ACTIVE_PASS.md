@@ -167,3 +167,17 @@ The pass was ended by the user while a session for fight frames 900 and 1500 (`g
 - **The Release probe links incrementally:** after editing a `bt2-ee-runtime` source, delete `build/probe/Release/bt2-entry-probe.ilk` before building (a target-only build once kept the old code), and check a new string is in the executable.
 - **Shell heredocs corrupt backslashes;** write such files with the file tools.
 - **PCSX2 sessions:** the software renderer on one thread (the null one stops at an assertion dialog in a versus battle; with threads it drew a draw's source half done); a stub's data on a page apart from its code (PCSX2 write-protects compiled code); ask only for checkpoints that will come, or end with `--until`.
+
+
+## Native renderer, stage 2 (2026-12-06, in progress)
+
+Done and checked (Release):
+- `runtime/gs/drawlist/`: `gif_reader.h` (the tag walk, a template over its receiver), `gs_draw_list.h` (the frame record: states, vertices once each, indexed primitives, draws, uploads with a 4-lane FNV hash, CLUT loads, events in GS order), `gs_front_end.*` (register file, PACKED decode, vertex queue, assembly, census). `BT2_GS_DRAW_LIST=census|check` in `gpu_gs_mirror.cpp`.
+- `bt2-drawlist-tests` (ctest `gs-draw-list`) passes; `bt2-drawlist-bench <dump> [repeats] [--flips]` times the front end on a BT2_GIF_DUMP.
+- `check`: 0 register differences, 0 refusals: CPU fight 1,300 flips (7,324,351 transfers), story episode 0 1,300 flips (4,932,622), the battle run 5,100 flips (3,891,667; kick hash `aeff76be1011da3b`, 724,712,690, 2,140,194 unchanged).
+- Draw and kick counts equal `gif_dump_draws.py`'s on all 60 flips of a fight dump (flips 900-959: 6,111-6,163 draws, 50,972-51,214 kicks).
+- Cost on GS thread 0, CPU fight 1,300 flips: 0.98 ms a frame ((5.41 - 4.14) s), measured before the run counter was added; the bench gives 1.18-1.30 ms (the dump streams from memory).
+
+Census (whole runs): fight 36,045,333 primitives (strips 34,958,716), 3,636,312 draws (at most 4,165 a frame), at most 166 states a frame, 12 readbacks, 0 local copies; battle run 17,008,368 primitives, at most 3,148 draws and 141 states a frame. Features seen beyond the fight's: CT16 frames with FBMSK, Z16 read as a texture, Z32 writes, CT24 textures.
+
+Not done: the full gate on this change; the sink on `gif_reader`; `gs_layout.h`; the page table; `reencode`; census per scene class; re-measuring the cost with the run counter. Open questions 1-4 of the native renderer plan still await the user.

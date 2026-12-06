@@ -27,6 +27,9 @@
 #include <mutex>
 #include <vector>
 
+struct DrawListFollower; // gpu_gs_mirror.cpp
+struct DrawListDeleter {void operator()(DrawListFollower* follower) const;}; // Where the type is complete.
+
 class GpuGsMirror {
 public:
     void attach(GsCommandSink& cpu,unsigned super_sampling=1);
@@ -54,7 +57,7 @@ public:
     unsigned picturesReplaced() const {return gpu_.picturesReplaced();}
     // The frame's work is submitted before the second renderers stand still for the device's frame change.
     // A GPU point after it (gpuPassedPoint).
-    void flip() {const auto hold=use();FrameProfile::Scope timed(frame_profile.flush);gpu_.awaitFrameChange();gpu_.endFrame();gpu_.markGpuPoint();whileFollowersPaused([this]{gpu_.changeFrame();});}
+    void flip() {const auto hold=use();if(draw_list_)flipDrawList();FrameProfile::Scope timed(frame_profile.flush);gpu_.awaitFrameChange();gpu_.endFrame();gpu_.markGpuPoint();whileFollowersPaused([this]{gpu_.changeFrame();});}
     // GpuGsBackend::markGpuPoint after the work queued so far, and gpuPassedPoint (without waiting for the GS thread).
     void markGpuPoint() {const auto hold=use();gpu_.markGpuPoint();}
     bool gpuPassedPoint() const {return gpu_.gpuPassedPoint();}
@@ -97,5 +100,10 @@ private:
     GpuGsBackend gpu_;
     void startThread(GsCommandSink& cpu,unsigned thread_index);
     GsCommandSink named_; // The GS thread's: transfers again with the texture names (none without names).
+    // BT2_GS_DRAW_LIST=census|check (the main renderer's GS thread; docs/plans/graphics/NATIVE_RENDERER_PLAN.md, stage 2):
+    // the GS front end follows the accepted transfers into its frame record and census; with check, a GS command sink
+    // decoding everything takes the same transfers and the two register files are compared after each.
+    std::unique_ptr<DrawListFollower,DrawListDeleter> draw_list_;
+    void flipDrawList(); // The frame's record complete (with the GS thread drained).
     std::unique_ptr<GsRenderThread> thread_; // After the renderer: stopped first.
 };
