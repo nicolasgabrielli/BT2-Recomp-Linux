@@ -1,6 +1,6 @@
 # Resume handoff
 
-Updated: 2026-12-04. Finished work: [December history](2026-12.md).
+Updated: 2026-12-05. Finished work: [December history](2026-12.md).
 
 ## State
 
@@ -48,8 +48,12 @@ the depth buffer's top byte made paraLLEl-GS drop the depth's samples, so the du
 in game-pixel steps; the native pass `alpha-to-depth` copies each sample's alpha and keeps each sample's depth. Found by
 peeking the frame and the depth buffer along flip 1,500. 60 fps check mode exact; GPU test.
 
-**Next:** the user's look in play at the fine outline, the effects and the menu over the game, and at 8x, smooth 2D art and
-the HUD; then a release with them (v0.3.2-linux was built from an earlier commit and waits for the user's word). Open:
+Then (the same night, the user: "Instalalo"): **v0.3.2-linux built again with all of it** (the tag on `5397960`; 37/37
+tests in the container, battle run `aeff76be1011da3b`, signature valid) and **installed on the user's PC** over v0.3-linux
+(`~/.local/share/bt2-recomp`, saves and settings kept). Not published.
+
+**Next:** the user's look in play, with the installed v0.3.2-linux, at the fine outline, the effects and the menu over the
+game, and at 8x, smooth 2D art and the HUD; publishing v0.3.2-linux waits for the user's word. Open:
 super attacks' cut-ins and split-screen fights with the HUD rule; the plan
 beyond 4x's items 1 and 6.
 

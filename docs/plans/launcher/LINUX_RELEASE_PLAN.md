@@ -188,7 +188,11 @@ PC the battle run `aeff76be1011da3b`; installed into a throwaway home from the a
 the Screen shape. v0.3.1-linux (built, never published) is superseded. Built again after the user's play (the tag moved
 to `5d04f7e`: saves in one place, the HUD a beta, settings as tabs): in the container 36 of 36 tests, the battle run
 `aeff76be1011da3b`, the signature valid, installed from the archive and run. Again with the continuous HD outline (the
-tag on `1370e94`): the same checks passed. Release notes:
+tag on `1370e94`): the same checks passed. Again with 8x, smooth 2D art, the HUD from the game's code, the fine
+outline, the effects, the menu over the game and the outline's blocks fixed (the tag on `5397960`, the notes updated): in
+the container 37 of 37 tests, the battle run `aeff76be1011da3b`, the signature valid; installed on the user's PC over
+v0.3-linux at their word (2026-12-05: "Instalalo"; the installed programs equal the package's, SDL3 from `lib/`). A first
+build that night came out as `v0.3.2-linux-dirty` (the notes not yet committed) and was deleted. Release notes:
 [RELEASE_NOTES_v0.3.2-linux.md](../../guides/release/RELEASE_NOTES_v0.3.2-linux.md). Publishing: the user's word.
 
 ## Phase 3: the updater (2026-12-04)
