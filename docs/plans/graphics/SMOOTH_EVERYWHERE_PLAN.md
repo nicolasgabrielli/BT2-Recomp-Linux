@@ -155,3 +155,19 @@ Final measurements, fullscreen at 21:9 on the 3,440 x 1,440, 175 Hz display, the
 Left: 8x cannot hold 60 in the fight's heavier stretches on this card (shading alone is 8.5 ms a picture); the glow
 (1 ms a run at 8x), the window's resampling of the 8x picture (0.7 ms) and the state copies (1 ms each) are the next
 costs.
+
+Then (the user, after playing 8x: "it locks at 30 ... the effects and backgrounds are pixelated"):
+- The stage was 1x at every resolution: a pass of the game dropped its samples ([image quality plan](IMAGE_QUALITY_PLAN.md),
+  item 8, the native pass `depth-shuffle`). With its samples kept, 8x costs 14.5 ms a picture (11.2 when they were
+  dropped, after the cheaper `alpha-fill` and `dof-weight`): 8x stays at 30 in fights. 4x is unchanged: 143 pictures a
+  second (115 to 150), gaps 8.8 ms (p90) and 13.5 ms (p99), with the sharp stage.
+- Rests: after a third failed try the pictures stay off until a picture setting changes (each restart of the second
+  renderer at 8x was a hitch: 13 pictures a second for a moment).
+- **Alternatives to paraLLEl-GS, researched the same day** (four readers and a judge; the user: "explore alternatives that
+  do not need rewriting everything and do not take weeks"): PCSX2's hardware renderer as a library (GPL-3.0+, compatible)
+  needs 8 to 13 days to a first picture at 30 a second and 25 to 45 to parity, cannot make in-between pictures in a second
+  instance (process-wide singletons), and computes BT2's post effects at the game's resolution by design (its GameDB entry);
+  Play!'s Vulkan GS draws at 1x only; the others are OpenGL-only or less exact. Ranked first: keep paraLLEl-GS and stop it
+  dropping samples (done), then per-sample reads of the blur passes' upsampling, then 32 samples as a checkerboard
+  (x 4, y 8 on the 8 x 8 grid: about 4,096 columns, estimated 90 to 120 pictures a second, not measured), with FSR 1 in the
+  window (Granite ships it, MIT) as the fallback. Not reachable on this card with this renderer: 175 a second at 8x.

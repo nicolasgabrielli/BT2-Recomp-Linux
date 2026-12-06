@@ -71,6 +71,12 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-06 (afternoon): the stage at the full resolution.** At 8x the stage, trees and effects looked like the PS2's
+  own resolution while the fighters were sharp: one pass of the game (its depth copied into the frame through 16-bit views)
+  made the renderer drop every sample drawn before it. A pass of the port's own now keeps them. At 4x it costs nothing
+  (143 pictures a second as before); at 8x pictures cost 14.5 ms of GPU, so fights there stay at 30. Alternatives to
+  paraLLEl-GS were researched: none is reachable in days ([image quality plan](plans/graphics/IMAGE_QUALITY_PLAN.md),
+  item 8; [smooth motion plan](plans/graphics/SMOOTH_EVERYWHERE_PLAN.md)).
 - **2026-12-06: smoother fights from cheaper pictures; the native renderer stopped.** The user stopped the native
   renderer (weeks of work) and asked for the game to run at the frame rate the graphics card gets. The pictures between
   the game's frames now follow what the card manages instead of fixed places that left gaps, the frame rate steps back

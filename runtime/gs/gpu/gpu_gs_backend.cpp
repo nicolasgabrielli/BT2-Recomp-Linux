@@ -297,10 +297,13 @@ unsigned GpuGsBackend::superSampling() const {return state_->samples;}
 void GpuGsBackend::holdPicture(unsigned slot) {state_->held.at(slot)=state_->picture;}
 void GpuGsBackend::showHeld(const GpuGsBackend* source,int slot) {state_->shown_from=source==this?nullptr:source;state_->shown_slot=slot;}
 
+namespace {void reportSampled(Vulkan::Device& device,const Vulkan::Buffer& vram,std::uint32_t vram_size,unsigned flip,bool transfer=false);}
+
 void GpuGsBackend::transfer(std::span<const std::uint8_t> data) {
     if(data.size()%16)throw std::runtime_error("GPU GS: GIF transfer size is not a multiple of 16");
     if(state_->dumpingGif()) {
         if(std::find(state_->peek_transfers.begin(),state_->peek_transfers.end(),state_->gif_dump_transfers)!=state_->peek_transfers.end())peek();
+        if(state_->samples>1 && std::getenv("BT2_SAMPLED_TRANSFERS")) {state_->gs.flush();reportSampled(*state_->device,state_->gs.get_vram_buffer(),state_->gs.get_vram_size(),state_->gif_dump_transfers,true);}
         ++state_->gif_dump_transfers;
         state_->dumpRecord('T',std::uint32_t(data.size()),data);
     }
@@ -428,9 +431,39 @@ void GpuGsBackend::readFifo(std::span<std::uint8_t> out) {
 
 void GpuGsBackend::flush() {endFrame();changeFrame();}
 
+namespace {
+// BT2_SAMPLED_REPORT=<flip>[,<flip>...] (diagnostics): after those flips, the share of GS memory words with super-samples
+// (their reference word ~0) in the 512 x 448 PSMCT32 buffers at blocks 0xE00 and 0x1C00 (a fight's frame and depth) and
+// in all of GS memory.
+// BT2_SAMPLED_TRANSFERS=<transfer>[,...] with BT2_GIF_DUMP: the same before those transfers of the dump.
+std::vector<unsigned> numberList(const char* name) {
+    std::vector<unsigned> list;
+    if(const char* text=std::getenv(name))for(const char* at=text;*at;) {list.push_back(unsigned(std::strtoul(at,const_cast<char**>(&at),10)));if(*at==',')++at;else break;}
+    return list;
+}
+void reportSampled(Vulkan::Device& device,const Vulkan::Buffer& vram,std::uint32_t vram_size,unsigned flip,bool transfer) {
+    static const std::vector<unsigned> flips=numberList("BT2_SAMPLED_REPORT"),transfers=numberList("BT2_SAMPLED_TRANSFERS");
+    const auto& list=transfer?transfers:flips;
+    if(std::find(list.begin(),list.end(),flip)==list.end())return;
+    Vulkan::BufferCreateInfo info{};info.domain=Vulkan::BufferDomain::CachedHost;info.size=vram_size;info.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    auto readback=device.create_buffer(info);
+    auto cmd=device.request_command_buffer();
+    cmd->barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,VK_ACCESS_2_MEMORY_WRITE_BIT,VK_PIPELINE_STAGE_2_COPY_BIT,VK_ACCESS_2_TRANSFER_READ_BIT);
+    cmd->copy_buffer(*readback,0,vram,vram_size,vram_size); // The reference plane.
+    cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_HOST_BIT,VK_ACCESS_2_HOST_READ_BIT);
+    Vulkan::Fence fence;device.submit(cmd,&fence);fence->wait();
+    const auto* words=static_cast<const std::uint32_t*>(device.map_host_buffer(*readback,Vulkan::MEMORY_ACCESS_READ_BIT));
+    const auto share=[&](std::size_t from,std::size_t count) {std::size_t n=0;for(std::size_t w=from;w<from+count;++w)n+=words[w]==~0u;return 100.0*double(n)/double(count);};
+    std::fprintf(stderr,"Sampled words %s %u: frame 0xE00 %.1f%%, depth 0x1C00 %.1f%%, all of GS memory %.1f%%\n",transfer?"before transfer":"after flip",flip,
+                 share(0xE00*64,512*448),share(0x1C00*64,512*448),share(0,vram_size/4));
+    device.unmap_host_buffer(*readback,Vulkan::MEMORY_ACCESS_READ_BIT);
+}
+}
+
 void GpuGsBackend::endFrame() {
     if(state_->dumpingGif())state_->dumpRecord('F',std::uint32_t(state_->scanouts));
     state_->gs.flush();++state_->scanouts;
+    if(!state_->second && state_->samples>1)reportSampled(*state_->device,state_->gs.get_vram_buffer(),state_->gs.get_vram_size(),state_->scanouts);
     if(state_->pass_times.is_open())state_->gs.set_timestamp_frame(state_->scanouts);
     if(state_->memory_hashes.is_open()) {
         std::uint64_t hash=0xCBF29CE484222325ull; // FNV-1a over the words.

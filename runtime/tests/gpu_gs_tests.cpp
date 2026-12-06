@@ -174,6 +174,71 @@ void nativeAlphaFill(GpuGsBackend& gpu) {
     require(std::equal(expected.begin(),expected.end(),n.begin()),"the same GS memory");
 }
 
+// Native pass "depth-shuffle" (gs/gpu/native/depth_shuffle.cpp): at 1x (BT2_DEPTH_SHUFFLE_1X=1) it leaves GS memory as the
+// renderer's drawing does. A 64 x 32 PSMCT32 frame (page 4) and a depth buffer (page 6) of random words, then BT2's copy:
+// sprites into a PSMCT16 view of the frame (64 x 64) reading a PSMZ16 view of the depth eight pixels to their left, FBMSK
+// 0x3FFF, every other 8-pixel column, as two render passes (one column, then the rest).
+void nativeDepthShuffle(GpuGsBackend& gpu) {
+    auto require=[](bool ok,const char* what){if(!ok)throw std::runtime_error(std::string("Native depth shuffle: ")+what);};
+    const auto env=[](const char* name,const char* value) {
+#ifdef _WIN32
+        _putenv_s(name,value);
+#else
+        if(*value)setenv(name,value,1);else unsetenv(name); // Empty takes it away, as on Windows.
+#endif
+    };
+    gpu.flush();gpu.keepState(1);
+    env("BT2_NATIVE_PASSES","none");GpuGsBackend emulated;emulated.initShared(gpu);
+    env("BT2_NATIVE_PASSES","depth-shuffle");GpuGsBackend native;native.initShared(gpu);
+    env("BT2_NATIVE_PASSES","");
+    env("BT2_DEPTH_SHUFFLE_1X","1");
+    const auto image=[](unsigned block,unsigned seed) {
+        auto bytes=packet({{0x50,(std::uint64_t(block)<<32)|(1ULL<<48)},{0x51,0},{0x52,64|(32ULL<<32)},{0x53,0}});
+        const std::uint64_t tag[2]={(64*32*4/16)|(1ULL<<15)|(2ULL<<58),0};
+        bytes.insert(bytes.end(),reinterpret_cast<const std::uint8_t*>(tag),reinterpret_cast<const std::uint8_t*>(tag)+16);
+        for(std::uint32_t n=0;n<64*32;++n) {
+            std::uint32_t h=(n+seed)*0x9E3779B1u;h^=h>>15;h*=0x2C1B3C6Du;h^=h>>12;
+            const auto* b=reinterpret_cast<const std::uint8_t*>(&h);bytes.insert(bytes.end(),b,b+4);
+        }
+        return bytes;
+    };
+    const auto xy=[](unsigned x,unsigned y){return std::uint64_t(x*16)|(std::uint64_t(y*16)<<16);};
+    const auto uv=[](unsigned u,unsigned v){return std::uint64_t(u*16)|(std::uint64_t(v*16)<<16);};
+    // FRAME: page 4, width 1, PSMCT16, FBMSK 0x3FFF; ZBUF: page 6, Z24, no writes; TEX0: block 0xC0 (page 6), width 1, PSMZ16,
+    // 64 x 64, TCC, DECAL; TEXA: TA0 0, TA1 0x80; TEST: depth test always.
+    const std::uint64_t frame=4|(1ULL<<16)|(2ULL<<24)|(0x3FFFULL<<32),tex0=0xC0|(1ULL<<14)|(0x32ULL<<20)|(6ULL<<26)|(6ULL<<30)|(1ULL<<34)|(1ULL<<35);
+    std::vector<std::pair<std::uint64_t,std::uint64_t>> first{{0x1A,1},{0x18,0},{0x40,0x003F0000003F0000ULL},{0x47,0x30000},{0x4C,frame},
+        {0x4E,6|(1ULL<<24)|(1ULL<<32)},{0x3B,0x80ULL<<32},{0x06,tex0},{0x14,0},{0x00,6|(1u<<4)|(1u<<8)},
+        {0x03,uv(0,0)},{0x05,xy(8,0)},{0x03,uv(8,64)},{0x05,xy(16,64)}};
+    const auto one=packet(std::span<const std::pair<std::uint64_t,std::uint64_t>>(first.data(),first.size()));
+    // A flush between: another kind of draw (a point elsewhere) ends the first render pass.
+    const auto end=packet({{0x4C,8|(1ULL<<16)},{0x00,0},{0x05,xy(0,0)}});
+    std::vector<std::pair<std::uint64_t,std::uint64_t>> rest{{0x4C,frame},{0x00,6|(1u<<4)|(1u<<8)}};
+    for(unsigned x=24;x<64;x+=16) {rest.push_back({0x03,uv(x-8,0)});rest.push_back({0x05,xy(x,0)});rest.push_back({0x03,uv(x,64)});rest.push_back({0x05,xy(x+8,64)});}
+    rest.push_back({0x4C,8|(1ULL<<16)});rest.push_back({0x00,0});rest.push_back({0x05,xy(0,0)});
+    const auto others=packet(std::span<const std::pair<std::uint64_t,std::uint64_t>>(rest.data(),rest.size()));
+    std::vector<std::uint32_t> before;
+    for(auto* r:{&emulated,&native}) {
+        r->takeState(gpu,1);
+        r->transfer(image(128,1));r->transfer(image(192,2)); // The frame (page 4) and the depth (page 6).
+        if(before.empty()) {r->flush();const auto v=r->readVram();before.assign(v.begin(),v.end());}
+        r->transfer(one);r->transfer(end);r->transfer(others);
+    }
+    env("BT2_DEPTH_SHUFFLE_1X","");
+    const auto e=emulated.readVram();
+    const std::vector<std::uint32_t> expected(e.begin(),e.end());
+    const auto n=native.readVram();
+    require(native.nativePassSummary().find("depth-shuffle 2")!=std::string::npos && emulated.nativePassSummary().empty(),"the pass ran twice on its renderer only");
+    // The emulated copy changed bytes of the frame and nothing outside it.
+    bool changed=false;
+    for(std::size_t w=0;w<before.size();++w) {
+        const bool in_frame=w>=4*2048 && w<5*2048;
+        if(before[w]!=expected[w]) {require(in_frame || w<2048*2,"only the frame changed");changed=changed || in_frame;}
+    }
+    require(changed,"the emulated copy changed the frame");
+    require(std::equal(expected.begin(),expected.end(),n.begin()),"the same GS memory");
+}
+
 // Native pass "ink-edges" (gs/gpu/native/ink_edges.cpp): at 1x it leaves GS memory as the renderer's drawing does.
 // Material ids in the alpha byte of a PSMCT32 buffer (page 8: sprites and a slanted triangle), a palette with two
 // colours (page 10), then the edge pass as BT2 draws it into a PSMCT16 buffer (page 12): a clear, the ids through the
@@ -605,6 +670,7 @@ int main() try {
     secondRenderer(gpu);
     nativeAlphaFill(gpu);
     nativeInkEdges(gpu);
+    nativeDepthShuffle(gpu);
     nativeGlareOff(gpu);
     nativeInkBand(gpu);
     nativeAlphaToDepth(gpu);

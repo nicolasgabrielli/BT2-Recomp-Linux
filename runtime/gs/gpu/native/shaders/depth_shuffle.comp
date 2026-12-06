@@ -1,0 +1,99 @@
+#version 450
+// Native pass "depth-shuffle" (runtime/gs/gpu/native/depth_shuffle.cpp): after the scene, BT2 writes bits of its depth
+// buffer into the frame through 16-bit views of both (a PSMCT16 view of the 32-bit frame, a PSMZ16 view of the depth,
+// FBMSK 0x3FFF: each 16-bit pixel's high byte copied, its low byte kept). paraLLEl-GS draws such a pass single-sampled,
+// which dropped every sample of the frame drawn before it: the stage looked like 1x at any resolution. Here each 32-bit
+// word of the frame takes the bytes per sample, from the depth's own sample (or its single value), the other bytes of
+// each sample kept; the resolved word gets the written bytes' averages. At 1x it is the GS's result exactly.
+// One invocation per pair of 16-bit pixels sharing a 32-bit word: x and x + 8 of a 16-pixel block column. The sprites
+// (up to 64, none overlapping another) give the pixels written.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, std430) buffer GSMemory { uint words[]; };
+
+layout(push_constant) uniform Pass
+{
+	ivec2 lo;       // The pixels written: first and last, x and y (16-bit view).
+	ivec2 hi;
+	ivec2 base;     // The first invocation's pixel (lo.x rounded down to 16).
+	ivec2 offset;   // The texel each pixel reads: the pixel plus this, wrapped by the texture's size.
+	uvec2 mask;     // Texture width - 1, height - 1.
+	uint frame;     // The 16-bit view's block and width (64-word blocks, 64-pixel units).
+	uint frame_width;
+	uint depth;     // The depth's block and width.
+	uint depth_width;
+	uint plane;     // Words per plane of GS memory.
+	uint samples;
+	uint reference; // Non-zero: GS memory has super-sample planes.
+	uint rects;     // Sprites.
+} pass;
+
+layout(set = 0, binding = 1, std140) uniform Sprites { ivec4 rect[64]; } sprites; // First and last pixel, x and y.
+
+// The halfword of a 16-bit pixel: 64 x 64 pixel pages of 32 blocks of 16 x 8 pixels; PSMZ16 orders the blocks as PSMCT16
+// with the block number XOR 24 (the GS's depth layouts).
+uint half16(uint block, uint width, uvec2 p, uint z)
+{
+	uint bx = (p.x & 63u) >> 4u, by = (p.y & 63u) >> 3u;
+	uint b = ((by & 1u) | ((bx & 1u) << 1u) | ((by & 2u) << 1u) | ((bx & 2u) << 2u) | ((by & 4u) << 2u)) ^ z;
+	uint px = p.x & 15u, py = p.y & 7u;
+	uint pixel = ((px & 8u) >> 3u) | ((px & 1u) << 1u) | ((py & 1u) << 2u) | ((px & 2u) << 2u) | ((px & 4u) << 2u);
+	return ((block + ((p.y >> 6u) * width + (p.x >> 6u)) * 32u + b) * 128u + (py >> 1u) * 32u + pixel) & 0x1FFFFFu;
+}
+
+bool inside(ivec2 p)
+{
+	if (any(lessThan(p, pass.lo)) || any(greaterThan(p, pass.hi)))
+		return false;
+	for (uint n = 0u; n < pass.rects; n++)
+		if (all(greaterThanEqual(p, sprites.rect[n].xy)) && all(lessThanEqual(p, sprites.rect[n].zw)))
+			return true;
+	return false;
+}
+
+// The depth halfword a pixel reads, in sample plane `plane_index` (0: the single-sampled plane).
+uint depth_half(uint h, uint plane_index) { return (words[(h >> 1u) + plane_index * pass.plane] >> (16u * (h & 1u))) & 0xFFFFu; }
+
+void main()
+{
+	ivec2 p = pass.base + ivec2(gl_GlobalInvocationID.xy);
+	if ((p.x & 8) != 0 || p.y > pass.hi.y)
+		return;
+	ivec2 q = p + ivec2(8, 0);
+	bool in0 = inside(p), in1 = inside(q);
+	if (!in0 && !in1)
+		return;
+	uint w = half16(pass.frame, pass.frame_width, uvec2(p), 0u) >> 1u;
+	uint d0 = in0 ? half16(pass.depth, pass.depth_width, uvec2(p + pass.offset) & pass.mask, 24u) : 0u;
+	uint d1 = in1 ? half16(pass.depth, pass.depth_width, uvec2(q + pass.offset) & pass.mask, 24u) : 0u;
+	// The bytes written: each written pixel's high byte (bits 8-15 of its half).
+	uint written = (in0 ? 0x0000FF00u : 0u) | (in1 ? 0xFF000000u : 0u);
+	bool super_sampled = pass.samples > 1u && pass.reference != 0u;
+	bool frame_samples = super_sampled && words[w + pass.plane] == ~0u;
+	bool depth0_samples = in0 && super_sampled && words[(d0 >> 1u) + pass.plane] == ~0u;
+	bool depth1_samples = in1 && super_sampled && words[(d1 >> 1u) + pass.plane] == ~0u;
+	if (!frame_samples && !depth0_samples && !depth1_samples)
+	{
+		uint value = (in0 ? (depth_half(d0, 0u) & 0xFF00u) : 0u) | (in1 ? ((depth_half(d1, 0u) & 0xFF00u) << 16u) : 0u);
+		words[w] = (words[w] & ~written) | value;
+		return;
+	}
+	uint resolved = words[w];
+	uint sum1 = 0u, sum3 = 0u;
+	for (uint s = 0u; s < pass.samples; s++)
+	{
+		uint at = w + (s + 2u) * pass.plane;
+		uint old = frame_samples ? words[at] : resolved;
+		uint value = (in0 ? (depth_half(d0, depth0_samples ? s + 2u : 0u) & 0xFF00u) : 0u) |
+		             (in1 ? ((depth_half(d1, depth1_samples ? s + 2u : 0u) & 0xFF00u) << 16u) : 0u);
+		uint v = (old & ~written) | value;
+		words[at] = v;
+		sum1 += (v >> 8u) & 0xFFu;
+		sum3 += v >> 24u;
+	}
+	// The other bytes are the samples' as they were, so their resolved values stand; the written ones are averaged.
+	// The average converted as the renderer's resolve converts it (packUnorm4x8).
+	uint average = packUnorm4x8(vec4(0.0, float(sum1), 0.0, float(sum3)) / (255.0 * float(pass.samples)));
+	words[w] = (resolved & ~written) | (average & written);
+	words[w + pass.plane] = ~0u;
+}

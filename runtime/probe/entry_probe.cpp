@@ -978,8 +978,8 @@ int main(int argc, char** argv) {
                 // counts as behind when over 90% of the video memory budget is used (at 8x it filled and the GPU slowed down,
                 // 2026-12-06). 8 such flips in the last 32 lower the most in-between pictures a frame a step (to 4, then one
                 // less each time: 150, 120, 90, 60 a second), and below one turn them off (30, the second renderer and its
-                // memory freed) for 256 flips, then twice as long each time it happens again, up to 4,096 (about 2 minutes),
-                // said in the log; they then start again at 60. 256 fight flips in a row with
+                // memory freed) for 256 flips, then 512, then 1,024, said in the log; they then start again at 60. After a
+                // third such try they stay off until a picture setting changes. 256 fight flips in a row with
                 // the GPU on time and under 80% of the memory raise it a step again, up to the setting's (before 2026-12-06
                 // a heavy moment lowered it, or turned the pictures off, for the rest of the session). A picture setting
                 // changed starts again from the setting.
@@ -1001,11 +1001,16 @@ int main(int argc, char** argv) {
                         if (to) {
                             in_between->pictures = to;
                             std::cerr << "Battle frame rate lowered at flip " << flip << " from " << 30 * (from + 1) << " to " << 30 * (to + 1) << " fps: " << why << std::endl;
-                        } else {
+                        } else if (sixty_fps::gpu_rest <= 1024) {
                             std::cerr << "Battle frame rate at 30 fps from flip " << flip << " for " << sixty_fps::gpu_rest << " flips: " << why << std::endl;
                             stop_sixty_fps();
                             sixty_fps::restart_at = flip + sixty_fps::gpu_rest;
-                            sixty_fps::gpu_rest = std::min(sixty_fps::gpu_rest * 2, 4096u);
+                            sixty_fps::gpu_rest *= 2;
+                        } else {
+                            // A third try that failed: starting the pictures again costs a hitch each time (at 8x, 2026-12-06), so
+                            // they stay off until a picture setting changes.
+                            std::cerr << "Battle frame rate at 30 fps from flip " << flip << " until a picture setting changes: " << why << std::endl;
+                            stop_sixty_fps();
                         }
                     } else if (sixty_fps::gpu_clean >= 256 && in_between->pictures < (gpu_mirror.superSampling() >= 64 ? std::min(sixty_fps::pictures, 1u) : sixty_fps::pictures)
                                && memory < 0.8) { // At 8x two a frame never fit (about 12 ms of GPU each): no more than one.

@@ -56,5 +56,7 @@ bool alphaToDepthDraw(const ParallelGS::RegisterState& registers); // alpha_to_d
 bool alphaToDepth(const NativeRenderPass& pass,NativeContext& context);
 bool depthTintDraw(const ParallelGS::RegisterState& registers); // depth_tint.cpp
 bool depthTintOff(const NativeRenderPass& pass,NativeContext& context);
+bool depthShuffleDraw(const ParallelGS::RegisterState& registers); // depth_shuffle.cpp
+bool depthShuffle(const NativeRenderPass& pass,NativeContext& context);
 bool underwaterDraw(const ParallelGS::RegisterState& registers); // underwater.cpp
 bool underwater(const NativeRenderPass& pass,NativeContext& context);

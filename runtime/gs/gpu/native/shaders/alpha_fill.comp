@@ -47,30 +47,21 @@ void main()
 		words[i + pass.plane] = 0u;
 		return;
 	}
-	uint v[64];
+	// Each sample's alpha byte written, its colour kept. The colours do not change, so the resolved colour stands (the
+	// renderer resolved those samples); a pixel whose samples all end alike becomes single-sampled, as the renderer leaves it.
+	uint first = (words[i + 2u * pass.plane] & 0xFFFFFFu) | a;
 	bool differ = false;
 	for (uint s = 0u; s < pass.samples; s++)
 	{
-		v[s] = (words[i + (s + 2u) * pass.plane] & 0xFFFFFFu) | a;
-		differ = differ || v[s] != v[0];
+		uint v = (words[i + (s + 2u) * pass.plane] & 0xFFFFFFu) | a;
+		words[i + (s + 2u) * pass.plane] = v;
+		differ = differ || v != first;
 	}
 	if (!differ)
 	{
-		words[i] = v[0];
+		words[i] = first;
 		words[i + pass.plane] = 0u;
 		return;
 	}
-	vec4 sum[64];
-	for (uint s = 0u; s < pass.samples; s++)
-	{
-		words[i + (s + 2u) * pass.plane] = v[s];
-		sum[s] = unpackUnorm4x8(v[s]);
-	}
-	// The renderer's resolve: sums of samples a half, a quarter ... of the samples apart, as sample 0 sees them (the
-	// sums below the stride are all that sample 0's later sums read).
-	for (uint stride = pass.samples >> 1u; stride >= 1u; stride >>= 1u)
-		for (uint s = 0u; s < stride; s++)
-			sum[s] = sum[s] + sum[s + stride];
-	words[i] = packUnorm4x8(sum[0] / float(pass.samples));
-	words[i + pass.plane] = ~0u;
+	words[i] = (words[i] & 0xFFFFFFu) | a;
 }

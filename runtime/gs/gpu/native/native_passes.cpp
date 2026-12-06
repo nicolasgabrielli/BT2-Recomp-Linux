@@ -21,9 +21,9 @@ bool depthTintLeftOut() {return !effectSettings().depth_tint;}
 
 // Every pass, in the order a render pass is offered to them.
 constexpr std::array passes{
-    // The flat alpha byte written over a rectangle of a frame (the groundwork's check of the hook; the ink chain
-    // starts with one): off by default.
-    NativePass{"alpha-fill",never,alphaFillDraw,alphaFill},
+    // The frame's bytes the game copies from its depth buffer through 16-bit views, per sample (depth_shuffle.cpp): drawn
+    // single-sampled by the renderer, the pass dropped the samples of everything drawn before it (the stage); on.
+    NativePass{"depth-shuffle",always,depthShuffleDraw,depthShuffle},
     // The ink outline's edges per sample: the game's at 1x, its thickness with smooth edges with super-sampling
     // (docs/plans/graphics/HYBRID_RENDERING_PLAN.md step 2), or thin for the outline "Fine"; with the outlines Fine,
     // Thick and As the game (effect_settings.h).
@@ -34,6 +34,11 @@ constexpr std::array passes{
     // The ink outline's band put into the frame's alpha in place of the game's copies: thin with smoothed edges for the
     // outline "Fine", none for "Off" (ink_band.cpp).
     NativePass{"ink-band",outlineBand,inkBandDraw,inkBand},
+    // The flat alpha byte written over a rectangle of a frame (the groundwork's check of the hook; the depth of field
+    // clears the frame's alpha so): on since 2026-12-06, when the stage kept its samples (depth-shuffle) and the
+    // renderer's clears cost 1.2 ms each at 8x, against about 0.1 here. After ink-band: a draw takes the first pass that
+    // may draw it, and the outline's band starts with such a clear, which must stay in ink-band's render pass.
+    NativePass{"alpha-fill",always,alphaFillDraw,alphaFill},
     // A super attack's glow and the blended layers between its quads, shaded once per game pixel with super-sampling
     // (docs/plans/graphics/HYBRID_RENDERING_PLAN.md step 3); on (the user's decision of 2026-10-27).
     NativePass{"glow",always,glowDraw,glow},

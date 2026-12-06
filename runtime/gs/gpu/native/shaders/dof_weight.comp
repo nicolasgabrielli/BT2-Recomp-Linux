@@ -47,6 +47,34 @@ void main()
 	bool texel_samples = reference && (words[ti + plane] >> 24u) == 0xFFu;
 	uint ci = ct32_word(push.buffers.x, push.buffers.y, p);
 	bool colour_samples = reference && words[ci + plane] == ~0u;
+	if (push.texture.w == 0u)
+	{
+		// "Distance blur: Off": every weight is 0, so neither the ids nor the palette matter. The colours stay as they are,
+		// so the resolved colour stands; only the alpha bytes are cleared (at 8x the full path cost 1.15 ms a run, 2026-12-06).
+		if (!colour_samples)
+		{
+			words[ci] &= 0xFFFFFFu;
+			if (reference)
+				words[ci + plane] = 0u;
+			return;
+		}
+		uint first = words[ci + 2u * plane] & 0xFFFFFFu;
+		bool any_differ = false;
+		for (uint s = 0u; s < SAMPLES; s++)
+		{
+			uint v = words[ci + (s + 2u) * plane] & 0xFFFFFFu;
+			words[ci + (s + 2u) * plane] = v;
+			any_differ = any_differ || v != first;
+		}
+		if (any_differ)
+			words[ci] &= 0xFFFFFFu;
+		else
+		{
+			words[ci] = first;
+			words[ci + plane] = 0u;
+		}
+		return;
+	}
 
 	uint colour[SAMPLES];
 	bool differ = false;

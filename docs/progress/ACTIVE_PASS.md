@@ -10,7 +10,10 @@ measured: half-size state copies, in-between pictures placed where the GPU can s
 ways and watching video memory, rests with retries instead of turning off, the count capped at the display's refresh
 (one at 8x), ink-edges and ink-band cheaper (GS memory equal at 8x), the second renderer's image pool and 4 frame
 contexts at 8x. 4x: 143 pictures a second; 8x: 60 in lighter stretches, 30 in heavy ones. Waiting for the user's play
-of it. Next costs: glow, the window's 8x resampling, the state copies. How to measure: `work/perf/fight.sh <name> <samples> <battle fps> <frames> <env...>` (fullscreen,
+of it. Then (afternoon): the stage kept super-sampled (`depth-shuffle`; it was 1x at every resolution), `alpha-fill` on
+and `dof-weight`'s Off shortcut; at most three tries back to 60. 4x: 143 a second with the sharp stage; 8x: 30. The
+alternatives to paraLLEl-GS researched: none in days (the smooth motion plan, 2026-12-06). Next, ranked: per-sample reads
+of the blur passes' upsampling; 32 samples as a checkerboard (go/no-go by measurement); FSR 1 as the fallback. How to measure: `work/perf/fight.sh <name> <samples> <battle fps> <frames> <env...>` (fullscreen,
 the user's settings; it opens the game's window for 2 to 3 minutes). Gate on this PC: everything but the 24 PCSX2
 comparisons (their captures are not here) and the audio suite (needs `scipy`), as before; battle run `aeff76be1011da3b`.
 
