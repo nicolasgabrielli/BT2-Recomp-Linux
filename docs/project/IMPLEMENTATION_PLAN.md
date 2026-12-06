@@ -43,6 +43,9 @@ Done: native services, GPU rendering, films, the 3D pipeline, sound, controller,
 
 Next, in order:
 
+0. **Smooth motion everywhere, toward 240 pictures a second** (the user, 2026-12-05): pictures between frames in every 3D
+   scene, cheaper in-between pictures, more workers, cheaper native passes at 8x, 8 x 4 samples for ultrawide
+   ([plan](../plans/graphics/SMOOTH_EVERYWHERE_PLAN.md)).
 1. **The user's open reports**, as detail comes: the destroyed Namek's flicker at 60 fps ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)); Frieza over the ocean and characters under water with HD ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md)). Stops in the user's play are mapped with `discovery_loop.py --player-stop`.
 2. **Picture and responsiveness:** an edge filter ([image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md)); 60 fps load work ([native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)); responsiveness steps 7 and 8 ([plan](../plans/ee/RESPONSIVENESS_PLAN.md); waiting for the user's go).
 3. **Online, left for later** ([online plan](../plans/online/ONLINE_BATTLE_PLAN.md)): the Dragon Rush's prompts; lock-on in play.

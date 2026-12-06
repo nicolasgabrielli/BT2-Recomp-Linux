@@ -68,6 +68,11 @@ and damage in proportion** (0x111D00 and 0x111FE8 wrapped as HUD drawers), **"Me
 compared), the coarse edges are the game's low-resolution foliage (an HD pack, or upscaling 3D textures:
 [plan](../plans/graphics/TEXTURE_UPSCALING_PLAN.md), would help).
 
+Then (the user, at 8x and 21:9: "it drops to 30 fps ... always ... as smooth as the Tenkaichi 3 recomp, optimise it to
+240 fps or more"): measured and planned, [smooth motion everywhere](../plans/graphics/SMOOTH_EVERYWHERE_PLAN.md) (the
+game steps 30 a second in 3D scenes as on the PS2; pictures between frames only in fights; a frame's GPU time 3.6 ms at
+4x, 17.5 at 8x). **Next: that plan's step 1** (pictures between frames in story scenes and the map).
+
 **Next:** the user's look in play, with the installed v0.3.2-linux, at the fine outline, the effects and the menu over the
 game, and at 8x, smooth 2D art and the HUD; publishing v0.3.2-linux waits for the user's word. Open:
 super attacks' cut-ins and split-screen fights with the HUD rule; the plan
