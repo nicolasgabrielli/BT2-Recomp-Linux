@@ -433,8 +433,8 @@ void GpuGsBackend::flush() {endFrame();changeFrame();}
 
 namespace {
 // BT2_SAMPLED_REPORT=<flip>[,<flip>...] (diagnostics): after those flips, the share of GS memory words with super-samples
-// (their reference word ~0) in the 512 x 448 PSMCT32 buffers at blocks 0xE00 and 0x1C00 (a fight's frame and depth) and
-// in all of GS memory.
+// in the 512 x 448 buffers at blocks 0x0 and 0xE00 (a fight's two frames) and 0x1C00 (its depth, Z24) and in all of GS
+// memory.
 // BT2_SAMPLED_TRANSFERS=<transfer>[,...] with BT2_GIF_DUMP: the same before those transfers of the dump.
 std::vector<unsigned> numberList(const char* name) {
     std::vector<unsigned> list;
@@ -453,9 +453,13 @@ void reportSampled(Vulkan::Device& device,const Vulkan::Buffer& vram,std::uint32
     cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_HOST_BIT,VK_ACCESS_2_HOST_READ_BIT);
     Vulkan::Fence fence;device.submit(cmd,&fence);fence->wait();
     const auto* words=static_cast<const std::uint32_t*>(device.map_host_buffer(*readback,Vulkan::MEMORY_ACCESS_READ_BIT));
-    const auto share=[&](std::size_t from,std::size_t count) {std::size_t n=0;for(std::size_t w=from;w<from+count;++w)n+=words[w]==~0u;return 100.0*double(n)/double(count);};
-    std::fprintf(stderr,"Sampled words %s %u: frame 0xE00 %.1f%%, depth 0x1C00 %.1f%%, all of GS memory %.1f%%\n",transfer?"before transfer":"after flip",flip,
-                 share(0xE00*64,512*448),share(0x1C00*64,512*448),share(0,vram_size/4));
+    // A colour word holds samples with the reference ~0; a Z24 word with its low 24 bits set (its top byte stays single).
+    const auto share=[&](std::size_t from,std::size_t count,std::uint32_t mask) {
+        std::size_t n=0;for(std::size_t w=from;w<from+count;++w)n+=(words[w]&mask)==mask;return 100.0*double(n)/double(count);
+    };
+    std::fprintf(stderr,"Sampled words %s %u: frames 0x0 %.1f%% and 0xE00 %.1f%%, depth 0x1C00 %.1f%% (Z24), all of GS memory %.1f%%\n",
+                 transfer?"before transfer":"after flip",flip,share(0,512*448,~0u),share(0xE00*64,512*448,~0u),share(0x1C00*64,512*448,0xFFFFFFu),
+                 share(0,vram_size/4,~0u));
     device.unmap_host_buffer(*readback,Vulkan::MEMORY_ACCESS_READ_BIT);
 }
 }

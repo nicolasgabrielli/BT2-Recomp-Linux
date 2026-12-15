@@ -40,11 +40,24 @@ void main()
 		words[i] = (words[i] & 0xFFFFFFu) | a;
 		return;
 	}
-	if (pass.samples == 1u || words[i + pass.plane] != ~0u)
+	uint ref = words[i + pass.plane];
+	if (pass.samples == 1u || ref == 0u)
 	{
 		// Single-sampled: the samples are no longer valid.
 		words[i] = (words[i] & 0xFFFFFFu) | a;
 		words[i + pass.plane] = 0u;
+		return;
+	}
+	if (ref != ~0u)
+	{
+		// The reference names which bits have samples. A 24-bit depth buffer's (0x00FFFFFF): its depth keeps its samples
+		// and its top byte is one value per pixel, in the single-sampled word. Dropping them here (as the renderer's
+		// drawing of this clear did) left BT2's stage depth one value per game pixel for every draw tested against it
+		// after (the fighters, effects: their edges against the stage stepped per game pixel at 8x, 2026-12-15).
+		words[i] = (words[i] & 0xFFFFFFu) | a;
+		if ((ref & 0xFF000000u) != 0u)
+			for (uint s = 0u; s < pass.samples; s++)
+				words[i + (s + 2u) * pass.plane] = (words[i + (s + 2u) * pass.plane] & 0xFFFFFFu) | a;
 		return;
 	}
 	// Each sample's alpha byte written, its colour kept. The colours do not change, so the resolved colour stands (the

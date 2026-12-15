@@ -1,8 +1,13 @@
 # Resume handoff
 
-Updated: 2026-12-06. Finished work: [December history](2026-12.md).
+Updated: 2026-12-15. Finished work: [December history](2026-12.md).
 
 ## State
+
+Open (2026-12-15, the user: "keep working on optimization ... the visuals perfect in performance and clarity"): the
+stage's depth kept super-sampled (image quality plan, item 9; 8x 14.5 to 17.2 ms a frame). Next, in order: the 8x cost
+(glow 2.3 ms, ink-band 1.2 ms, the passes now per sample), pictures decided per frame without replays (8x estimated
+46-57 a second), FSR 1 + SMAA in the window.
 
 Open (2026-12-06, the user: "optimize what we have", about two days; the native renderer stopped): smooth motion from
 cheaper paraLLEl-GS pictures ([smooth motion plan](../plans/graphics/SMOOTH_EVERYWHERE_PLAN.md), 2026-12-06). Done and

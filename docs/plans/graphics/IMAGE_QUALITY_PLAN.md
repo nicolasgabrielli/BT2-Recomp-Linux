@@ -54,3 +54,14 @@ PCSX2's patch database has a 16:9 patch for BT2's PAL release (SLES-54164, by se
    shortcut with Distance blur Off (1.15 to 0.09 ms, pictures identical); GS memory equal with and without alpha-fill
    at 8x. Tried and removed: sprites tested against depth drawn per sample (a paraLLEl-GS patch): no pixel changed.
    Left: the trees' cut-out edges follow their textures' texels.
+9. **The stage's depth kept super-sampled — built 2026-12-15** (a reviewer's note on item 8, then measured). With the
+   sampled counter counting a 24-bit depth word as paraLLEl-GS marks it (reference 0x00FFFFFF: its low 24 bits per sample,
+   its top byte one value), the fight's depth buffer held samples in 99.9% of its words after the stage and 0% from the
+   game's writes of a byte into its top (a clear, then a copy through a palette, both drawn as 32-bit colour with FBMSK
+   0x00FFFFFF), which take the word as a colour and so one value per pixel. The fighters, dust and effects drawn after,
+   depth-tested against it, met the stage in game-pixel steps (an effect's edge on the ground at 8x, picture in
+   `work/frames/pixelation/z24/`). Built: `alpha-fill` keeps a partial reference (writes the single top byte only), and
+   `parallel_gs_depth24_samples.patch` makes the ubershader take a 0x00FFFFFF word's low 24 bits from each sample when it
+   draws into it as a colour. Checked: the depth holds samples in 99.9% of its words through the whole frame, GS memory at
+   1x equal to 2026-12-06's after all 1,000 flips, 60 fps check mode exact at 4x and 8x, the battle run unchanged. Cost
+   at 8x: 14.5 to 17.2 ms a frame (the later depth-tested passes per sample).

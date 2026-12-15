@@ -734,7 +734,8 @@ and the [performance findings](../reference/PERFORMANCE_FINDINGS.md) for what wa
 - **`BT2_FRAME_CONTEXTS=<2..8>`** sets how many frame contexts the GPU device has (8, or 4 when the game starts at 8x):
   how far the GPU may be behind before a frame change waits, and how long freed memory waits to be reused.
 - **`BT2_SAMPLED_REPORT=<flip>[,...]`** prints, after those flips, the share of GS memory words that hold super-samples
-  in the 512 x 448 buffers at blocks 0xE00 and 0x1C00 (a fight's frame and depth) and in all of GS memory; with
+  in the 512 x 448 buffers at blocks 0x0 and 0xE00 (a fight's two frames) and 0x1C00 (its depth, counted as Z24: the
+  reference's low 24 bits set) and in all of GS memory; with
   **`BT2_SAMPLED_TRANSFERS=<transfer>[,...]`** and `BT2_GIF_DUMP`, before those transfers of the dump (to find a pass that
   drops samples).
 - **`BT2_DEPTH_SHUFFLE_1X=1`** runs the native pass depth-shuffle at 1x too (to compare GS memory with the renderer's).

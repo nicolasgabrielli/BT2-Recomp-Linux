@@ -71,6 +71,10 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-15: effects meet the stage without steps.** The stage's depth lost its super-samples when the game wrote a
+  byte into its top, so the fighters, dust and effects drawn after met the ground in steps of the PS2's pixels even at
+  8x. It now keeps them through the whole frame (a paraLLEl-GS change and a fix in a native pass); at 1x nothing changed
+  ([image quality plan](plans/graphics/IMAGE_QUALITY_PLAN.md), item 9).
 - **2026-12-06 (afternoon): the stage at the full resolution.** At 8x the stage, trees and effects looked like the PS2's
   own resolution while the fighters were sharp: one pass of the game (its depth copied into the frame through 16-bit views)
   made the renderer drop every sample drawn before it. A pass of the port's own now keeps them. At 4x it costs nothing
