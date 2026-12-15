@@ -726,6 +726,7 @@ bool GpuGsBackend::presentPictureOf(const GpuGsBackend& source,std::chrono::stea
 }
 unsigned GpuGsBackend::picturesDroppedLate() const {return state_ && state_->presenter?state_->presenter->droppedLate():0;}
 double GpuGsBackend::videoMemoryUse() const {return state_?deviceLocalUse(*state_->device):0;}
+void GpuGsBackend::skipDrawing(bool skip) {if(state_ && state_->native)state_->native->skipDrawing(skip);}
 std::chrono::steady_clock::time_point GpuGsBackend::lastMainPresent() const {return state_ && state_->presenter?state_->presenter->lastMainPresent():std::chrono::steady_clock::time_point{};}
 unsigned GpuGsBackend::picturesReplaced() const {return state_ && state_->presenter?state_->presenter->replacedInBetween():0;}
 

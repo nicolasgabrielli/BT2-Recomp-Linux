@@ -37,7 +37,7 @@ InBetweenFrames::~InBetweenFrames() {
     if(others_drawn+others_left_out)std::cerr<<" (of them "<<others_drawn<<" after the first of their frame; "<<others_left_out<<" more left out as late ("<<others_gpu_busy<<" with the GPU busy), "
                                              <<primary_.picturesDroppedLate()<<" by the window, "<<primary_.picturesReplaced()<<" replaced there by newer ones)";
     std::cerr<<"; "<<unpaired<<" fight frames unpaired, "
-        <<not_fights<<" other frames, "<<camera_cuts<<" camera cuts, "<<scene_changes<<" scene changes, "<<blended_words<<" words blended, "<<refused_pairs<<" changed unpack pairs left as the newer frame's; "<<late<<" not ready in time (skipped); the game waited "<<waited_seconds*1000<<" ms for them (over 2 ms at "<<paced_waits<<" flips; "<<rests<<" heavy stretches rested); "
+        <<not_fights<<" other frames, "<<skipped<<" skipped with the GPU behind, "<<camera_cuts<<" camera cuts, "<<scene_changes<<" scene changes, "<<blended_words<<" words blended, "<<refused_pairs<<" changed unpack pairs left as the newer frame's; "<<late<<" not ready in time (skipped); the game waited "<<waited_seconds*1000<<" ms for them (over 2 ms at "<<paced_waits<<" flips; "<<rests<<" heavy stretches rested); "
         <<(drawn?drawing_seconds*1000/drawn:0)<<" ms per in-between picture drawn (the longest "<<slowest_seconds*1000<<" ms)";
     if(names_.shared_hits+names_.shared_misses)std::cerr<<"; texture hashes taken from the main renderer's: "<<names_.shared_hits<<" of "<<names_.shared_hits+names_.shared_misses;
     if(drawn) {
@@ -141,7 +141,10 @@ void InBetweenFrames::start(bool fight,const Vif1& vif1,const std::array<std::ui
     }
     recording_.used=0;recording_.handed=0;recording_.fight=false;recording_.streamed=false;
     recording_.start=std::make_unique<Vif1>(vif1);recording_.slot=next_slot;
-    previous_fight_=fight && !replay_only && !resting_; // The next frame is drawn as it comes (not while resting: keepPace).
+    skipped_last_=skip_next_ && fight && !replay_only && !resting_;
+    skipped+=skipped_last_;
+    previous_fight_=fight && !replay_only && !resting_ && !skip_next_; // The next frame is drawn as it comes (not while resting: keepPace).
+    skip_next_=false;
     {
         std::lock_guard<std::mutex> hold(lock_);
         jobs_.push_back(Job{std::move(finished),privileged,crt_mode,field,started_,std::chrono::steady_clock::now()});
@@ -302,8 +305,13 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
         } else ++(finished.fight?unpaired:not_fights);
     } else {
         if(!replay_only)++(finished.fight?unpaired:not_fights);
+        // Only replayed: the renderer follows the frame (its registers, transfers and palettes) without drawing it, as the
+        // next picture takes the main renderer's GS memory anyway (takeState). Replay checks scan these frames out: drawn.
+        const bool skip=!replay_only;
+        if(skip)mirror_.skipDrawing(true);
         for(std::size_t n=0;n<finished.used;++n)finished.events[n].eachOutput([this](std::span<const std::uint8_t> data){send(data);});
         mirror_.submit();
+        if(skip)mirror_.skipDrawing(false);
         if(replay_only) {picture_=mirror_.vsync(job.privileged,job.crt_mode,job.field);ready=picture_.first!=0;first_picture_=picture_;}
     }
     dumpFrame(job.field);

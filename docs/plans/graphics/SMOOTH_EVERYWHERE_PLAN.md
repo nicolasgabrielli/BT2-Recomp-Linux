@@ -163,6 +163,15 @@ Then (the user, after playing 8x: "it locks at 30 ... the effects and background
   second (115 to 150), gaps 8.8 ms (p90) and 13.5 ms (p99), with the sharp stage.
 - Rests: after a third failed try the pictures stay off until a picture setting changes (each restart of the second
   renderer at 8x was a hitch: 13 pictures a second for a moment).
+- 2026-12-15: frames only replayed (no picture) are followed by the second renderer without being drawn
+  (`NativePasses::skipDrawing`: every render pass taken as drawn; the next picture takes the main renderer's GS memory
+  anyway); at one picture a frame a late GPU skips the next frame's picture (`skipNextPicture`), and a flip counts as
+  behind only when the frame before had none. 60 fps check mode exact at 4x and 8x. At 8x with the stage and its depth
+  super-sampled even that did not fit: every try filled the 16 GB (16.2 GB, "exhausted memory" warnings) and the fight
+  fell to 12-15 pictures a second, so at 8x the pictures stay off after the first failed try (one hitch at a fight's
+  start, then an even 30). 4x: 3.79 ms a frame (3.70 on 2026-12-06). Note: that day this PC's only display was
+  Hyprland's 60 Hz fallback, so window runs with VSync on cap at 60; measured with VSync off instead (4x, 7 a frame:
+  123 a second, 92 to 239).
 - **Alternatives to paraLLEl-GS, researched the same day** (four readers and a judge; the user: "explore alternatives that
   do not need rewriting everything and do not take weeks"): PCSX2's hardware renderer as a library (GPL-3.0+, compatible)
   needs 8 to 13 days to a first picture at 30 a second and 25 to 45 to parity, cannot make in-between pictures in a second

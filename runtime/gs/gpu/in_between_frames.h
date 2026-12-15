@@ -83,6 +83,11 @@ public:
     // processor is too slow for them: it throws, and the caller turns them off. (Before 2026-11-10 17 waits in 64 flips
     // turned them off for the rest of the session: the user's online fight lost 60 fps after one such super attack.)
     void keepPace();
+    // The next frame without an in-between picture (the game's thread, before start): it is only replayed, which draws
+    // nothing (GpuGsMirror::skipDrawing). The battle frame rate's governor uses it at one picture a frame when the GPU is
+    // behind, so the rate falls between 60 and 30 frame by frame instead of turning the pictures off.
+    void skipNextPicture() {skip_next_=true;}
+    bool skippedLast() const {return skipped_last_;} // Whether the frame started last had its picture skipped.
     static constexpr unsigned rest_flips=90;
     unsigned rests=0; // Heavy stretches rested.
     // Whether the last frame started has its (first) in-between picture ready, without waiting; the others may still
@@ -113,6 +118,7 @@ public:
     // Online battles: the other player's view left out here as in the main renderer (GsCommandSink::hidden_view).
     void hideView(unsigned mark) {sink_.hidden_view=mark;}
     unsigned drawn=0,unpaired=0,not_fights=0,camera_cuts=0,scene_changes=0,late=0; // late: counted by the caller.
+    unsigned skipped=0; // Fight frames whose picture was skipped (skipNextPicture).
     std::atomic<unsigned> shown{0}; // Counted by whoever shows them (the caller, or on_picture on the thread).
     // Called on the thread as soon as a fight's in-between picture is drawn, to show it from there: its job id, its place
     // t between the job's two frames (0 the older frame's picture, 1 the newer's) and the closest step between two.
@@ -166,6 +172,7 @@ private:
     void markReady(std::uint64_t job); // The thread: the job's first in-between picture is ready.
     std::uint64_t recent_waits_=0; // keepPace: whether each of the last 64 flips waited (newest in bit 0).
     unsigned resting_=0;           // keepPace: flips the in-between pictures still rest; read by start (the same thread).
+    bool skip_next_=false,skipped_last_=false; // skipNextPicture (the game's thread).
     std::bitset<1024> rested_;std::size_t rested_at_=0; // keepPace: whether each of the last 1,024 flips rested.
     std::mutex lock_;std::condition_variable done_;
     void run(); // The task: finishes job_.

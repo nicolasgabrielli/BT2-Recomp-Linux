@@ -56,6 +56,8 @@ public:
     unsigned picturesDroppedLate() const {return gpu_.picturesDroppedLate();}
     std::chrono::steady_clock::time_point lastMainPresent() const {return gpu_.lastMainPresent();}
     double videoMemoryUse() const {return gpu_.videoMemoryUse();}
+    // In order with the transfers: what this thread hands on after it is followed without being drawn (GpuGsBackend).
+    void skipDrawing(bool skip) {const auto hold=use();gpu_.skipDrawing(skip);}
     unsigned picturesReplaced() const {return gpu_.picturesReplaced();}
     // The frame's work is submitted before the second renderers stand still for the device's frame change.
     // A GPU point after it (gpuPassedPoint).

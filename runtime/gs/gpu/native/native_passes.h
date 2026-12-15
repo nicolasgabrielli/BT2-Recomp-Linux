@@ -21,6 +21,10 @@ public:
     NativePasses(ParallelGS::GSInterface& gs,Vulkan::Device& device);
     ~NativePasses();
     std::string summary() const; // How often each pass ran; empty when none did.
+    // Every render pass taken as drawn without recording anything, while on: the renderer keeps following the GS (its
+    // registers, transfers and palettes) and draws nothing. For a second renderer's frames that only keep it in step
+    // (InBetweenFrames' replays): the next picture takes the main renderer's GS memory anyway.
+    void skipDrawing(bool skip);
 private:
     struct State;
     std::unique_ptr<State> state_;

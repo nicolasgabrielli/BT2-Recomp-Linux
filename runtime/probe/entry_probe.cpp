@@ -990,7 +990,12 @@ int main(int argc, char** argv) {
                 }
                 if (in_between && !exact_in_between && sixty_fps::paced() && !(pacer && pacer->freeRun())) {
                     const double memory = gpu_mirror.videoMemoryUse();
-                    const bool behind = !gpu_mirror.gpuPassedPoint() || memory > 0.9;
+                    const bool late = !gpu_mirror.gpuPassedPoint();
+                    // At one picture a frame, a late GPU skips the next frame's picture (it is only followed, not drawn: 8x
+                    // then runs between 60 and 30 frame by frame, 2026-12-15); the flip counts as behind only when the
+                    // frame before had no picture either, the main pictures alone being late.
+                    if (in_between->pictures == 1 && late && memory <= 0.9) in_between->skipNextPicture();
+                    const bool behind = (late && (in_between->pictures > 1 || in_between->skippedLast())) || memory > 0.9;
                     sixty_fps::gpu_behind = (sixty_fps::gpu_behind << 1) | (behind ? 1u : 0u);
                     sixty_fps::gpu_clean = behind ? 0 : sixty_fps::gpu_clean + 1;
                     if (sixty_fps::gpu_clean >= 2048) sixty_fps::gpu_rest = 256; // A long good stretch: the next rest short again.
@@ -1001,14 +1006,15 @@ int main(int argc, char** argv) {
                         if (to) {
                             in_between->pictures = to;
                             std::cerr << "Battle frame rate lowered at flip " << flip << " from " << 30 * (from + 1) << " to " << 30 * (to + 1) << " fps: " << why << std::endl;
-                        } else if (sixty_fps::gpu_rest <= 1024) {
+                        } else if (sixty_fps::gpu_rest <= 1024 && gpu_mirror.superSampling() < 64) {
                             std::cerr << "Battle frame rate at 30 fps from flip " << flip << " for " << sixty_fps::gpu_rest << " flips: " << why << std::endl;
                             stop_sixty_fps();
                             sixty_fps::restart_at = flip + sixty_fps::gpu_rest;
                             sixty_fps::gpu_rest *= 2;
                         } else {
-                            // A third try that failed: starting the pictures again costs a hitch each time (at 8x, 2026-12-06), so
-                            // they stay off until a picture setting changes.
+                            // A third try that failed, or the first at 8x: starting the pictures again costs a hitch each time, and
+                            // at 8x, with the stage super-sampled, the second renderer's memory filled the card's 16 GB on every try
+                            // (2026-12-15), so they stay off until a picture setting changes.
                             std::cerr << "Battle frame rate at 30 fps from flip " << flip << " until a picture setting changes: " << why << std::endl;
                             stop_sixty_fps();
                         }

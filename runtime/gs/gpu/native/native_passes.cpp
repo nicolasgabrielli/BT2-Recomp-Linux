@@ -127,12 +127,14 @@ struct NativePasses::State {
     ParallelGS::GSInterface* hooked=nullptr;
     std::array<std::uint8_t,passes.size()> forced{};
     std::array<std::atomic<std::uint64_t>,passes.size()> runs{};
+    std::atomic<bool> skip{false}; // skipDrawing.
 };
 
 NativePasses::NativePasses(ParallelGS::GSInterface& gs,Vulkan::Device& device):state_(std::make_unique<State>(gs,device)) {
     state_->forced=forcedPasses();
-    if(std::all_of(state_->forced.begin(),state_->forced.end(),[](std::uint8_t f){return f==0;}))return;
+    // Hooked even with no pass enabled: skipDrawing uses the hook.
     gs.native_render_pass=[state=state_.get()](const NativeRenderPass& pass) {
+        if(state->skip.load(std::memory_order_relaxed))return true;
         for(std::size_t n=0;n<passes.size();++n)
             if(running(state->forced,n) && passes[n].run(pass,state->context)) {++state->runs[n];return true;}
         return false;
@@ -149,6 +151,8 @@ NativePasses::~NativePasses() {
     if(!state_->hooked)return;
     state_->hooked->native_render_pass=nullptr;state_->hooked->native_draw_kind=nullptr;
 }
+
+void NativePasses::skipDrawing(bool skip) {state_->skip=skip;}
 
 std::string NativePasses::summary() const {
     std::string text;
