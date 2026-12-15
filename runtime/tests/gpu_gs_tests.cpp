@@ -407,7 +407,9 @@ void nativeAlphaToDepth(GpuGsBackend& gpu) {
 // texture (a ramp) is uploaded at block 0x100, the frame (page 0, 64 x 32) and the depth buffer (page 2) are filled,
 // then a quad added to the frame and 300 layers of it alpha-blended (about a screen of area, so the pass takes them)
 // cover x 8..40, y 4..28, half of it behind the depth buffer's value.
-void nativeGlow(GpuGsBackend& gpu,unsigned samples=16) {
+// `deep`: the quad's right side deeper than its left (a 3D triangle, which the renderer shades per sample; flat, it snaps
+// the colour to the pixel), so the pass shades it at four points a pixel.
+void nativeGlow(GpuGsBackend& gpu,unsigned samples=16,bool deep=false) {
     auto require=[](bool ok,const char* what){if(!ok)throw std::runtime_error(std::string("Native glow: ")+what);};
     const auto passes=[](const char* value) {
 #ifdef _WIN32
@@ -430,6 +432,7 @@ void nativeGlow(GpuGsBackend& gpu,unsigned samples=16) {
     const auto xyz=[](unsigned x,unsigned y,std::uint64_t z){return std::uint64_t(x*16)|(std::uint64_t(y*16)<<16)|(z<<32);};
     const auto uv=[](unsigned u,unsigned v){return std::uint64_t(u*16)|(std::uint64_t(v*16)<<16);};
     const std::uint64_t zbuf=2|(1ull<<24); // Page 2, PSMZ24.
+    const std::uint64_t right=deep?240:200; // The quad's depth at its right side.
     std::vector<std::pair<std::uint64_t,std::uint64_t>> writes={{0x1A,1},{0x18,0},{0x40,0x001F0000003F0000ULL},{0x4C,0x0000000000010000ULL},
         // The frame a dark grey; the depth buffer 100 on the left half, 300 on the right (the quad's 200 passes on the left).
         {0x4E,zbuf},{0x47,(1u<<16)|(1u<<17)},{0x00,6},{0x01,0x80202020},{0x05,xyz(0,0,100)},{0x05,xyz(32,32,100)},
@@ -438,13 +441,13 @@ void nativeGlow(GpuGsBackend& gpu,unsigned samples=16) {
         {0x4E,zbuf|(1ull<<32)},{0x47,(1u<<16)|(2u<<17)},{0x46,1},{0x42,0x48},
         {0x06,0x100|(1ull<<14)|(3ull<<26)|(3ull<<30)|(1ull<<34)},{0x14,0x60},
         {0x00,4|(1u<<4)|(1u<<6)|(1u<<8)},{0x01,0x80808080},
-        {0x03,uv(0,0)},{0x05,xyz(8,4,200)},{0x03,uv(8,0)},{0x05,xyz(40,4,200)},
-        {0x03,uv(0,8)},{0x05,xyz(8,28,200)},{0x03,uv(8,8)},{0x05,xyz(40,28,200)}};
+        {0x03,uv(0,0)},{0x05,xyz(8,4,200)},{0x03,uv(8,0)},{0x05,xyz(40,4,right)},
+        {0x03,uv(0,8)},{0x05,xyz(8,28,200)},{0x03,uv(8,8)},{0x05,xyz(40,28,right)}};
     // The layers: (Cs - Cd) x As / 128 + Cd, As = 0x10 (the texture's 0x80 modulated by the colour's 0x10).
     writes.insert(writes.end(),{{0x42,0x44},{0x01,0x10808080}});
     for(int layer=0;layer<300;++layer)
-        writes.insert(writes.end(),{{0x00,4|(1u<<4)|(1u<<6)|(1u<<8)},{0x03,uv(0,0)},{0x05,xyz(8,4,200)},{0x03,uv(8,0)},{0x05,xyz(40,4,200)},
-                                    {0x03,uv(0,8)},{0x05,xyz(8,28,200)},{0x03,uv(8,8)},{0x05,xyz(40,28,200)}});
+        writes.insert(writes.end(),{{0x00,4|(1u<<4)|(1u<<6)|(1u<<8)},{0x03,uv(0,0)},{0x05,xyz(8,4,200)},{0x03,uv(8,0)},{0x05,xyz(40,4,right)},
+                                    {0x03,uv(0,8)},{0x05,xyz(8,28,200)},{0x03,uv(8,8)},{0x05,xyz(40,28,right)}});
     writes.insert(writes.end(),{{0x00,6},{0x4E,zbuf|(1ull<<32)},{0x47,0x30000},{0x4C,0x0000000000010000ULL|(10ull)},{0x01,0},{0x05,xyz(0,0,0)},{0x05,xyz(1,1,0)}});
     const auto draw=packet(writes);
     for(auto* r:{&emulated,&native,&single}) {r->transfer(upload);r->transfer(draw);}
@@ -729,6 +732,7 @@ int main(int argc,char** argv) try {
     nativeInkBand(gpu);
     nativeAlphaToDepth(gpu);
     nativeGlow(gpu);
+    nativeGlow(gpu,16,true);
     nativeUnderwater(gpu);
     ct24Upload(gpu);
     // 64 samples (8x) on a renderer made for them, where the graphics card draws them (subgroups of 64 lanes): the
@@ -737,7 +741,7 @@ int main(int argc,char** argv) try {
     {
         GpuGsBackend wide;wide.init(64);
         if(wide.superSampling()==64) {
-            nativeGlow(wide,64);
+            nativeGlow(wide,64);nativeGlow(wide,64,true);
             nativeUnderwater(wide,64);
             if(wide.setSuperSampling(16)!=16 || wide.setSuperSampling(64)!=64)throw std::runtime_error("8x: down and up again");
             eight=true;

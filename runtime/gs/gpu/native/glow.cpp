@@ -1,7 +1,9 @@
 // Native pass "glow": runs of textured triangles blended into the frame ((Cs - 0) x C / 128 + Cd, or (Cs - Cd) x C / 128
 // + Cd), depth-tested without depth writes, as a super attack's glow and the layers between them draw them (docs/plans/graphics/HYBRID_RENDERING_PLAN.md step 3). paraLLEl-GS
-// shades every sample of them, which at 16x costs up to 10 ms a frame; this pass shades each triangle once per game
-// pixel and does coverage, the depth test and the blend per sample (shaders/glow.comp). With super-sampling only: at
+// shades every sample of them, which at 16x costs up to 10 ms a frame; this pass shades a 3D triangle at four points of a
+// game pixel and takes each sample's colour between them (a flat one, which the renderer snaps, once), and does
+// coverage, the depth test and the blend per sample (shaders/glow.comp; until 2026-12-15 every triangle was shaded once
+// per game pixel, and the 3D effects, such as an aura, showed game-pixel blocks). With super-sampling only: at
 // 1x the renderer draws them, exact by construction.
 #include "gs/gpu/native/native_pass.h"
 #include "gs/gpu/native/shaders/glow_spv.h"
@@ -80,7 +82,7 @@ bool glow(const NativeRenderPass& pass,NativeContext& context) {
         if(mode(blend,BLEND_MODE_A_MODE_OFFSET,BLEND_MODE_A_MODE_BITS)!=BLEND_RGB_SOURCE || (b!=BLEND_RGB_ZERO && b!=BLEND_RGB_DEST)
            || mode(blend,BLEND_MODE_D_MODE_OFFSET,BLEND_MODE_D_MODE_BITS)!=BLEND_RGB_DEST || (c!=BLEND_ALPHA_SOURCE && c!=BLEND_ALPHA_FIX))return false;
         // One level, sampled from the renderer's own image of the texture (not one made of super-sampled pixels). A
-        // replacement's coordinates per sample (the renderer's 2D art) are taken per pixel here as all others.
+        // replacement's coordinates per sample (the renderer's 2D art) are shaded per sample.
         if(prim.tex&(TEX_SAMPLE_MAPPING_BIT|TEX_SAMPLE_RESOLVED_BIT|TEX_SAMPLER_MIPMAP_LINEAR_BIT
                      |(((1u<<TEX_MAX_MIP_LEVEL_BITS)-1u)<<TEX_MAX_MIP_LEVEL_OFFSET)))return false;
         if((prim.tex&TEX_PER_SAMPLE_BIT) && !(prim.tex&TEX_REPLACEMENT_BIT))return false;
@@ -99,7 +101,6 @@ bool glow(const NativeRenderPass& pass,NativeContext& context) {
         std::uint32_t flags=(c==BLEND_ALPHA_FIX?flagFix:0u)|(b==BLEND_RGB_DEST?flagMinusDestination:0u)|((state.combiner&COMBINER_TCC_BIT)?flagTcc:0u)|((blend&BLEND_MODE_COLCLAMP_BIT)?flagColclamp:0u);
         if(prim.state&(1u<<STATE_BIT_IIP))flags|=flagGouraud;
         if(prim.state&(1u<<STATE_BIT_PERSPECTIVE))flags|=flagPerspective;
-        if(prim.tex&TEX_PER_SAMPLE_BIT)flags|=flagPerSample;
         if(!(prim.state&(1u<<STATE_BIT_Z_TEST)))return false; // Depth-tested only (glowDraw).
         flags|=flagZtest|((prim.state&(1u<<STATE_BIT_Z_TEST_GREATER))?flagZgreater:0u);
         // A parallelogram (two triangles the renderer joined): its provoking vertex first, the fourth corner opposite.
@@ -118,6 +119,13 @@ bool glow(const NativeRenderPass& pass,NativeContext& context) {
             if(flags&flagPerspective) {tri.s[v]=attribute.st.x;tri.t[v]=attribute.st.y;tri.q[v]=attribute.q;}
             else {tri.s[v]=float(attribute.uv.x)/16.0f;tri.t[v]=float(attribute.uv.y)/16.0f;tri.q[v]=1.0f;}
         }
+        // Shaded per sample where the renderer shades it so (triangle_setup.comp): a 3D triangle (its depth or, with
+        // perspective, its Q differing between the vertices) or a replacement's coordinates per sample; a flat one is
+        // snapped to the pixel as 2D.
+        const auto& p0=pass.positions[3*n];const auto& p1=pass.positions[3*n+1];const auto& p2=pass.positions[3*n+2];
+        const auto& a0=pass.attributes[3*n];const auto& a1=pass.attributes[3*n+1];const auto& a2=pass.attributes[3*n+2];
+        if(p0.z!=p1.z || p1.z!=p2.z || ((flags&flagPerspective) && (a0.q!=a1.q || a1.q!=a2.q)) || (prim.tex&TEX_PER_SAMPLE_BIT))
+            flags|=flagPerSample;
         const auto& bb=prim.bb;
         if(bb.z<bb.x || bb.w<bb.y)return false;
         tri.x[3]=bb.x;tri.y[3]=bb.y;tri.z[3]=std::uint32_t(bb.z)|(std::uint32_t(bb.w)<<16);

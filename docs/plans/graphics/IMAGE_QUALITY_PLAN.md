@@ -79,3 +79,14 @@ PCSX2's patch database has a 16:9 patch for BT2's PAL release (SLES-54164, by se
    CPU fight at 4x and 21:9 scaled both ways to 3,440 x 1,440 (`bt2-gpu-gs-tests --scale`; `work/frames/fsr/cmp-*.png`):
    the tree's leaves, the grass and the outlines crisper with FSR, no ringing. Cost: the window's picture 0.18 to 0.24
    ms of GPU at 1,920 x 1,080 (the fallback display of that day). Sharp stays the default until the user has compared.
+11. **The effects' glow shaded per sample — built 2026-12-15** (looking for what still showed game pixels at 4x). An
+   aura's layers over the stage showed a faint grid of game pixels where paraLLEl-GS's own drawing of them (the native
+   pass off, `BT2_NATIVE_PASSES=-glow`) was smooth: the native pass `glow` shaded every triangle once per game pixel,
+   while the renderer shades a 3D triangle per sample. The pass now shades a 3D triangle (its depth, or with perspective
+   its Q, differing between its vertices) at the centres of the pixel's four quarters of samples and takes each
+   sample's colour between them; a flat one stays once per pixel, as the renderer snaps it. Checked: a GPU unit test of a
+   3D quad at 4x and 8x (the old shading fails it), the game-row step across the aura equal to the renderer's (3.55
+   against 3.54; 3.73 before), 60 fps check mode exact at 4x and 8x. Cost: 0.36 to 0.44 ms a run at 4x, 2.44 to 2.66
+   at 8x. Tried and left out: flat triangles within the pass's 3D depths per sample too (smoother than the renderer, but
+   further from it). Found on the way: a ki blast on the ground is in game-pixel blocks in paraLLEl-GS's own drawing as
+   well (flip 700 of the CPU fight, `work/frames/glow/`); not yet looked into.
