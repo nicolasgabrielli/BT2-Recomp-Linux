@@ -63,7 +63,7 @@ v0.3 is installed: unpack `BT2-Recomp-v0.3.2-linux-x64.tar.gz` and run `./instal
 - Above 1x, light blocks showed along the fighters' outline where they stand against the ground or dust.
 - Above 1x the stage, the trees and the effects drawn with them were at the PS2's own resolution, with steps you could
   count, while the fighters were sharp; they are now drawn at the chosen resolution, and effects meet the ground without
-  steps.
+  steps. Ki blasts and auras are no longer in blocks of the PS2's pixels either.
 - Fights above 30 pictures a second place the pictures between frames where the graphics card can show them, step back
   up after a heavy moment and never draw more than the display shows.
 

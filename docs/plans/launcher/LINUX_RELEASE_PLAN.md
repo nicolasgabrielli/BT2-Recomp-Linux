@@ -244,7 +244,8 @@ proportion and menus with blurred sides (the tag on `ed77dcf`): 38 of 38 tests, 
 signature valid; installed on the user's PC (the installed programs equal the package's). Built again for the user's
 try with smoother fights (the tag on `448b8e1`, 2026-12-06: in-between pictures following the GPU, cheaper ink passes,
 8x video memory in bounds), then on `1527ed8` (the stage kept super-sampled), then on `648e3bb` (2026-12-15: the stage's
-depth kept super-sampled, replays not drawn, FSR 1 in the window; the notices carry FSR's MIT text): 39 of 39 tests, the
+depth kept super-sampled, replays not drawn, FSR 1 in the window; the notices carry FSR's MIT text), then on `fcce422`
+(the effects shaded per sample): 39 of 39 tests, the
 battle run `aeff76be1011da3b`, the signature valid; installed (the installed programs equal the package's). Release notes:
 [RELEASE_NOTES_v0.3.2-linux.md](../../guides/release/RELEASE_NOTES_v0.3.2-linux.md). Publishing: the user's word.
 
