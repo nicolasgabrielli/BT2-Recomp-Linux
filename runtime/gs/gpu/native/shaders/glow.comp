@@ -2,10 +2,9 @@
 // Native pass "glow" (runtime/gs/gpu/native/glow.cpp): a run of textured triangles blended into a PSMCT32 frame
 // ((Cs - 0) x C / 128 + Cd, or (Cs - Cd) x C / 128 + Cd), depth-tested without depth writes, drawn per game pixel
 // with super-sampling. The triangles are taken in order; per sample: coverage on the renderer's sample grid with the
-// GS's top-left rule, the depth test against the depth buffer's samples, the blend. The colour is shaded where the
-// renderer shades it: once per pixel for a flat triangle (one depth, no perspective: the renderer snaps it as 2D), else
-// at four points of the pixel, each sample's taken between them (the renderer shades every sample; once per pixel left
-// the 3D effects in game-pixel blocks above 1x). GS memory as paraLLEl-GS holds it: per 32-bit word the resolved value, the super-sample reference one plane
+// GS's top-left rule, the depth test against the depth buffer's samples, the blend. The colour is shaded at four points
+// of the pixel and each sample's taken between them, as the renderer shades a depth-tested triangle per sample
+// (parallel_gs_depth_tested_per_sample.patch; once per pixel left the effects in game-pixel blocks above 1x). GS memory as paraLLEl-GS holds it: per 32-bit word the resolved value, the super-sample reference one plane
 // on, sample s at plane s + 2; a pixel keeps samples only where they differ and is resolved as the renderer does.
 layout(local_size_x = 8, local_size_y = 8) in;
 // Samples per pixel, 4, 16 or 64, a constant: the loops over samples unroll and the samples stay in registers.
@@ -54,7 +53,6 @@ layout(set = 0, binding = 10) uniform sampler2D texture7;
 
 const uint FLAG_GOURAUD = 1u, FLAG_PERSPECTIVE = 2u, FLAG_TCC = 4u, FLAG_COLCLAMP = 8u, FLAG_FIX = 16u;
 const uint FLAG_ZTEST = 32u, FLAG_ZGREATER = 64u, FLAG_MINUS_DESTINATION = 128u, FLAG_PARALLELOGRAM = 256u;
-const uint FLAG_PER_SAMPLE = 512u;
 
 vec4 sample_slot(uint slot, vec2 uv)
 {
@@ -226,16 +224,14 @@ void main()
 		uint flags = triangles[n].info.x;
 		uint slot_index = triangles[n].info.w;
 		Slot slot = pass.slots[slot_index];
-		// The colour (MODULATE): shaded per sample, at the centres of the pixel's four quarters of samples (at 4 samples,
-		// the samples themselves), each sample's taken between them (bilinear, beyond them at the pixel's edges, which
-		// meets the neighbour's where the colour changes evenly), as the renderer's per-sample shading within a step;
-		// snapped, once at the pixel (its first sample).
-		bool per_sample = (flags & FLAG_PER_SAMPLE) != 0u;
+		// The colour (MODULATE) shaded at the centres of the pixel's four quarters of samples (at 4 samples, the samples
+		// themselves); each sample's is taken between them (bilinear, beyond them at the pixel's edges, which meets the
+		// neighbour's where the colour changes evenly), as the renderer's per-sample shading within a step.
 		float quarter = 4.0 - 8.0 / float(side);
 		vec4 shaded[4];
-		for (uint k = 0u; k < (per_sample ? 4u : 1u); k++)
+		for (uint k = 0u; k < 4u; k++)
 		{
-			vec2 o = per_sample ? vec2(float(k & 1u), float(k >> 1u)) * 8.0 + quarter : vec2(0.0);
+			vec2 o = vec2(float(k & 1u), float(k >> 1u)) * 8.0 + quarter;
 			vec3 w = w0 + wx * o.x + wy * o.y;
 			vec4 vertex = (flags & FLAG_GOURAUD) != 0u ?
 			              floor(channels(colours.x) * w.x + channels(colours.y) * w.y + channels(colours.z) * w.z + 0.5) :
@@ -249,7 +245,7 @@ void main()
 			if ((flags & FLAG_TCC) == 0u)
 				shaded[k].a = clamp(vertex.a, 0.0, 255.0);
 		}
-		bool one_colour = !per_sample || (shaded[0] == shaded[1] && shaded[0] == shaded[2] && shaded[0] == shaded[3]);
+		bool one_colour = shaded[0] == shaded[1] && shaded[0] == shaded[2] && shaded[0] == shaded[3];
 		bool fix = (flags & FLAG_FIX) != 0u;
 		bool minus_destination = (flags & FLAG_MINUS_DESTINATION) != 0u;
 		uint mask = triangles[n].info.z;

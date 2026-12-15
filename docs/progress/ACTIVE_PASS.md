@@ -10,9 +10,9 @@ per-frame skip at one picture a frame; 8x keeps an even 30 after one try (it doe
 60 Hz fallback that day: window runs need VSync off to measure. Then FSR 1 in the window (image quality plan, item 10;
 the setting "Upscaling", Sharp by default until the user compares; SMAA not built, item 7). Next, ranked: per-sample
 reads of the blur passes' upsampling; 8x's cost (glow 2.3 ms, ink-band 1.2 ms a frame); 32 samples as a checkerboard.
-Then the glow's 3D layers shaded per sample (item 11). Next: the ki blast on the ground in game-pixel blocks in
-paraLLEl-GS's own drawing too (flip 700 of the CPU fight at 4x, `work/frames/glow/f700-*.ppm`): find its draws with
-`BT2_GIF_DUMP` and `gif_dump_draws.py` and see which rule makes them single-sampled.
+Then the effects shaded per sample (item 11: the glow pass at four points a pixel, and
+`parallel_gs_depth_tested_per_sample.patch` for the ki blast's flat quads the renderer snapped as UI). Not yet seen by the
+user; menus with 3D scenes and the character select not checked with it.
 
 Open (2026-12-06, the user: "optimize what we have", about two days; the native renderer stopped): smooth motion from
 cheaper paraLLEl-GS pictures ([smooth motion plan](../plans/graphics/SMOOTH_EVERYWHERE_PLAN.md), 2026-12-06). Done and

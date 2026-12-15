@@ -71,9 +71,10 @@ film decoder's rounding.
 
 ## Latest
 
-- **2026-12-15: auras without pixel blocks.** The port's own drawing of the effects' glow worked out each colour once
-  per PS2 pixel, so an aura's layers showed a faint grid of them above 1x; it now follows the renderer and shades 3D
-  layers per sample ([image quality plan](plans/graphics/IMAGE_QUALITY_PLAN.md), item 11).
+- **2026-12-15: effects without pixel blocks.** Above 1x a ki blast on the ground was in blocks of the PS2's pixels and
+  an aura showed a faint grid of them: the renderer took the blast's flat quads for menu elements and coloured them once
+  per PS2 pixel, and the port's own drawing of the glow did the same. Both now colour every sample, for about 2% more GPU
+  time ([image quality plan](plans/graphics/IMAGE_QUALITY_PLAN.md), item 11).
 - **2026-12-15: FSR 1 for a clearer picture.** A new Video setting, "Upscaling": FSR 1 (AMD FidelityFX Super
   Resolution) rebuilds and sharpens the edges where the picture is enlarged to the screen, as the 4x picture is across
   a 21:9 screen; "Sharp" stays the default until compared ([image quality plan](plans/graphics/IMAGE_QUALITY_PLAN.md),

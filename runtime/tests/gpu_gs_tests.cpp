@@ -407,8 +407,8 @@ void nativeAlphaToDepth(GpuGsBackend& gpu) {
 // texture (a ramp) is uploaded at block 0x100, the frame (page 0, 64 x 32) and the depth buffer (page 2) are filled,
 // then a quad added to the frame and 300 layers of it alpha-blended (about a screen of area, so the pass takes them)
 // cover x 8..40, y 4..28, half of it behind the depth buffer's value.
-// `deep`: the quad's right side deeper than its left (a 3D triangle, which the renderer shades per sample; flat, it snaps
-// the colour to the pixel), so the pass shades it at four points a pixel.
+// `deep`: the quad's right side deeper than its left. Depth-tested, flat or not, the renderer shades it per sample
+// (parallel_gs_depth_tested_per_sample.patch) and the pass at four points a pixel.
 void nativeGlow(GpuGsBackend& gpu,unsigned samples=16,bool deep=false) {
     auto require=[](bool ok,const char* what){if(!ok)throw std::runtime_error(std::string("Native glow: ")+what);};
     const auto passes=[](const char* value) {
