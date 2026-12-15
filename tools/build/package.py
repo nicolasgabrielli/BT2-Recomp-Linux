@@ -39,6 +39,14 @@ def redistributable(vs_root):
     if not folders:raise SystemExit('Visual Studio has no x64 C runtime redistributable files (VC/Redist/MSVC)')
     return folders[-1]
 
+def header_license(path):
+    """The license comment at the top of a source header: its lines from the copyright to "THE SOFTWARE.", without "// "."""
+    lines=path.read_text(encoding='utf-8',errors='replace').splitlines()
+    start=next((n for n,line in enumerate(lines) if 'Copyright' in line),None)
+    end=next((n for n,line in enumerate(lines) if start is not None and n>start and line.strip()=='// THE SOFTWARE.'),None)
+    if start is None or end is None:raise SystemExit(f'No license comment in {path}')
+    return '\n'.join(line[3:] if line.startswith('// ') else line.lstrip('/') for line in lines[start:end+1])+'\n'
+
 def notices(dependencies,build=None):
     """THIRD-PARTY-NOTICES.txt: each component the runtime links, with its license text."""
     lock=json.loads((ROOT/'config/parallel_gs.lock.json').read_text(encoding='utf-8'))['parallel-gs']
@@ -47,6 +55,8 @@ def notices(dependencies,build=None):
            ('Granite (part of paraLLEl-GS)','MIT.',gs/'Granite/LICENSE'),
            ('volk (part of Granite)','MIT.',gs/'Granite/third_party/volk/LICENSE.md'),
            ('Vulkan headers (part of Granite)','Apache-2.0 or MIT.',gs/'Granite/third_party/khronos/vulkan-headers/LICENSE.md'),
+           ('AMD FidelityFX Super Resolution 1 (part of Granite)','MIT. Its shader headers (ffx_fsr1.h, ffx_a.h) are compiled into the window\'s "Upscaling: FSR 1" shaders.',
+            header_license(gs/'Granite/assets/shaders/post/ffx-fsr/ffx_fsr1.h')),
            ('xxHash','BSD 2-Clause (the library), compiled into the runtime.',xx/'LICENSE'),
            ('Microsoft Visual C++ runtime (msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll)','Distributed under the Visual Studio redistributable terms.',None)]
     if LINUX:
@@ -55,7 +65,8 @@ def notices(dependencies,build=None):
     text='Third-party components in this release\n=======================================\n'
     for name,about,path in parts:
         text+=f'\n\n{name}\n{"-"*len(name)}\n{about}\n'
-        if path:
+        if isinstance(path,str):text+='\n'+path # The license text itself.
+        elif path:
             if not path.is_file():raise SystemExit(f'License file missing: {path}')
             text+='\n'+path.read_text(encoding='utf-8',errors='replace')
     return text

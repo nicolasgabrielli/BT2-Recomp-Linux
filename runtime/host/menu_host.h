@@ -294,6 +294,9 @@ inline MenuScreen video(MenuHost& host,Settings& s,std::function<void()> changed
     vsync.adjust=[&s,changed](int direction){s.vsync=(s.vsync+3+unsigned(direction>0?1:2))%3;changed();};
     vsync.note="Auto: no tearing without holding the game back. On: wait for the display's refresh. Off: show at once (may tear).";
     screen.entries.push_back(vsync);
+    static const char* const upscaling_labels[]{"Sharp","FSR 1"};
+    screen.entries.push_back(cycle("Upscaling",s.upscaling,std::size(upscaling_labels),[](unsigned n){return std::string(upscaling_labels[n]);},changed,
+        "How the picture is fitted to a screen of another size. Sharp: a Lanczos filter. FSR 1: AMD FidelityFX Super Resolution, edges rebuilt and sharpened where the picture is enlarged (4x on a 21:9 or 4K screen); made smaller, as Sharp. Applies at once."));
     screen.entries.push_back(toggle("Variable refresh rate",s.variable_refresh,changed,"For FreeSync, G-Sync or VRR displays: each picture shown the moment it is ready. Leave off on other displays (they would tear). Applies at once."));
     screen.entries.push_back(toggle("Low input lag",s.low_input_lag,changed,"Each picture shown as soon as the game has drawn it, a frame sooner after a button. From the next start."));
     const unsigned largest=std::min(host.window().largestScale(),Settings::max_window_scale);

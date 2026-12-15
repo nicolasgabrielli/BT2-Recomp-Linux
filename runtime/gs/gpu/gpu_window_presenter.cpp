@@ -10,6 +10,7 @@
 #include "gs/gpu/gpu_window_presenter.h"
 #include "gs/gpu/present_panel.h"
 #include "gs/gpu/present_sides.h"
+#include "gs/gpu/present_fsr.h"
 #include "gs/gpu/present_scale.h"
 #include "thread_id.hpp"
 #include "wsi.hpp"
@@ -89,11 +90,12 @@ struct GpuWindowPresenter::State {
     std::unique_ptr<Vulkan::WSI> wsi;
     Vulkan::ImageHandle enlarged; // The picture at whole multiples of its size, kept while the size stays.
     Vulkan::ImageHandle copy,scaled; // scaleSharp: the picture copied to be sampled, and scaled; kept while the sizes stay.
+    FsrImages fsr; // scaleFsr's, kept while the sizes stay.
     // The in-game menu over the picture: the window's picture composed first (kept while its size stays), and the menu's
     // picture uploaded (kept while it is the same).
     Vulkan::ImageHandle composed,panel;const DisplayFrame* panel_of=nullptr;std::shared_ptr<const DisplayFrame> panel_kept;
     Vulkan::ImageHandle side_small,side_tiny; // fillSides.
-    ~State() {enlarged.reset();copy.reset();scaled.reset();wsi.reset();} // The swapchain goes before its platform.
+    ~State() {enlarged.reset();copy.reset();scaled.reset();fsr={};wsi.reset();} // The swapchain goes before its platform.
 };
 
 GpuWindowPresenter::GpuWindowPresenter(Vulkan::ContextHandle context,Vulkan::DeviceHandle device,std::function<Vulkan::ImageHandle()> renderer_picture,
@@ -381,10 +383,17 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
     // picture on a 4K screen: 1.5 x 1.2) bilinear made every edge soft (the user, 2026-11-10); made smaller along an axis
     // (the 8x picture on a 1440-line screen: 1.5 x 2.5 smaller) a bilinear blit skips source lines, so the filter is
     // stretched over each screen pixel's share of the source.
-    const bool sharp=source && smooth && sharpScaling() && at.width>0 && at.height>0
-                     && unsigned(at.width)<2*source->get_width() && unsigned(at.height)<2*source->get_height()
-                     && (unsigned(at.width)!=source->get_width() || unsigned(at.height)!=source->get_height());
-    if(sharp) {
+    // With the setting "Upscaling: FSR 1", a picture enlarged along an axis by up to four times is enlarged by FSR 1
+    // (present_fsr.h; an axis made smaller is made smaller first by Lanczos-2): the 4x picture on a 21:9 screen
+    // (2560 x 1792 in 3440 x 1440) had its edges rebuilt instead of only resampled.
+    const bool resized=source && smooth && at.width>0 && at.height>0
+                       && (unsigned(at.width)!=source->get_width() || unsigned(at.height)!=source->get_height());
+    const bool fsr=resized && upscaler_==1 && (unsigned(at.width)>source->get_width() || unsigned(at.height)>source->get_height())
+                   && unsigned(at.width)<=4*source->get_width() && unsigned(at.height)<=4*source->get_height();
+    const bool sharp=resized && !fsr && sharpScaling()
+                     && unsigned(at.width)<2*source->get_width() && unsigned(at.height)<2*source->get_height();
+    if(fsr)source=&scaleFsr(device,*cmd,*source,unsigned(at.width),unsigned(at.height),fsrSharpness(),s.fsr);
+    else if(sharp) {
         scaleSharp(device,*cmd,*source,unsigned(at.width),unsigned(at.height),s.copy,s.scaled);
         source=s.scaled.get();
     }

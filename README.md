@@ -177,6 +177,7 @@ Project owner and maintainer: [oric212](https://github.com/oric212).
 | [PCSX2](https://github.com/PCSX2/pcsx2) · [PS2SDK](https://github.com/ps2dev/ps2sdk) | Behavior references and original-game comparison captures |
 | [Ghidra](https://github.com/NationalSecurityAgency/ghidra) | Function discovery |
 | mymc by Ross Ridge | Memory card and save formats (public domain) |
+| [AMD FidelityFX Super Resolution 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR) (as carried by Granite) | The window's "Upscaling: FSR 1" (MIT) |
 | [xxHash](https://github.com/Cyan4973/xxHash) by Yann Collet | XXH3, for PCSX2-compatible texture names (BSD-2-Clause) |
 | [PCSX2 patches](https://github.com/PCSX2/pcsx2_patches) | The widescreen patch's values for SLUS-21441 |
 | [Sal9im](https://gbatemp.net/threads/dragon-ball-z-tenkaichi-budokai-2-slus-21441-ai-upscaled-texture-pack.658938/) | The supported HD texture pack (not included) |

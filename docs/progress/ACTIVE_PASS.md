@@ -7,7 +7,9 @@ Updated: 2026-12-15. Finished work: [December history](2026-12.md).
 Open (2026-12-15, the user: "keep working on optimization ... the visuals perfect in performance and clarity"): the
 stage's depth kept super-sampled (image quality plan, item 9; 8x 14.5 to 17.2 ms a frame); replays not drawn and a
 per-frame skip at one picture a frame; 8x keeps an even 30 after one try (it does not fit). The PC's display was the
-60 Hz fallback that day: window runs need VSync off to measure. Next: FSR 1 (+ SMAA) in the window for 4x at 21:9.
+60 Hz fallback that day: window runs need VSync off to measure. Then FSR 1 in the window (image quality plan, item 10;
+the setting "Upscaling", Sharp by default until the user compares; SMAA not built, item 7). Next, ranked: per-sample
+reads of the blur passes' upsampling; 8x's cost (glow 2.3 ms, ink-band 1.2 ms a frame); 32 samples as a checkerboard.
 
 Open (2026-12-06, the user: "optimize what we have", about two days; the native renderer stopped): smooth motion from
 cheaper paraLLEl-GS pictures ([smooth motion plan](../plans/graphics/SMOOTH_EVERYWHERE_PLAN.md), 2026-12-06). Done and

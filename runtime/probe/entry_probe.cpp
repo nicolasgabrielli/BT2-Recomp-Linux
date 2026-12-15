@@ -826,6 +826,7 @@ int main(int argc, char** argv) {
                 } catch (const std::exception& e) {std::cerr << "Aspect ratio: " << e.what() << std::endl;}
                 viewer.setPictureLimit(s.frame_limit);
                 viewer.setVsync(s.vsync, s.variable_refresh);
+                viewer.setUpscaler(s.upscaling);
                 // The effects, read by every renderer at each render pass: from the next picture.
                 static_assert(std::size(outline_choices) == std::size(outline_names) && std::string_view(outline_choices[0]) == outline_names[0]
                               && std::string_view(outline_choices[4]) == outline_names[4], "the outline choices in the order of effect_settings.h");
@@ -852,7 +853,7 @@ int main(int argc, char** argv) {
                 } catch (const std::exception& e) {std::cerr << "Battle frame rate: " << e.what() << std::endl;}
                 std::cerr << "Picture settings at flip " << runtime.gs_display_flips << ": " << gpu_mirror.superSampling() << " samples per pixel, aspect "
                           << aspect.name << " (" << aspect_width << ":" << aspect_height << "), frame rate limit " << s.frame_limit << ", VSync " << vsync_modes[s.vsync]
-                          << (s.variable_refresh ? " with variable refresh" : "") << ", battles at " << (in_between ? 30u * (in_between->pictures + 1) : 30u) << " fps"
+                          << (s.variable_refresh ? " with variable refresh" : "") << ", upscaling " << upscalers[s.upscaling] << ", battles at " << (in_between ? 30u * (in_between->pictures + 1) : 30u) << " fps"
                           << ", outline " << outline_choices[s.outline] << ", distance blur " << distance_blurs[s.distance_blur] << ", glare " << (s.glare ? "on" : "off")
                           << ", depth tint " << (s.depth_tint ? "on" : "off") << std::endl;
             };

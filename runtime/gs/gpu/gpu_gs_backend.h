@@ -63,9 +63,9 @@ public:
     unsigned picturesReplaced() const;    // The window's in-between pictures replaced by newer ones while waiting.
     // GIF data in 128-bit units, as the GIF receives it on PATH3.
     void transfer(std::span<const std::uint8_t> data);
-    // A picture resampled as the window resamples one it shows at another size by less than twice (present_scale.h),
-    // read back: for the filter's test.
-    DisplayFrame scaledPicture(const DisplayFrame& picture,unsigned width,unsigned height);
+    // A picture resampled as the window resamples one it shows at another size by less than twice (present_scale.h), or
+    // by FSR 1 (present_fsr.h), read back: for the filters' tests.
+    DisplayFrame scaledPicture(const DisplayFrame& picture,unsigned width,unsigned height,bool fsr=false);
     // A window of `width` x `height` with `picture` copied to its columns from `first` (as wide as the picture, the same
     // height) and the bars beside it filled as the window fills them (present_sides.h), read back: for its test.
     DisplayFrame sidesPicture(const DisplayFrame& picture,unsigned width,unsigned height,int first);

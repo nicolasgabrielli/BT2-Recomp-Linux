@@ -1,0 +1,34 @@
+#version 450
+// The window's picture enlarged by FSR 1's EASU, edge-adaptive spatial upsampling (gs/gpu/present_fsr.cpp), with AMD's
+// FidelityFX FSR 1 (ffx_fsr1.h and ffx_a.h, MIT, Copyright (c) 2021 Advanced Micro Devices, Inc.) as Granite carries it in
+// assets/shaders/post. Built into present_easu_spv.h by tools/graphics/gpu/build_native_shaders.py.
+#define A_GPU 1
+#define A_GLSL 1
+#define FSR_EASU_F 1
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D source;
+layout(set = 0, binding = 1, rgba8) uniform writeonly image2D target;
+
+layout(push_constant) uniform Pass
+{
+	uvec4 con0, con1, con2, con3; // FsrEasuCon's constants.
+	ivec2 size;                   // The target's pixels.
+} pass;
+
+vec4 FsrEasuRF(vec2 p) { return textureGather(source, p, 0); }
+vec4 FsrEasuGF(vec2 p) { return textureGather(source, p, 1); }
+vec4 FsrEasuBF(vec2 p) { return textureGather(source, p, 2); }
+
+#include "ffx-a/ffx_a.h"
+#include "ffx-fsr/ffx_fsr1.h"
+
+void main()
+{
+	uvec2 p = gl_GlobalInvocationID.xy;
+	if (any(greaterThanEqual(p, uvec2(pass.size))))
+		return;
+	vec3 colour;
+	FsrEasuF(colour, p, pass.con0, pass.con1, pass.con2, pass.con3);
+	imageStore(target, ivec2(p), vec4(colour, 1.0));
+}

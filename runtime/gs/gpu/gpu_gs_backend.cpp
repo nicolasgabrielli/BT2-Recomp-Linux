@@ -2,6 +2,7 @@
 #include "gs/gpu/present_sides.h"
 #include "gs/gpu/hd_texture_image.h"
 #include "gs/gpu/gpu_window_presenter.h"
+#include "gs/gpu/present_fsr.h"
 #include "gs/gpu/present_scale.h"
 #include "gs/gpu/texture_upscale.h"
 #include "gs/gpu/native/native_passes.h"
@@ -650,7 +651,7 @@ DisplayFrame GpuGsBackend::readback() {
     return frame;
 }
 
-DisplayFrame GpuGsBackend::scaledPicture(const DisplayFrame& picture,unsigned width,unsigned height) {
+DisplayFrame GpuGsBackend::scaledPicture(const DisplayFrame& picture,unsigned width,unsigned height,bool fsr) {
     auto& device=*state_->device;
     auto info=Vulkan::ImageCreateInfo::immutable_2d_image(picture.width,picture.height,VK_FORMAT_B8G8R8A8_UNORM);
     info.usage=VK_IMAGE_USAGE_TRANSFER_SRC_BIT;info.initial_layout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
@@ -663,8 +664,11 @@ DisplayFrame GpuGsBackend::scaledPicture(const DisplayFrame& picture,unsigned wi
     buffer_info.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     const auto buffer=device.create_buffer(buffer_info);
     auto cmd=device.request_command_buffer();
-    scaleSharp(device,*cmd,*source,width,height,copy,scaled);
-    cmd->copy_image_to_buffer(*buffer,*scaled,0,{0,0,0},{width,height,1},0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1});
+    FsrImages fsr_images;
+    const Vulkan::Image* result=nullptr;
+    if(fsr)result=&scaleFsr(device,*cmd,*source,width,height,fsrSharpness(),fsr_images);
+    else {scaleSharp(device,*cmd,*source,width,height,copy,scaled);result=scaled.get();}
+    cmd->copy_image_to_buffer(*buffer,*result,0,{0,0,0},{width,height,1},0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1});
     cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_HOST_BIT,VK_ACCESS_2_HOST_READ_BIT);
     Vulkan::Fence fence;
     device.submit(cmd,&fence);

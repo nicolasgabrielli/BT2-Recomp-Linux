@@ -71,6 +71,10 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-15: FSR 1 for a clearer picture.** A new Video setting, "Upscaling": FSR 1 (AMD FidelityFX Super
+  Resolution) rebuilds and sharpens the edges where the picture is enlarged to the screen, as the 4x picture is across
+  a 21:9 screen; "Sharp" stays the default until compared ([image quality plan](plans/graphics/IMAGE_QUALITY_PLAN.md),
+  item 10). An edge filter (SMAA) was not added: at 4x and 8x every edge is already super-sampled (item 7).
 - **2026-12-15: effects meet the stage without steps.** The stage's depth lost its super-samples when the game wrote a
   byte into its top, so the fighters, dust and effects drawn after met the ground in steps of the PS2's pixels even at
   8x. It now keeps them through the whole frame (a paraLLEl-GS change and a fix in a native pass); at 1x nothing changed

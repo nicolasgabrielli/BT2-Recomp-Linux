@@ -13,6 +13,8 @@
 #include <iostream>
 #include <span>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -564,6 +566,33 @@ void presentScale(GpuGsBackend& gpu) {
     for(const auto p:larger.bgra)if((p&0xFFFFFFu)!=0x806040u)throw std::runtime_error("Window scaling: a flat colour enlarged changed");
 }
 
+// The window's FSR 1 (present_fsr.h): a flat colour stays the same colour enlarged across and made smaller down (the 4x
+// picture on a 21:9 screen); a black and white edge enlarged twice stays black and white away from it and rises without
+// a step back across it (EASU and RCAS keep within the neighbours' range: no ringing), with nothing left black (a NaN).
+void presentFsr(GpuGsBackend& gpu) {
+    DisplayFrame flat;flat.width=64;flat.height=64;flat.bgra.assign(64*64,0xFF806040u);
+    const auto fitted=gpu.scaledPicture(flat,86,51,true);
+    if(fitted.width!=86 || fitted.height!=51)throw std::runtime_error("FSR: the picture is not 86 x 51");
+    for(const auto p:fitted.bgra)
+        for(unsigned c=0;c<3;++c) {
+            const int got=int((p>>(8*c))&0xFF),want=int((0x806040u>>(8*c))&0xFF);
+            if(got<want-1 || got>want+1)throw std::runtime_error("FSR: a flat colour fitted changed to "+std::to_string(p&0xFFFFFFu));
+        }
+    DisplayFrame edge;edge.width=32;edge.height=32;edge.bgra.resize(32*32);
+    for(unsigned y=0;y<32;++y)for(unsigned x=0;x<32;++x)edge.bgra[y*32+x]=x<16?0xFF000000u:0xFFFFFFFFu;
+    const auto larger=gpu.scaledPicture(edge,64,64,true);
+    for(unsigned y=0;y<64;++y) {
+        int last=-1;
+        for(unsigned x=0;x<64;++x) {
+            const int level=int(larger.bgra[y*64+x]&0xFF);
+            if(x<26 && level>4)throw std::runtime_error("FSR: black side at "+std::to_string(level)+", x "+std::to_string(x));
+            if(x>37 && level<251)throw std::runtime_error("FSR: white side at "+std::to_string(level)+", x "+std::to_string(x));
+            if(level+2<last)throw std::runtime_error("FSR: the edge steps back at x "+std::to_string(x)+", y "+std::to_string(y));
+            last=std::max(last,level);
+        }
+    }
+}
+
 // The bars beside a narrower picture filled with it (present_sides.h): a picture red on its left half and blue on its right,
 // 64 x 48 in a window 160 wide: the picture's own columns stay exactly, the left bar is a darkened red, the right a
 // darkened blue (the blur stretches the picture over the window), neither black nor as bright as the picture.
@@ -623,7 +652,31 @@ void textureUpscaling(GpuGsBackend& gpu) {
     require(original_greys==0,"a depth-tested draw keeps the original ("+std::to_string(original_greys)+" grey pixels)");
 }
 
-int main() try {
+// --scale <in.ppm> <out.ppm> <width> <height> [sharp|fsr]: a saved picture (BT2_GPU_GS_SNAPSHOT's PPM) fitted to another
+// size as the window fits it, with the setting "Upscaling" (BT2_FSR_SHARPNESS gives FSR's sharpness): to compare them.
+int scaleFile(char** argv,int argc) {
+    if(argc<6)throw std::runtime_error("--scale <in.ppm> <out.ppm> <width> <height> [sharp|fsr]");
+    std::ifstream in(argv[2],std::ios::binary);
+    std::string magic;unsigned width=0,height=0,top=0;
+    in>>magic>>width>>height>>top;in.get();
+    if(magic!="P6" || top!=255 || !width || !height)throw std::runtime_error(std::string("Not an 8-bit PPM: ")+argv[2]);
+    std::vector<unsigned char> rgb(std::size_t(width)*height*3);
+    if(!in.read(reinterpret_cast<char*>(rgb.data()),std::streamsize(rgb.size())))throw std::runtime_error(std::string("Short PPM: ")+argv[2]);
+    DisplayFrame picture;picture.width=width;picture.height=height;picture.bgra.resize(std::size_t(width)*height);
+    for(std::size_t i=0;i<picture.bgra.size();++i)picture.bgra[i]=0xFF000000u|(unsigned(rgb[3*i])<<16)|(unsigned(rgb[3*i+1])<<8)|rgb[3*i+2];
+    GpuGsBackend gpu;gpu.init();
+    const unsigned out_width=unsigned(std::stoul(argv[4])),out_height=unsigned(std::stoul(argv[5]));
+    const bool fsr=argc>6 && std::string_view(argv[6])=="fsr";
+    const auto scaled=gpu.scaledPicture(picture,out_width,out_height,fsr);
+    std::ofstream out(argv[3],std::ios::binary);
+    out<<"P6\n"<<scaled.width<<' '<<scaled.height<<"\n255\n";
+    for(const auto p:scaled.bgra) {const char c[3]{char((p>>16)&0xFF),char((p>>8)&0xFF),char(p&0xFF)};out.write(c,3);}
+    std::cout<<argv[2]<<" ("<<width<<" x "<<height<<") to "<<argv[3]<<" ("<<out_width<<" x "<<out_height<<", "<<(fsr?"FSR 1":"Lanczos-2")<<")\n";
+    return 0;
+}
+
+int main(int argc,char** argv) try {
+    if(argc>1 && std::string_view(argv[1])=="--scale")return scaleFile(argv,argc);
     hdTexturePackFiles();
     GpuGsBackend gpu;
     try {gpu.init();}
@@ -665,6 +718,7 @@ int main() try {
     GsCommandSink validator;validator.transfer(sprite);
     if(validator.transfers!=1)throw std::runtime_error("The sink lost the transfer");
     presentScale(gpu);
+    presentFsr(gpu);
     presentSides(gpu);
     textureUpscaling(gpu);
     secondRenderer(gpu);
@@ -693,7 +747,7 @@ int main() try {
         if(narrow.setSuperSampling(64)!=16)throw std::runtime_error("8x asked of GS memory made for 16: 16 drawn");
     }
     hdTexturePackLoading(gpu); // Last: the pack stays on the renderer.
-    std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows; the bars beside a narrower picture are filled with it, blurred; 2D art is upscaled with its diagonals smoothed and 3D is not; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the glare is left out and the ink band cleared or drawn fine; the ids copied into the depth keep its samples; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; "
+    std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows and FSR 1 enlarges an edge without ringing; the bars beside a narrower picture are filled with it, blurred; 2D art is upscaled with its diagonals smoothed and 3D is not; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the glare is left out and the ink band cleared or drawn fine; the ids copied into the depth keep its samples; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; "
              <<(eight?"at 8x the glow and underwater passes too, and 8x and 4x change places; ":"8x not drawn by this card (4x in its place); ")
              <<"HD textures load on their thread\n";
     return 0;

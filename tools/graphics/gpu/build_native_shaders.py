@@ -40,6 +40,14 @@ def header(source, words):
     return '\n'.join(lines)
 
 
+def granite_post_shaders():
+    """Granite's post-process shaders in the pinned paraLLEl-GS checkout (FSR 1's ffx_fsr1.h and ffx_a.h, MIT), which the
+    window's FSR shaders include."""
+    import json
+    lock = json.loads((ROOT / 'config' / 'parallel_gs.lock.json').read_text(encoding='utf-8'))
+    return ROOT / 'work' / 'dependencies' / f"parallel-gs-{lock['parallel-gs']['revision'][:12]}" / 'Granite' / 'assets' / 'shaders' / 'post'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--check', action='store_true')
@@ -50,7 +58,7 @@ def main():
         stage, suffix = STAGES[source.suffix]
         with tempfile.TemporaryDirectory() as folder:
             out = pathlib.Path(folder) / 'shader.spv'
-            subprocess.run([compiler, *FLAGS, f'-fshader-stage={stage}', str(source), '-o', str(out)], check=True)
+            subprocess.run([compiler, *FLAGS, f'-I{granite_post_shaders()}', f'-fshader-stage={stage}', str(source), '-o', str(out)], check=True)
             data = out.read_bytes()
         words = [int.from_bytes(data[at:at + 4], 'little') for at in range(0, len(data), 4)]
         target = source.with_name(source.stem + suffix + '_spv.h')

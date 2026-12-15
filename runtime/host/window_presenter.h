@@ -30,6 +30,8 @@ public:
     // The bars beside a picture narrower than the window filled with the picture itself, widened, blurred and darkened
     // (gs/gpu/present_sides.h), instead of black.
     virtual void setSideFill(bool /*on*/) {}
+    // The setting "Upscaling" (Settings::upscaling): 0 Lanczos-2, 1 FSR 1 where the picture is enlarged.
+    virtual void setUpscaler(unsigned /*upscaler*/) {}
     // The last picture presented again with another status line (the game stands still and the line says why).
     // False when there is none or a newer picture is on its way.
     virtual bool showAgain(const DisplayFrame& /*status*/) {return false;}
