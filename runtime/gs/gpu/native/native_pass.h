@@ -10,6 +10,14 @@
 
 using NativeRenderPass=ParallelGS::GSInterface::NativeRenderPass;
 
+// The samples per pixel of a sampling rate whose layout the passes that place samples know (shaders/sample_grid.h): an
+// ordered grid (1, 4, 16 or 64: the x and y rates equal) or 32 as a checkerboard on the 8 x 8 grid (x rate 2, y rate 3).
+// 0 for any other layout.
+inline std::uint32_t gridSamples(std::uint32_t x_log2,std::uint32_t y_log2) {
+    if(x_log2==y_log2 && x_log2<=3)return 1u<<(x_log2+y_log2);
+    return x_log2==2 && y_log2==3?32u:0u;
+}
+
 // What a pass's work may use besides GS memory: the renderer's device and a scratch buffer of its own (one per
 // renderer, reused: the renderer's work is ordered on its queue).
 struct NativeContext {

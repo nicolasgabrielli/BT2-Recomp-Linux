@@ -34,7 +34,7 @@ namespace {
 // BT2_FRAME_CONTEXTS=<2..8> sets it (for measurements).
 unsigned frameContexts(unsigned super_sampling) {
     if(const char* set=std::getenv("BT2_FRAME_CONTEXTS"))return std::clamp(unsigned(std::strtoul(set,nullptr,10)),2u,8u);
-    return super_sampling==64?4:8;
+    return super_sampling>=32?4:8;
 }
 // With super-sampling, the game's buffers are read as textures with their samples (paraLLEl-GS's super-sampled
 // textures): its depth of field, the pause's blurred scene and other effects that draw the picture again keep
@@ -117,8 +117,8 @@ GpuGsBackend::~GpuGsBackend() {
 
 namespace {
 void checkSuperSampling(unsigned super_sampling) {
-    if(super_sampling!=1 && super_sampling!=2 && super_sampling!=4 && super_sampling!=8 && super_sampling!=16 && super_sampling!=64)
-        throw std::runtime_error("GPU GS: super-sampling must be 1, 2, 4, 8, 16 or 64");
+    if(super_sampling!=1 && super_sampling!=2 && super_sampling!=4 && super_sampling!=8 && super_sampling!=16 && super_sampling!=32 && super_sampling!=64)
+        throw std::runtime_error("GPU GS: super-sampling must be 1, 2, 4, 8, 16, 32 or 64");
 }
 // The game's 2D art upscaled as the renderer caches it (texture_upscale.h), on both renderers alike (the in-between
 // pictures must equal the main ones).
@@ -140,15 +140,19 @@ VkDeviceSize deviceLocalBudget(Vulkan::Device& device) {
         if(properties.memoryHeaps[h].flags&VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)most=std::max(most,heaps[h].budget_size);
     return most;
 }
+// The share in use of the largest device-local heap, the card's video memory. Not the most used of them: the small one
+// the processor writes through (256 MB, about 140 of it in the budget) fills at 8x and spills to other memory without
+// harm, and counted so it turned 60 fps fights off with 6.6 of 16 GB in use (2026-12-15).
 double deviceLocalUse(Vulkan::Device& device) {
     Vulkan::HeapBudget heaps[VK_MAX_MEMORY_HEAPS]={};
     device.get_memory_budget(heaps);
-    double most=0;
     const auto& properties=device.get_memory_properties();
+    std::uint32_t largest=VK_MAX_MEMORY_HEAPS;
     for(std::uint32_t h=0;h<properties.memoryHeapCount;++h)
-        if((properties.memoryHeaps[h].flags&VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) && heaps[h].budget_size)
-            most=std::max(most,double(heaps[h].device_usage)/double(heaps[h].budget_size));
-    return most;
+        if((properties.memoryHeaps[h].flags&VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)
+           && (largest==VK_MAX_MEMORY_HEAPS || properties.memoryHeaps[h].size>properties.memoryHeaps[largest].size))largest=h;
+    if(largest==VK_MAX_MEMORY_HEAPS || !heaps[largest].budget_size)return 0;
+    return double(heaps[largest].device_usage)/double(heaps[largest].budget_size);
 }
 // The samples paraLLEl-GS draws for `asked`: no more than the device can (64 needs subgroups of 64 lanes: AMD's) and GS
 // memory holds (64 only when the renderer was made at 64, init). Said in the log when fewer.
@@ -197,7 +201,7 @@ void GpuGsBackend::init(unsigned super_sampling) {
     options.dynamic_super_sampling=true; // setSuperSampling.
     // GS memory for 16 samples (about 144 MB), or 64 when the game starts at 8x (about 530 MB): changed to 8x while the
     // game runs, it waits for the next start.
-    options.dynamic_super_sampling_limit=super_sampling==64?ParallelGS::SuperSampling::X64:ParallelGS::SuperSampling::X16;
+    options.dynamic_super_sampling_limit=super_sampling>=32?ParallelGS::SuperSampling(super_sampling):ParallelGS::SuperSampling::X16;
     if(!state->gs.init(state->device.get(),options))throw std::runtime_error("GPU GS: paraLLEl-GS initialization failed");
     state->samples=drawnSamples(state->gs,super_sampling);state->high_resolution=state->samples>=4;
     upscaleTextures(*state);

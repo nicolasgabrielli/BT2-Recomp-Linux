@@ -71,6 +71,13 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-15: 8x at 60 frames a second.** "8x" now draws 32 samples per pixel in a checkerboard on the same 8 x 8 grid
+  instead of 64: every row and column of the grid keeps samples, so on a 3440 x 1440 screen the picture matches the
+  64-sample one (a mean difference under 1 of 255 levels) for 40% of the work, 7.3 against 18.3 ms of GPU a fight frame.
+  Measured fullscreen on the user's display: the whole scripted fight at 60 pictures a second, none left out. The
+  64-sample mode stays as "8x, smoother edges" (30 in fights). The fight's frame rate also stopped falling to 30 for a
+  full "video memory" that was only the small heap the processor writes through
+  ([smooth motion plan](plans/graphics/SMOOTH_EVERYWHERE_PLAN.md), 2026-12-15).
 - **2026-12-15: effects without pixel blocks.** Above 1x a ki blast on the ground was in blocks of the PS2's pixels and
   an aura showed a faint grid of them: the renderer took the blast's flat quads for menu elements and coloured them once
   per PS2 pixel, and the port's own drawing of the glow did the same. Both now colour every sample, for about 2% more GPU

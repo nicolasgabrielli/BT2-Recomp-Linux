@@ -497,11 +497,13 @@ runs it.
 
 Each of these is also a player setting in the launcher.
 
-- **`BT2_SUPER_SAMPLING=<1|2|4|8|16|64>`** draws with that many samples per pixel. From 4 up, the picture is scanned
-  out at twice the resolution, 1,280 × 896 ([image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md)); with 16 or
-  64 at four or eight times by the window (`BT2_SCANOUT_SCALE`). 64 ("8x") needs subgroups of 64 lanes (AMD's cards;
-  others draw 16, said in the log) and GS memory made for it at the start: changed to 64 while the game runs, 16 are
-  drawn until the next start ([plan beyond 4x](../plans/graphics/QUALITY_BEYOND_4X_PLAN.md), item 2).
+- **`BT2_SUPER_SAMPLING=<1|2|4|8|16|32|64>`** draws with that many samples per pixel. From 4 up, the picture is scanned
+  out at twice the resolution, 1,280 × 896 ([image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md)); with 16, 32
+  or 64 at four or eight times by the window (`BT2_SCANOUT_SCALE`). 32 ("8x", a checkerboard on the 8 × 8 grid,
+  `parallel_gs_32_samples.patch`) and 64 ("8x, smoother edges") need subgroups of 64 lanes (AMD's cards; others draw
+  16, said in the log) and GS memory made for them at the start: changed to 32 or 64 while the game runs, 16 are drawn
+  until the next start ([plan beyond 4x](../plans/graphics/QUALITY_BEYOND_4X_PLAN.md), item 2;
+  [smooth motion plan](../plans/graphics/SMOOTH_EVERYWHERE_PLAN.md), 2026-12-15).
   `BT2_SUPER_SAMPLED_TEXTURES=0` turns off paraLLEl-GS's super-sampled textures, for comparisons.
 - **`BT2_HD_TEXTURES=<pack folder>[:<budget MB>]`** draws with a PCSX2 texture pack's replacements. The budget is by
   default half of the video memory free at the start, between 256 MB and 8 GB. `BT2_HD_BUTTONS=xbox` uses the pack's

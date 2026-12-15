@@ -7,8 +7,10 @@
 // (parallel_gs_depth_tested_per_sample.patch; once per pixel left the effects in game-pixel blocks above 1x). GS memory as paraLLEl-GS holds it: per 32-bit word the resolved value, the super-sample reference one plane
 // on, sample s at plane s + 2; a pixel keeps samples only where they differ and is resolved as the renderer does.
 layout(local_size_x = 8, local_size_y = 8) in;
-// Samples per pixel, 4, 16 or 64, a constant: the loops over samples unroll and the samples stay in registers.
+// Samples per pixel, 4, 16, 32 or 64, a constant: the loops over samples unroll and the samples stay in registers.
 layout(constant_id = 0) const uint SAMPLES = 16u;
+
+#include "sample_grid.h"
 
 layout(set = 0, binding = 0, std430) buffer GSMemory { uint words[]; };
 
@@ -80,12 +82,10 @@ uint word_at(uint block, uint width, uvec2 p, uint block_xor)
 	return (block * 64u + ((p.y >> 5u) * width + (p.x >> 6u)) * 2048u + b * 64u + pixel) & 0xFFFFFu;
 }
 
-// Sample s's place in the pixel as the renderer lays it out (bits 0, 2 and 4 are y, bits 1, 3 and 5 are x), in 1/16
-// pixels.
+// Sample s's place in the pixel as the renderer lays it out (sample_grid.h), in 1/16 pixels.
 ivec2 sample_offset(uint s, uint side)
 {
-	uint x = ((s >> 1u) & 1u) | ((s >> 2u) & 2u) | ((s >> 3u) & 4u), y = (s & 1u) | ((s >> 1u) & 2u) | ((s >> 2u) & 4u);
-	return ivec2(x, y) * int(16u / side);
+	return ivec2(grid_position(s, SAMPLES)) * int(16u / side);
 }
 
 // A set of samples (up to 64): bit s of word s / 32.
@@ -122,7 +122,7 @@ void main()
 		return;
 	uvec2 p = pass.area.xy + local;
 	uint plane = pass.memory.x;
-	const uint side = SAMPLES == 4u ? 2u : (SAMPLES == 16u ? 4u : 8u);
+	const uint side = grid_side(SAMPLES);
 
 	uint ci = word_at(pass.buffers.x, pass.buffers.y, p, 0u);
 	uint zi = word_at(pass.buffers.z, pass.buffers.w, p, 0x18u);

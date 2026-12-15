@@ -180,3 +180,42 @@ Then (the user, after playing 8x: "it locks at 30 ... the effects and background
   dropping samples (done), then per-sample reads of the blur passes' upsampling, then 32 samples as a checkerboard
   (x 4, y 8 on the 8 x 8 grid: about 4,096 columns, estimated 90 to 120 pictures a second, not measured), with FSR 1 in the
   window (Granite ships it, MIT) as the fallback. Not reachable on this card with this renderer: 175 a second at 8x.
+
+## 2026-12-15: 8x at 60 pictures a second
+
+The user, after FSR 1 and the effects: "keep optimizing until 8x reaches 60 fps with exceptional latency". Measured first
+(headless, the CPU fight at 21:9 with the user's effects: no distance blur, glare or depth tint; 2,000 flips; `BT2_GPU_TIMESTAMPS`):
+64 samples cost 18.3 to 18.7 ms of GPU a fight frame (shading 11.8, native passes 4.7: glow 2.0, ink-band 1.2). Sixty needs
+two pictures in each 33 ms frame, so a picture had to cost under about 14 ms with the state copy beside it.
+
+Done:
+1. **32 samples, a checkerboard on the 8 x 8 grid** (`tools/graphics/gpu/parallel_gs_32_samples.patch`, step 5's idea in
+   the form paraLLEl-GS already gives its other checkerboards: sampling rates x 2, y 3; sample i at y = bits 0, 2, 4 and
+   x = 2 x (bits 1, 3) + bit 0). Every row and column of the grid holds samples, so the 5,120 x 3,584 scanout keeps 8x's
+   detail: a position without a sample shows the two above and below it. 7.3 ms a frame (shading 4.6, native passes
+   1.7) against 18.3. The renderer lacked the checkerboard's average sample offset (`utils.h`), which first drew the 2D
+   art half a game pixel up and left. Pictures at flips 700 and 1,400 brought to 3,440 x 1,440 as the window does
+   (Lanczos-2): mean difference from 64 samples 0.77 and 0.56 of 255 levels, 99th percentile 6 and 8, 0.04% and 0.2% of
+   the pixels more than 16 apart (the finest foliage a little softer); `work/frames/x32/`.
+2. **The native passes that place samples follow the grid** (`runtime/gs/gpu/native/shaders/sample_grid.h`, `gridSamples`
+   in `native_pass.h`): glow, ink-band, ink-edges and its resolve, underwater; dof-weight and the others did not place
+   samples. In the checkerboard a grid position without a sample reads the one above or below it. GPU unit test: the
+   glow (flat and deep) and underwater passes at 32 samples against the renderer's own drawing.
+3. **Settings:** "8x" is 32 samples, "8x, smoother edges" 64 (`super_sampling = 32 | 64`; the in-game menu's order 1, 2,
+   4, 8, 16, 32, 64). At 8x one in-between picture a frame at most, as at 64.
+4. **The governor watched the wrong heap:** it took the most used device-local heap, and at 8x the small heap the
+   processor writes through (256 MB, about 142 MB in its budget; Granite then falls back to video memory, "Exhausted
+   LinkedDeviceHostPreferDevice memory") turned the in-between pictures off three times with 6.6 of 16 GB in use. It
+   now watches the largest device-local heap (`deviceLocalUse`).
+
+Results, fullscreen at 21:9 on the user's 3,440 x 1,440, 175 Hz display (the settings: battles 120, so one in-between
+picture a frame at 8x; frame limit 120; VSync off; Low input lag on): the whole scripted fight at 60, 2,353 in-between
+pictures drawn and shown, none skipped or late, the game at 59.94 fields a second, presents every 16.7 ms (99th
+percentile 23.7), at most 6.8 GB of video memory, the GPU 74% busy. Latency, the game's flip to the present (Linux has no
+DXGI statistics, so the display's own delay is not in it): the flip's own picture +13.6 ms (90th percentile 16.2, 99th
+18.3), the in-between picture before it -3.1 ms; at 30 with Low input lag the flip's own picture goes out at -9.5 ms. The
+in-between picture is shown as soon as it is drawn: it needs the newer frame's commands, complete about 10 ms before that
+frame's flip, and about 7 ms to draw. The flip's own picture follows a field later. Showing it sooner would need
+extrapolation, as the Tenkaichi 3 port's interpolation also costs half a frame (+17 ms at 60).
+Checked: 60 fps check mode exact at 32, 16 and 64 samples (flips 699/700 and 1,899/1,900, scanout at eight times); the
+renderer's patch series applies cleanly (`fetch_parallel_gs.py --check`) and its shader headers match their sources.

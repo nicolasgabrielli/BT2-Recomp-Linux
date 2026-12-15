@@ -4,6 +4,15 @@ Updated: 2026-12-15. Finished work: [December history](2026-12.md).
 
 ## State
 
+Open (2026-12-15, evening, the user: "keep optimizing until 8x reaches 60 fps with exceptional latency"): "8x" is now 32
+samples in a checkerboard on the 8 x 8 grid (`parallel_gs_32_samples.patch`, the native passes through
+`shaders/sample_grid.h`): 7.3 against 18.3 ms a fight frame, pictures at 3,440 x 1,440 within a level of 64 samples on
+average; the whole fight at 60 fullscreen on the user's display, flip to present +13.6 ms (the in-between picture -3.1).
+The 64-sample mode is "8x, smoother edges". The governor watches the largest device-local heap. Not yet seen by the user;
+their settings file still says `super_sampling = 64` (the menu's "8x, smoother edges"). Next, ranked: the in-between
+picture's own pipeline (about 7 ms from the frame's commands to the picture; VU1 run again only for changed batches) for
+latency; per-sample reads of the blur passes' upsampling; menus with 3D scenes and the character select at 32.
+
 Open (2026-12-15, the user: "keep working on optimization ... the visuals perfect in performance and clarity"): the
 stage's depth kept super-sampled (image quality plan, item 9; 8x 14.5 to 17.2 ms a frame); replays not drawn and a
 per-frame skip at one picture a frame; 8x keeps an even 30 after one try (it does not fit). The PC's display was the

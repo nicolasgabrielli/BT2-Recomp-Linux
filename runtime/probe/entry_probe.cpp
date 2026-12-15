@@ -770,10 +770,9 @@ int main(int argc, char** argv) {
                     const auto late = step < 0.5 ? std::chrono::duration_cast<Duration>(std::chrono::duration<double>(frame * step / 2)) : Duration::max();
                     if (gpu_mirror.presentPictureOf(self->renderer(), after, late)) {++self->shown;++sixty_fps::direct_shown;}
                 };
-                // At 8x (64 samples) a picture costs about 12 ms of GPU even with the cheaper ink passes: they start at one a
-                // frame (60) and step up only as the card keeps up, instead of stepping down from the setting through a
-                // second of late frames at each step (2026-12-06).
-                in_between->pictures = gpu_mirror.superSampling() >= 64 ? std::min(pictures, 1u) : pictures;
+                // At 8x (32 or 64 samples) a picture costs 7 to 18 ms of GPU: one a frame (60) at most, as two more never fit
+                // beside the main picture (2026-12-06, 2026-12-15).
+                in_between->pictures = gpu_mirror.superSampling() >= 32 ? std::min(pictures, 1u) : pictures;
                 in_between->hud_stretch = hud_stretch;
                 sixty_fps::gpu_behind = 0;sixty_fps::gpu_counted = 0;sixty_fps::gpu_clean = 0;
                 std::cerr << "60 fps battles: in-between pictures on, " << in_between->pictures << " a frame" << (in_between->replay_only ? " (replay check)" : "") << std::endl;
@@ -848,7 +847,7 @@ int main(int argc, char** argv) {
                     if (smooth && !in_between) start_sixty_fps("1");
                     else if (!smooth && in_between) stop_sixty_fps();
                     else if (in_between && !in_between->replay_only && !in_between->scan_replay && !delay_fights && !std::getenv("BT2_PICTURE_AT_DEADLINE"))
-                        in_between->pictures = gpu_mirror.superSampling() >= 64 ? std::min(sixty_fps::pictures, 1u) : sixty_fps::pictures; // From the next frame (8x: from one, as at the start).
+                        in_between->pictures = gpu_mirror.superSampling() >= 32 ? std::min(sixty_fps::pictures, 1u) : sixty_fps::pictures; // From the next frame (8x: from one, as at the start).
                     sixty_fps::gpu_behind = 0;sixty_fps::gpu_counted = 0;sixty_fps::gpu_clean = 0;sixty_fps::gpu_rest = 256;sixty_fps::restart_at = 0;
                 } catch (const std::exception& e) {std::cerr << "Battle frame rate: " << e.what() << std::endl;}
                 std::cerr << "Picture settings at flip " << runtime.gs_display_flips << ": " << gpu_mirror.superSampling() << " samples per pixel, aspect "
@@ -1019,7 +1018,7 @@ int main(int argc, char** argv) {
                             std::cerr << "Battle frame rate at 30 fps from flip " << flip << " until a picture setting changes: " << why << std::endl;
                             stop_sixty_fps();
                         }
-                    } else if (sixty_fps::gpu_clean >= 256 && in_between->pictures < (gpu_mirror.superSampling() >= 64 ? std::min(sixty_fps::pictures, 1u) : sixty_fps::pictures)
+                    } else if (sixty_fps::gpu_clean >= 256 && in_between->pictures < (gpu_mirror.superSampling() >= 32 ? std::min(sixty_fps::pictures, 1u) : sixty_fps::pictures)
                                && memory < 0.8) { // At 8x two a frame never fit (about 12 ms of GPU each): no more than one.
                         sixty_fps::gpu_clean = 0;
                         const unsigned from = in_between->pictures;

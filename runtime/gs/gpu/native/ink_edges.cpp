@@ -73,8 +73,8 @@ bool inkEdges(const NativeRenderPass& pass,NativeContext& context) {
     const auto& rp=pass.rp;
     if(rp.num_instances!=1 || rp.num_textures!=1 || rp.has_aa1 || rp.has_scanmsk || rp.feedback_mode!=RenderPass::None
        || !rp.num_primitives || rp.num_primitives>maxSprites)return false;
-    // Samples on a square grid, 1, 4 or 16 (the resolve extends edges down its columns).
-    if(pass.sampling_rate_x_log2!=pass.sampling_rate_y_log2)return false;
+    // Samples on a grid the shaders know (gridSamples; the resolve extends edges down its columns).
+    if(!gridSamples(pass.sampling_rate_x_log2,pass.sampling_rate_y_log2))return false;
     const auto& inst=rp.instances[0];
     const auto& frame=inst.fb.frame.desc;
     if(frame.PSM!=PSMCT16 || inst.z_sensitive || inst.z_write)return false;
@@ -192,7 +192,7 @@ bool inkEdges(const NativeRenderPass& pass,NativeContext& context) {
     // `lo` and `hi` game pixels from it (every layer's offset, the read half a game pixel left, the one up for the
     // continuous outline). BT2_INK_EDGES_ONCE=0 computes every sample (for comparisons).
     static const bool once_allowed=!(std::getenv("BT2_INK_EDGES_ONCE") && std::string_view(std::getenv("BT2_INK_EDGES_ONCE"))=="0");
-    const int side=samples==64?8:samples==16?4:samples==4?2:1;
+    const int side=samples>=32?8:samples==16?4:samples==4?2:1; // shaders/sample_grid.h
     const int reach=fine?std::max(side/2,1):side,centre=side>1?std::max(reach/2,1):0;
     const auto floorDiv=[](int v,int d){return v>=0?v/d:-((-v+d-1)/d);};
     int lo_x=floorDiv(-centre,side),hi_x=0,lo_y=floorDiv(-centre,side),hi_y=floorDiv(side-1,side);

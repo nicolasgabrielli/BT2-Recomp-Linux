@@ -28,7 +28,7 @@ v0.3 is installed: unpack `BT2-Recomp-v0.3.2-linux-x64.tar.gz` and run `./instal
   sides" fills those bars with the picture itself, blurred and darkened, and "Stretched" widens everything.
 - **Fights at 120 and 240 never slow the game:** the pictures between frames go only into the graphics card's idle
   time, and a fight the card cannot keep up with lowers its frame rate a step (said in `user/last-run.log`); at 8x on an
-  ultrawide screen that is 30.
+  ultrawide screen that is 60, and 30 with "8x, smoother edges".
 - **Settings as tabs**, like the Tenkaichi 3 port's: Video, Effects, Audio, Controls, UI and Misc; L1 and R1 (Q and E,
   Page Up and Page Down) move between them, in the launcher and over the game. "Skip the intro" (Misc) starts at the
   main menu with your save loaded.
@@ -45,7 +45,8 @@ v0.3 is installed: unpack `BT2-Recomp-v0.3.2-linux-x64.tar.gz` and run `./instal
   input: in a fight, pause it first with Start.
 - **Resolution** names what it draws: 1x (640 x 448), 2x (1280 x 896), 4x (2560 x 1792) or, new, 8x (5120 x 3584) for
   ultrawide and 4K screens, each also with smoother edges. 4x needs fullscreen or a window taller than 896 pixels. 8x
-  works on AMD graphics cards (others draw 4x) and costs about five times 4x's work: fights at 30 pictures a second.
+  works on AMD graphics cards (others draw 4x) and draws 32 samples a pixel in a checkerboard: fights at 60 pictures a
+  second on an RX 9070 XT at 3440 x 1440. "8x, smoother edges" draws 64, about 2.5 times the work: fights at 30.
 - **Upscaling** (Video): how the picture is fitted to a screen of another size. "FSR 1" (AMD FidelityFX Super
   Resolution, the default), which rebuilds and sharpens the edges where the picture is enlarged, as 4x is across a 21:9
   screen, or "Sharp" (a Lanczos filter, as before). It applies at once and costs a fraction of a millisecond.

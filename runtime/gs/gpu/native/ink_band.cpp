@@ -48,7 +48,7 @@ bool inkBand(const NativeRenderPass& pass,NativeContext& context) {
     if(frame.PSM!=PSMCT32 || inst.z_write || inst.channel_shuffle || edges.TBP0==frame.FBP*32u)return false;
     for(std::uint32_t t=0;t<rp.num_textures;++t)
         if(pass.tex0[t].PSM!=PSMCT16 || pass.tex0[t].TBP0!=edges.TBP0 || pass.tex0[t].TBW!=edges.TBW)return false;
-    if(!off && (pass.sampling_rate_x_log2!=pass.sampling_rate_y_log2 || inst.sampling_rate_x_log2!=pass.sampling_rate_x_log2
+    if(!off && (!gridSamples(pass.sampling_rate_x_log2,pass.sampling_rate_y_log2) || inst.sampling_rate_x_log2!=pass.sampling_rate_x_log2
                 || inst.sampling_rate_y_log2!=pass.sampling_rate_y_log2))return false;
 
     // The clear first: flat sprites of alpha 0 at whole pixels tiling a rectangle; then the copies: sprites reading the

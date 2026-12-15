@@ -233,8 +233,9 @@ inline MenuScreen video(MenuHost& host,Settings& s,std::function<void()> changed
     screen.entries.push_back(toggle("Fullscreen",s.fullscreen,changed,"Fills the screen at the picture's shape. Off: a window (Window size below)."));
     // The resolution the game is drawn at: paraLLEl-GS's samples per pixel (super-sampling). 4 samples draw at twice the
     // PS2's resolution, 16 at four times it where the picture is shown taller than 896 pixels (fullscreen on most screens;
-    // probe/entry_probe.cpp, the scanout), 64 at eight times where it is shown wider than 2560 or taller than 1792 (an
-    // ultrawide or 4K screen; graphics cards with subgroups of 64 lanes, AMD's); 2 and 8 smooth the edges of 1x and 2x.
+    // probe/entry_probe.cpp, the scanout), 32 (a checkerboard on the 8 x 8 grid, "8x") and 64 at eight times where it is
+    // shown wider than 2560 or taller than 1792 (an ultrawide or 4K screen; graphics cards with subgroups of 64 lanes,
+    // AMD's); 2, 8 and 64 smooth the edges of 1x, 2x and 8x.
     // Changed while the game runs (GpuGsBackend::setSuperSampling), but 8x only from a start at 8x (its GS memory).
     MenuEntry samples;samples.label="Resolution";
     samples.value=[&s] {
@@ -244,17 +245,18 @@ inline MenuScreen video(MenuHost& host,Settings& s,std::function<void()> changed
         case 4:return std::string("2x (1280 x 896)");
         case 8:return std::string("2x, smoother edges");
         case 16:return std::string("4x (2560 x 1792)");
-        default:return std::string("8x (5120 x 3584)");
+        case 32:return std::string("8x (5120 x 3584)");
+        default:return std::string("8x, smoother edges");
         }
     };
-    samples.adjust=[&s,changed](int direction) { // 1, 2, 4, 8, 16, 64, round.
-        static constexpr unsigned order[]{1,2,4,8,16,64};
-        unsigned at=0;while(at<5 && order[at]!=s.super_sampling)++at;
-        s.super_sampling=order[(at+(direction<0?5:1))%6];changed();
+    samples.adjust=[&s,changed](int direction) { // 1, 2, 4, 8, 16, 32, 64, round.
+        static constexpr unsigned order[]{1,2,4,8,16,32,64};
+        unsigned at=0;while(at<6 && order[at]!=s.super_sampling)++at;
+        s.super_sampling=order[(at+(direction<0?6:1))%7];changed();
     };
     samples.note="How sharp the game is drawn: 4x is 2560 x 1792 (in a window or screen taller than 896 pixels; else 2x); "
-                 "8x is 5120 x 3584, for ultrawide and 4K screens, on AMD graphics cards (others draw 4x), with about five "
-                 "times 4x's work: fights above 60 fps may leave pictures out. Applies at once; 8x chosen while playing "
+                 "8x is 5120 x 3584, for ultrawide and 4K screens, on AMD graphics cards (others draw 4x): fights at 60 fps. "
+                 "8x with smoother edges takes 2.5 times its work: fights at 30. Applies at once; 8x chosen while playing "
                  "waits for the next start.";
     screen.entries.push_back(samples);
     MenuEntry aspect;aspect.label="Aspect ratio";

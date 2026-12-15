@@ -54,8 +54,8 @@ bool glowDraw(const RegisterState& registers) {
 
 bool glow(const NativeRenderPass& pass,NativeContext& context) {
     const auto& rp=pass.rp;
-    // With super-sampling on a square grid only (4x, 16x).
-    if(!pass.sampling_rate_x_log2 || pass.sampling_rate_x_log2!=pass.sampling_rate_y_log2 || !pass.super_sample_reference)return false;
+    // With super-sampling on a layout the shader knows (gridSamples: 4, 16, 32 or 64 samples).
+    if(gridSamples(pass.sampling_rate_x_log2,pass.sampling_rate_y_log2)<4 || !pass.super_sample_reference)return false;
     if(rp.num_instances!=1 || !rp.num_textures || rp.has_aa1 || rp.has_scanmsk || rp.feedback_mode!=RenderPass::None || !rp.num_primitives)
         return false;
     const auto& inst=rp.instances[0];

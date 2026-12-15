@@ -69,6 +69,9 @@ is outside this project's rules (AGENTS.md). What can be taken is the result for
    and underwater passes at 64 and change between 8x and 4x. Cost: the main renderer's shading 3.4 ms a frame at 16,
    15.9 at 64 (mean of flips 400 to 900, the 95th percentile 18.4); an in-between picture 8.7 ms at 16, 39.3 at 64: 8x is
    for fights at 30 (at 60 and more most pictures between frames are left out). Waiting for the user's look in play.
+   **2026-12-15:** "8x" became 32 samples, a checkerboard on the same 8 x 8 grid (`parallel_gs_32_samples.patch`; every
+   row and column keeps samples): 7.3 against 18.3 ms a fight frame and fights at 60; 64 samples are "8x, smoother edges"
+   ([smooth motion plan](SMOOTH_EVERYWHERE_PLAN.md), 2026-12-15).
 3. **The outline's dashed pieces — done 2026-12-05:** the game finds edges only between neighbours across (its "half a
    pixel up" draw reads the same texel); the pass now also compares up and down above 1x ("HD outline: Continuous",
    the default; [hybrid rendering plan](HYBRID_RENDERING_PLAN.md), step 2). Goku's shoulder and hair at flip 480:

@@ -750,9 +750,23 @@ int main(int argc,char** argv) try {
         GpuGsBackend narrow;narrow.init(16);
         if(narrow.setSuperSampling(64)!=16)throw std::runtime_error("8x asked of GS memory made for 16: 16 drawn");
     }
+    // 32 samples, the checkerboard on the 8 x 8 grid (the menu's "8x"): the passes' samples placed on it as the renderer
+    // places them (native/shaders/sample_grid.h), against the renderer's own drawing.
+    bool checkerboard=false;
+    {
+        GpuGsBackend checker;checker.init(32);
+        if(checker.superSampling()==32) {
+            nativeGlow(checker,32);nativeGlow(checker,32,true);
+            nativeUnderwater(checker,32);
+            if(checker.setSuperSampling(16)!=16 || checker.setSuperSampling(32)!=32)throw std::runtime_error("8x (32): down and up again");
+            checkerboard=true;
+        }
+        else if(checker.superSampling()!=16)throw std::runtime_error("8x (32) asked on a card without it: 16 drawn");
+    }
     hdTexturePackLoading(gpu); // Last: the pack stays on the renderer.
     std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows and FSR 1 enlarges an edge without ringing; the bars beside a narrower picture are filled with it, blurred; 2D art is upscaled with its diagonals smoothed and 3D is not; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the glare is left out and the ink band cleared or drawn fine; the ids copied into the depth keep its samples; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; "
              <<(eight?"at 8x the glow and underwater passes too, and 8x and 4x change places; ":"8x not drawn by this card (4x in its place); ")
+             <<(checkerboard?"with 32 samples on the 8 x 8 checkerboard as well; ":"")
              <<"HD textures load on their thread\n";
     return 0;
 } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}
