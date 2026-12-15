@@ -46,9 +46,9 @@ v0.3 is installed: unpack `BT2-Recomp-v0.3.2-linux-x64.tar.gz` and run `./instal
 - **Resolution** names what it draws: 1x (640 x 448), 2x (1280 x 896), 4x (2560 x 1792) or, new, 8x (5120 x 3584) for
   ultrawide and 4K screens, each also with smoother edges. 4x needs fullscreen or a window taller than 896 pixels. 8x
   works on AMD graphics cards (others draw 4x) and costs about five times 4x's work: fights at 30 pictures a second.
-- **Upscaling** (Video): how the picture is fitted to a screen of another size. "Sharp" (a Lanczos filter, as before) or
-  "FSR 1" (AMD FidelityFX Super Resolution), which rebuilds and sharpens the edges where the picture is enlarged, as
-  4x is across a 21:9 screen. It applies at once and costs a fraction of a millisecond.
+- **Upscaling** (Video): how the picture is fitted to a screen of another size. "FSR 1" (AMD FidelityFX Super
+  Resolution, the default), which rebuilds and sharpens the edges where the picture is enlarged, as 4x is across a 21:9
+  screen, or "Sharp" (a Lanczos filter, as before). It applies at once and costs a fraction of a millisecond.
 - **Smooth 2D art** (on): above 1x the game's text, HUD, menus and portraits are drawn from their pictures made four
   times as large on the graphics card, with diagonal edges smoothed instead of in pixel steps. It costs no measurable
   time.

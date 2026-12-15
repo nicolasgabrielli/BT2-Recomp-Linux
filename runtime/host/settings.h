@@ -52,7 +52,7 @@ struct Settings {
     unsigned aspect=0;              // The picture's shape, an index into aspect_choices (above), from the next start.
     unsigned frame_limit=0;         // Pictures shown at most per second (frame_limits; 0: no limit), from the next start.
     unsigned vsync=0;               // vsync_modes: 0 the port's choice, 1 wait for the refresh, 2 do not (may tear). From the next start.
-    unsigned upscaling=0;           // upscalers: the picture fitted to the screen by Lanczos-2 or FSR 1. At once.
+    unsigned upscaling=1;           // upscalers: the picture fitted to the screen by Lanczos-2 or FSR 1 (the default, the user's choice of 2026-12-15). At once.
     unsigned outline=0;             // outline_choices: fine, thick, game, original, off (gs/gpu/native/effect_settings.h). At once.
     bool smooth_2d=true;            // Super-sampled: the game's 2D art from textures upscaled four times (gs/gpu/texture_upscale.h), from the next start.
     unsigned distance_blur=0;       // distance_blurs: the game's, a quarter of it, none (the native pass dof-weight). At once.

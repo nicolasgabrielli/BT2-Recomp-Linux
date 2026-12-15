@@ -8,7 +8,7 @@ Open (2026-12-15, the user: "keep working on optimization ... the visuals perfec
 stage's depth kept super-sampled (image quality plan, item 9; 8x 14.5 to 17.2 ms a frame); replays not drawn and a
 per-frame skip at one picture a frame; 8x keeps an even 30 after one try (it does not fit). The PC's display was the
 60 Hz fallback that day: window runs need VSync off to measure. Then FSR 1 in the window (image quality plan, item 10;
-the setting "Upscaling", Sharp by default until the user compares; SMAA not built, item 7). Next, ranked: per-sample
+the setting "Upscaling", FSR 1 by default since the user chose it that day; SMAA not built, item 7). Next, ranked: per-sample
 reads of the blur passes' upsampling; 8x's cost (glow 2.3 ms, ink-band 1.2 ms a frame); 32 samples as a checkerboard.
 Then the effects shaded per sample (item 11: the glow pass at four points a pixel, and
 `parallel_gs_depth_tested_per_sample.patch` for the ki blast's flat quads the renderer snapped as UI). Not yet seen by the

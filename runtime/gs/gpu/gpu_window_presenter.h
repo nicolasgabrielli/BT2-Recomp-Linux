@@ -62,7 +62,7 @@ public:
     bool showAgain(const DisplayFrame& status) override;
     void setPanel(DisplayFrame panel) override;
     void setSideFill(bool on) override {side_fill_=on;}
-    // The setting "Upscaling": from the next picture. BT2_UPSCALING=fsr gives the first.
+    // The setting "Upscaling": from the next picture. FSR 1 to start with; BT2_UPSCALING=sharp gives Lanczos-2.
     void setUpscaler(unsigned upscaler) override {upscaler_=upscaler;}
     static constexpr unsigned thread_index=2; // The thread's command pools (gpu_gs_backend.h).
 private:
@@ -71,7 +71,7 @@ private:
         return (v && std::string_view(v)=="on"?1u:v && std::string_view(v)=="off"?2u:0u)|(vrr && std::string_view(vrr)=="1"?4u:0u);
     }()};
     unsigned applied_vsync_=~0u;
-    std::atomic<unsigned> upscaler_{[] {const char* v=std::getenv("BT2_UPSCALING");return v && std::string_view(v)=="fsr"?1u:0u;}()};
+    std::atomic<unsigned> upscaler_{[] {const char* v=std::getenv("BT2_UPSCALING");return v && std::string_view(v)=="sharp"?0u:1u;}()};
     std::atomic<bool> side_fill_{false}; // setSideFill. // On the presenter's thread: the vsync_ its swapchain was set to.
     struct Request {
         void* window=nullptr;std::optional<DisplayFrame> frame;Vulkan::ImageHandle picture;Rect at;

@@ -196,7 +196,7 @@ int runGame(const fs::path& root,const fs::path& settings_path,const Settings& s
     setSwitch("BT2_MENUS",menu_shapes[settings.menus]); // probe/entry_probe.cpp, gs/cpu/menu_layout.h
     setSwitch("BT2_PICTURE_LIMIT",settings.frame_limit?std::to_string(settings.frame_limit).c_str():nullptr); // host/viewer_window.h
     setSwitch("BT2_VSYNC",settings.vsync?vsync_modes[settings.vsync]:nullptr); // gs/gpu/gpu_window_presenter.cpp
-    setSwitch("BT2_UPSCALING",settings.upscaling?upscalers[settings.upscaling]:nullptr); // gs/gpu/gpu_window_presenter.cpp
+    setSwitch("BT2_UPSCALING",settings.upscaling==1?nullptr:upscalers[settings.upscaling]); // gs/gpu/gpu_window_presenter.cpp
     // Pictures between the fight's frames, as many as the frame rate limit leaves room for (probe/entry_probe.cpp).
     const bool smooth=settings.battle_fps>30 && (!settings.frame_limit || settings.frame_limit>=60);
     setSwitch("BT2_SIXTY_FPS",smooth?"1":nullptr); // gs/gpu/in_between_frames.h

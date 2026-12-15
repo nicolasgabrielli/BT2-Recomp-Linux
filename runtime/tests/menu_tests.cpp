@@ -45,7 +45,7 @@ int main() {
         s.disc="a disc = image.iso";s.integer_scaling=false;s.fullscreen=true;s.window_scale=3;s.show_frame_rate=true;
         s.master_volume=80;s.music_volume=0;s.voice_volume=35;s.effects_volume=55;s.fast_forward_key='F';s.fast_forward_button=GamepadState::RightTrigger;
         s.fast_forward_toggle=true;s.fast_loading=false;s.quick_start=true;s.struggle_buttons=false;s.overlay_start_select=true;s.memory_card="Card 1";s.mapping.keys[14]='K';s.mapping.buttons[14]=GamepadState::East;
-        s.mapping.stick_sensitivity=150;s.window_scale=9;s.hd_textures=true;s.super_sampling=16;s.aspect=3;s.frame_limit=144;s.vsync=2;s.upscaling=1;s.battle_fps=120;s.outline=3;s.smooth_2d=false;s.distance_blur=2;s.glare=false;s.depth_tint=false;s.variable_refresh=true;s.low_input_lag=false;s.second_controller=true;
+        s.mapping.stick_sensitivity=150;s.window_scale=9;s.hd_textures=true;s.super_sampling=16;s.aspect=3;s.frame_limit=144;s.vsync=2;s.upscaling=0;s.battle_fps=120;s.outline=3;s.smooth_2d=false;s.distance_blur=2;s.glare=false;s.depth_tint=false;s.variable_refresh=true;s.low_input_lag=false;s.second_controller=true;
         s.online_port=65000;s.online_address="my-host.example.net";s.online_delay=4;s.online_upnp=false;
         check(Settings::parse(s.text())==s,"changed settings read back");
         check(Settings{}.outline==0 && Settings::parse("hd_outline = 0\noutline_as_game = 1\n").outline==0,"the outline Fine by default; older files' outline keys left");
@@ -134,8 +134,8 @@ int main() {
         check(Settings::parse("aspect_ratio = 21:9\n").aspect==3 && refused([]{Settings::parse("aspect_ratio = 5:4\n");}),"aspect ratios by name");
         check(Settings::parse("frame_limit = 144\nvsync = off\n").frame_limit==144 && Settings::parse("vsync = on\n").vsync==1,"frame rate limit and VSync");
         check(refused([]{Settings::parse("frame_limit = 75\n");}) && refused([]{Settings::parse("vsync = sometimes\n");}),"only the offered values");
-        check(Settings{}.upscaling==0 && Settings::parse("disc =\n").upscaling==0 && Settings::parse("upscaling = fsr\n").upscaling==1
-              && refused([]{Settings::parse("upscaling = dlss\n");}),"upscaling Sharp by default, also in older files; FSR 1 by name");
+        check(Settings{}.upscaling==1 && Settings::parse("disc =\n").upscaling==1 && Settings::parse("upscaling = sharp\n").upscaling==0
+              && refused([]{Settings::parse("upscaling = dlss\n");}),"upscaling FSR 1 by default, also in older files; Sharp by name");
         // Older files: the dialog folders and the hidden cards are ignored, a card elsewhere is dropped.
         const auto old=Settings::parse("disc = E:\\x.iso\ndisc_folder = E:\\discs\ncard_folder = E:\\saves\\One\nhidden_card = Card 2\nmemory_card = E:\\saves\\My card\n");
         check(old.disc=="E:\\x.iso" && old.memory_card.empty(),"older keys are read and dropped");

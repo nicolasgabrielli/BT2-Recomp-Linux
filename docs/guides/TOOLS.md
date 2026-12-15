@@ -565,9 +565,9 @@ Each of these is also a player setting in the launcher.
 - **Window.** The window shows each picture through a swapchain (`gs/gpu/gpu_window_presenter.cpp`);
   `BT2_VIEWER_GDI=1` reads each picture back and draws it with GDI instead. The window enlarges a picture by less
   than twice with Lanczos-2 (`runtime/gs/gpu/native/shaders/present_scale.comp`); `BT2_SHARP_SCALING=0` uses a
-  plain bilinear stretch instead, to compare. `BT2_UPSCALING=fsr` starts with the setting "Upscaling: FSR 1"
+  plain bilinear stretch instead, to compare. The setting "Upscaling" starts at FSR 1
   (`runtime/gs/gpu/present_fsr.cpp`: a picture enlarged along an axis by up to four times goes through FSR 1's EASU and
-  RCAS); `BT2_FSR_SHARPNESS=<stops>` sets RCAS's sharpness (0 the most, default 0.2).
+  RCAS); `BT2_UPSCALING=sharp` starts with Lanczos-2 instead; `BT2_FSR_SHARPNESS=<stops>` sets RCAS's sharpness (0 the most, default 0.2).
   `bt2-gpu-gs-tests --scale <in.ppm> <out.ppm> <width> <height> [sharp|fsr]` fits a saved picture
   (`BT2_GPU_GS_SNAPSHOT`'s PPM) to another size as the window does, to compare the two. `BT2_VIEWER_FULLSCREEN=1` gives a test run the player's fullscreen
   layout. `BT2_VIEWER_CLOSE=1` closes the window at the end of the run instead of waiting.

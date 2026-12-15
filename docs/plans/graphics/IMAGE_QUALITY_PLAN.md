@@ -69,7 +69,7 @@ PCSX2's patch database has a 16:9 patch for BT2's PAL release (SLES-54164, by se
    1x equal to 2026-12-06's after all 1,000 flips, 60 fps check mode exact at 4x and 8x, the battle run unchanged. Cost
    at 8x: 14.5 to 17.2 ms a frame (the later depth-tested passes per sample).
 10. **FSR 1 in the window — built 2026-12-15** (the user asked for FSR among the techniques for a clearer picture; item 6's
-   plan). The setting "Upscaling" (Video tab; `upscaling = sharp | fsr`, `BT2_UPSCALING=fsr`): with FSR 1 a picture the
+   plan). The setting "Upscaling" (Video tab; `upscaling = sharp | fsr`, `BT2_UPSCALING=sharp`): with FSR 1 a picture the
    window enlarges along an axis by up to four times goes through AMD FidelityFX FSR 1, EASU (edge-adaptive upsampling)
    then RCAS (contrast-adaptive sharpening, 0.2 stops; `BT2_FSR_SHARPNESS`), compute passes in `present_fsr.cpp` with
    FSR's own headers as Granite carries them (MIT); an axis made smaller is made smaller first by Lanczos-2, as EASU only
@@ -78,7 +78,8 @@ PCSX2's patch database has a 16:9 patch for BT2's PAL release (SLES-54164, by se
    and down; a black and white edge enlarged twice rises without a step back and stays black and white beyond it), the
    CPU fight at 4x and 21:9 scaled both ways to 3,440 x 1,440 (`bt2-gpu-gs-tests --scale`; `work/frames/fsr/cmp-*.png`):
    the tree's leaves, the grass and the outlines crisper with FSR, no ringing. Cost: the window's picture 0.18 to 0.24
-   ms of GPU at 1,920 x 1,080 (the fallback display of that day). Sharp stays the default until the user has compared.
+   ms of GPU at 1,920 x 1,080 (the fallback display of that day). FSR 1 is the default since 2026-12-15 (the user's
+   decision after the comparison pictures; a settings file without the key gets it too, one that names `sharp` keeps it).
 11. **The effects shaded per sample — built 2026-12-15** (looking for what still showed game pixels at 4x). Two causes:
    - An aura's layers showed a faint grid of game pixels where paraLLEl-GS's own drawing of them (the native pass off,
      `BT2_NATIVE_PASSES=-glow`) was smooth: the native pass `glow` shaded every triangle once per game pixel. It now shades
