@@ -98,6 +98,7 @@ void GsRenderThread::whilePaused(const std::function<void()>& at_pause,const std
 }
 
 void GsRenderThread::pauseHere(std::unique_lock<std::mutex>& guard) {
+    const auto paused_from=std::chrono::steady_clock::now();
     const bool was_busy=busy_;
     busy_=true; // Drains wait until it goes on.
     const auto* at_pause=at_pause_;
@@ -110,6 +111,7 @@ void GsRenderThread::pauseHere(std::unique_lock<std::mutex>& guard) {
     changed_.notify_all();
     changed_.wait(guard,[this]{return at_pause_==nullptr;});
     paused_=false;busy_=was_busy;
+    totals_.paused+=std::chrono::duration<double>(std::chrono::steady_clock::now()-paused_from).count();
     changed_.notify_all();
 }
 

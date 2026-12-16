@@ -52,7 +52,8 @@ InBetweenFrames::~InBetweenFrames() {
     }
     if(started_) {
         const auto gs=mirror_.renderThreadTotals();
-        std::cerr<<"; its GS thread per frame: "<<gs.busy*1000/double(started_)<<" ms working, "<<gs.processor*1000/double(started_)<<" ms of processor time";
+        std::cerr<<"; its GS thread per frame: "<<gs.busy*1000/double(started_)<<" ms working, "<<gs.processor*1000/double(started_)<<" ms of processor time, "
+                 <<gs.paused*1000/double(started_)<<" ms paused for the device's frame changes";
     }
     std::cerr<<std::endl;
     if(timing_) {

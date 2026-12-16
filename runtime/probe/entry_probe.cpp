@@ -706,11 +706,13 @@ int main(int argc, char** argv) {
                 in_between_started = false;in_between.reset();
             };
             // The second renderer's queue (GpuGsBackend::initShared): beside the main one on the compute queue, or after it on
-            // the graphics queue with several pictures a frame below 8x, where the window's copies waited behind the compute
+            // the graphics queue with several pictures a frame below 4x, where the window's copies waited behind the compute
             // queue's work (4x at 240, 2026-12-05). At 8x (32 or 64 samples) the GPU is the limit and the two renderers'
             // work side by side gave 112 pictures a second against 96 at the setting 120, the window's copies waiting 2.9 ms
-            // against 8.2 (2026-12-15).
-            static const auto graphics_queue_for = [](unsigned pictures) {return pictures > 1 && gpu_mirror.superSampling() < 32;};
+            // against 8.2 (2026-12-15). At 4x too since 2026-12-16 (the setting 240, fullscreen: 159 a second against 137, the
+            // gaps between pictures 6.7 ms at the 90th percentile against 8.4); at 1x the graphics queue still did better
+            // (173 against 165).
+            static const auto graphics_queue_for = [](unsigned pictures) {return pictures > 1 && gpu_mirror.superSampling() < 16;};
             // Switched on at the start (BT2_SIXTY_FPS) or from the in-game menu while the game runs (player_session.h): the
             // second renderer starts from the main one's state at the next fight frame.
             static std::function<void(std::string_view)> start_sixty_fps;

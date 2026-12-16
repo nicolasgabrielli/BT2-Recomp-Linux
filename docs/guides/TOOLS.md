@@ -642,8 +642,8 @@ rate lowered": above 150 by as many pictures a frame as were missing, to 150 at 
 first as the frame comes, the others after its flip from the same recorded frame, each handed to the window at once and
 shown k/(n+1) of a frame after the flip's own picture. A picture that could not be ready by its time is left out (by the
 worker, or by the window when it would go out more than half an interval late). With 3 or 7 the second renderer works
-on the graphics queue below 8x (on the compute queue the window's copies waited behind its scanouts and fell behind),
-on the compute queue at 8x. The frame
+on the graphics queue below 4x (on the compute queue the window's copies waited behind its scanouts and fell behind),
+on the compute queue at 4x and 8x. The frame
 rate limit (`BT2_PICTURE_LIMIT`) caps the pictures a frame. The end-of-run line adds how many pictures came after the
 first of their frame and how many were left out (with the GPU busy, and of those with the main frame still on it), how
 many frames ended without room for one more before the next frame's own picture, and how many frames had 0 to 7 after
@@ -657,7 +657,7 @@ latency log's presents it needs no DXGI statistics, so it works on Linux.
 At the end of the run, a line reports how many in-between pictures were drawn and shown, the fight frames whose draw
 lists did not line up, how long the game's thread waited for the worker, and the worker's time per picture by step
 (taking the state, pairing and blending the lists, VIF1 and VU1, waiting for the second renderer, processor time),
-with the second renderer's own time per frame.
+with the second renderer's own time per frame (working, processor time, and paused for the device's frame changes).
 
 Variants and checks:
 
@@ -669,8 +669,9 @@ Variants and checks:
 - **`BT2_SIXTY_FPS_DISPLAY=<n>`** scans the in-between pictures out with the display registers of n flips back
   (default 1, checked).
 - **`BT2_IN_BETWEEN_GRAPHICS_QUEUE=1`** puts the second renderer back on the graphics queue, for comparisons. Without
-  it the second renderer works on the compute queue beside the main one, except with several pictures a frame below 8x
-  (the graphics queue then, as the window's copies waited behind the compute queue's work at 4x and 240).
+  it the second renderer works on the compute queue beside the main one, except with several pictures a frame below 4x
+  (the graphics queue then, as the window's copies waited behind the compute queue's work at 4x and 240 on 2026-12-05; at
+  4x the compute queue did better by 2026-12-16).
 - **`BT2_IN_BETWEEN_GIF_DUMP=<first flip>:<flips>:<file>`** records the in-between pictures' GS data in the same form
   as `BT2_GIF_DUMP`, so `gif_dump_draws.py` can list them. With a main dump of the same flips, the draws can be compared
   one by one (the newer frame at the same flip, the older one a flip before).

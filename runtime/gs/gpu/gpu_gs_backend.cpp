@@ -263,8 +263,11 @@ void GpuGsBackend::initShared(GpuGsBackend& primary,unsigned super_sampling,bool
     ParallelGS::GSOptions options;options.super_sampling=ParallelGS::SuperSampling(super_sampling);
     options.super_sampled_textures=superSampledTextures(super_sampling);
     options.dynamic_super_sampling=true; // setSuperSampling.
-    // GS memory as large as the primary's: the state copies (keepState, takeState) move it whole.
-    options.dynamic_super_sampling_limit=ParallelGS::SuperSampling(primary.state_->gs.get_super_sampling_capacity());
+    // GS memory as large as the primary's: the state copies (keepState, takeState) move it whole. With fewer samples than
+    // the primary's (lighter in-between pictures) only its own slices are taken (takeState), so it is made for those: at
+    // 16 beside a primary made for 64, 384 MB less.
+    const unsigned capacity=primary.state_->gs.get_super_sampling_capacity();
+    options.dynamic_super_sampling_limit=ParallelGS::SuperSampling(super_sampling>=4 && super_sampling<capacity?super_sampling:capacity);
     // Its work on the async compute queue runs beside the main renderer's on the graphics queue instead of after
     // it (docs/plans/ee/PERFORMANCE_PLAN.md, item 4d); its scanouts stay on the graphics queue.
     // BT2_IN_BETWEEN_GRAPHICS_QUEUE=1 keeps it on the graphics queue (for comparisons). The native pass "fighters"
@@ -272,8 +275,8 @@ void GpuGsBackend::initShared(GpuGsBackend& primary,unsigned super_sampling,bool
     // With 120 or 240 pictures a second (`graphics_queue`) it stays on the graphics queue: its scanouts there wait for its
     // work on the compute queue, and with several pictures a frame the window's copies queued behind such a wait for
     // 7 ms each (a picture every 8.3 ms: the window fell behind and caught up in bursts); on one queue they waited under
-    // 2 ms and every picture went out on time (the developer's RX 9070 XT, 2026-12-05). The probe asks for it below 8x
-    // only (graphics_queue_for in probe/entry_probe.cpp).
+    // 2 ms and every picture went out on time (the developer's RX 9070 XT, 2026-12-05). The probe asks for it below 4x
+    // only (graphics_queue_for in probe/entry_probe.cpp; at 4x the compute queue did better by 2026-12-16).
     options.compute_queue=!graphics_queue && !std::getenv("BT2_IN_BETWEEN_GRAPHICS_QUEUE") && !nativePassEnabled("fighters");
     if(options.compute_queue)state->queue=Vulkan::CommandBuffer::Type::AsyncCompute;
     if(!state->gs.init(state->device.get(),options))throw std::runtime_error("GPU GS: paraLLEl-GS initialization failed (second renderer)");

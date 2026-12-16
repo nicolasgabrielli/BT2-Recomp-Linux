@@ -3,7 +3,10 @@ does not keep, go back to it after their render pass. Before, only power-of-two 
 texture of a long-term kind was dropped to Granite: in a fight at 8x each picture made the frame buffers it samples as
 textures (512 x 448 x 33 layers, 30 MB each) and its small effect textures again, about 77 GB of new images over 1,000
 flips, and the video memory in use rose to 75% in heavy stretches, lowering the battle frame rate
-(docs/plans/graphics/SMOOTH_EVERYWHERE_PLAN.md, 2026-12-16).
+(docs/plans/graphics/SMOOTH_EVERYWHERE_PLAN.md, 2026-12-16). A render pass the caller takes (native_render_pass: drawn
+natively, or left out while a second renderer follows frames without drawing them) sends its recycled images back too
+(recycle_pending_images): only flush_rendering did, so such a renderer kept them all and made every texture again, and a
+headless fight at 8x filled the device's memory (51 GB tracked) in seconds.
 
 --- a/gs/gs_renderer.hpp
 +++ b/gs/gs_renderer.hpp
@@ -15,7 +18,17 @@ flips, and the video memory in use rose to 75% in heavy stretches, lowering the 
  #include <future>
  #include <atomic>
  #include <condition_variable>
-@@ -602,6 +603,9 @@
+@@ -286,6 +287,9 @@
+ 	// Computing swizzling layouts and stuff is quite complicated and slow.
+ 	// It's not just about memory allocation.
+ 	void recycle_image_handle(Vulkan::ImageHandle image);
++	// BT2 Recomp patch: the images recycled so far go back to the slab now, as at the end of flush_rendering, for a render
++	// pass the caller drew itself or left out (GSInterface::native_render_pass), which flush_rendering never sees.
++	void recycle_pending_images();
+ 	// Uploads to CLUT cache and texture cache. Only reads VRAM.
+ 	void flush_cache_upload();
+ 
+@@ -602,6 +606,9 @@
  	// Small slab allocator basically.
  	std::vector<Vulkan::ImageHandle> recycled_image_pool[7][11][11];
  	std::vector<Vulkan::ImageHandle> super_sampled_recycled_image_pool[11][11];
@@ -80,7 +93,16 @@ flips, and the video memory in use rose to 75% in heavy stretches, lowering the 
  	uint32_t W = Util::floor_log2(width);
  	uint32_t H = Util::floor_log2(height);
  	auto &pool = samples > 1 ? super_sampled_recycled_image_pool[H][W] : recycled_image_pool[levels - 1][H][W];
-@@ -3511,6 +3530,14 @@
+@@ -3507,10 +3526,23 @@
+ 	return res;
+ }
+ 
++void GSRenderer::recycle_pending_images()
++{
++	move_image_handles_to_slab();
++}
++
+ void GSRenderer::move_image_handles_to_slab()
  {
  	for (auto &handle : recycled_image_handles)
  	{
@@ -95,7 +117,7 @@ flips, and the video memory in use rose to 75% in heavy stretches, lowering the 
  		uint32_t W = Util::floor_log2(handle->get_width());
  		uint32_t H = Util::floor_log2(handle->get_height());
  		uint32_t levels = handle->get_create_info().levels;
-@@ -3555,6 +3582,7 @@
+@@ -3555,6 +3587,7 @@
  		for (auto &w : h)
  			w.clear();
  
@@ -105,7 +127,21 @@ flips, and the video memory in use rose to 75% in heavy stretches, lowering the 
  
 --- a/gs/gs_interface.cpp
 +++ b/gs/gs_interface.cpp
-@@ -1828,6 +1828,12 @@
+@@ -334,6 +334,13 @@
+ 			// have been cached properly.
+ 			promote_render_pass_to_backbuffer(rp);
+ 		}
++		else
++		{
++			// BT2 Recomp patch: its textures' images go back to the slab as flush_rendering's do. Without this a renderer
++			// whose passes were all taken (a second renderer following frames without drawing them) kept every recycled
++			// image in a list and made each texture again: a headless fight at 8x filled the device's memory in a second.
++			renderer.recycle_pending_images();
++		}
+ 
+ 		TRACE_HEADER("FLUSH RENDER", rp);
+ 	}
+@@ -1828,6 +1835,12 @@
  						renderer.promote_cached_texture_upload_cpu(state_tracker.tex.page_rects[0]);
  					}
  				}

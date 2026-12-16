@@ -395,3 +395,37 @@ default, offered above 4x with a battle frame rate above 30 (`Settings::lighter_
 fullscreen: on at the start, off at flip 700 and on at 900, the log saying 16, 32 and 16 samples, the rate 150 and 120,
 then 90, then 120 to 150. Menu and settings tests.
 
+## 2026-12-16: the issues fixed, resources used better
+
+The user: "fix all the issues, keep optimizing, use the resources better, less memory, several cores".
+1. **The headless memory growth, found and fixed** (`tools/graphics/gpu/parallel_gs_texture_recycling.patch`): paraLLEl-GS
+   sends the images of a render pass's textures back to its slab only at the end of `flush_rendering`; a render pass the
+   project's hook takes (`native_render_pass`: drawn natively, or left out while the second renderer follows a frame
+   without drawing it, `skipDrawing`) never got there, so its recycled images waited in a list for the next drawn pass,
+   and a renderer that drew nothing for a while (the governor skipping pictures, frames only followed) kept them all and
+   made every texture again: per flip about 400 MB of new textures on the second renderer, 12 GB in 31 flips of a
+   headless fight at 8x (found by counting paraLLEl-GS's image creations per kind and renderer). Such a pass now sends
+   them back too (`GSRenderer::recycle_pending_images`). Headless at 8x the runs end at 4.8 to 6 GB (were killed above
+   14). In play it also took allocation churn off the GPU: 8x with lighter in-between pictures at 240 went from 127 to
+   139 pictures a second to 151 to 153 (three runs), 150 held through the whole fight with 180 in light stretches.
+2. **The second renderer on the compute queue at 4x as well** (`graphics_queue_for`): at 4x and 240, 159 a second against
+   137 on the graphics queue, the gaps between pictures 6.7 ms at the 90th percentile against 8.4; at 1x the graphics
+   queue still does better (173 against 165), so it stays there below 4x.
+3. **Less memory for lighter in-between pictures**: the second renderer's GS memory is made for its own samples when they
+   are fewer than the primary's (takeState moves only those slices): 128 MB less beside a primary made for 32, 384 MB
+   beside 64. Peak use at 8x with lighter in-between pictures: 5.65 GB of 16 (5.9 before).
+4. **The GS threads' pauses measured** (`GsRenderThread::Totals::paused`, in the end-of-run line): the second renderer's
+   GS thread stands still about 1.2 ms a frame for the device's frame changes at 8x and 240, not a bound.
+5. **The 4x in-between pictures' steps: not fixable with 16 samples.** Tried on the saved frames: bilinear across, pairs of
+   sample columns or 2 x 2 averaged before FSR: steps remain or the picture blurs. 16 samples are 2,560 across for a
+   3,440-wide screen (a sample 1.34 pixels wide); 8 across and 2 down would smooth near-vertical edges and step the
+   near-horizontal ones. Left as it is: the setting says its edges are less smooth.
+6. **The slowdown after the PC's restart:** the GPU runs at 2.4 to 3.2 GHz through a fight at 8x (151 W on average under
+   LACT's 275 W cap, 71 to 76% busy): not throttled. The same code measured after the fixes is above the pre-restart
+   numbers at 4x (159 against 152); full 8x at 240 gives 107 (117 then).
+7. **Several cores:** the measurements show the GPU and the pictures' order on it as the bound, not the processor (the
+   overlap of the in-between thread and its GS thread was tried and dropped the same day); no change.
+
+Measured fullscreen at 3,440 x 1,440, VSync off (the scripted CPU fight), after the fixes: 8x with lighter in-between
+pictures at 240: 151 to 153; at 120: 120 through the fight; 4x at 240: 159; full 8x at 240: 107; 1x at 240: 173.
+

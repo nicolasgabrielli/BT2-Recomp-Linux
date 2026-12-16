@@ -71,6 +71,11 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-16 (evening): a memory leak fixed; 8x holds 150.** The renderer kept the images of textures it no longer
+  needed whenever it skipped drawing, and made them again, filling the graphics card's memory in test runs and costing
+  time in play. With it fixed, 8x with "Lighter in-between pictures" holds 150 pictures a second through a whole fight
+  (151 to 153 on average at the setting 240, VSync off), and 4x reaches 159 (the second renderer now works beside the main
+  one at 4x too) ([smooth motion plan](plans/graphics/SMOOTH_EVERYWHERE_PLAN.md), "the issues fixed").
 - **2026-12-16 (later): 8x at 150 with lighter in-between pictures.** A new setting, "Lighter in-between pictures"
   (Video, off by default), draws the pictures between the game's frames with 4x's samples while the game's own frames
   keep 8x's: a fight held 150 pictures a second up to its heavy stretch and 120 there (139 on average against 105), and

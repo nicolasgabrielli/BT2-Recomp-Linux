@@ -4,6 +4,13 @@ Updated: 2026-12-16. Finished work: [December history](2026-12.md).
 
 ## State
 
+Open (2026-12-16, evening, the user: "fix all the issues, keep optimizing"): the headless memory growth fixed
+(`parallel_gs_texture_recycling.patch`: a pass taken by the native hook returns its recycled texture images to the slab,
+`recycle_pending_images`); 8x with lighter in-between pictures at 240: 151 to 153 a second (127 to 139 before), 150 through
+the fight; 4x on the compute queue: 159 (137); a lighter second renderer's GS memory sized for its samples; the GS
+threads' pauses counted. Not changed, with evidence (smooth motion plan, "the issues fixed"): the 4x pictures' steps,
+several cores, the post-restart slowdown. Next: the package rebuilt for the user's try.
+
 Open (2026-12-16, later, the user: "yes, try it", then "yes, add it"): the setting "Lighter in-between pictures"
 (Video, off by default): in-between pictures with 16 samples beside 8x's 32 (`GpuGsBackend::takeState` across sample
 counts, `sample_planes.h`, GPU unit test; `Settings::lighter_in_between`, `BT2_IN_BETWEEN_SAMPLES=16`). Fullscreen at 240:
