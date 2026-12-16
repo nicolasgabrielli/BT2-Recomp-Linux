@@ -1,8 +1,20 @@
 # Resume handoff
 
-Updated: 2026-12-15. Finished work: [December history](2026-12.md).
+Updated: 2026-12-16. Finished work: [December history](2026-12.md).
 
 ## State
+
+Open (2026-12-16, the user: "keep going with that until it reaches 240 at least"): 8x at 120 now holds 120 from a fight's
+start to its heavy stretch and 90 there (109 a second on average, was 80 to 95): textures recycled at any size (memory in
+use about 30% instead of up to 75%), the governor counting the pictures that reach the window, `ink-darken` and
+`far-ids-off`, cheaper `ink-band` and `ink-edges` ([smooth motion plan](../plans/graphics/SMOOTH_EVERYWHERE_PLAN.md),
+2026-12-16). At the setting 240: 8x 120 to 150 (117 on average), 4x 150 to 180 (152). 240 not reached: at 8x the GPU
+(about 6.8 ms a picture with the state copy and the window), at 4x the second renderer's GS thread (3.8 ms of processor
+time a picture) and the GPU's many small dispatches. The user's display refreshes at 175 Hz (150 a second at most with
+VSync on). Not yet seen by the user; their settings file still says `super_sampling = 64` ("8x, smoother edges": one
+in-between picture at most). Next, ranked: the second renderer's work over two GS threads (two second renderers taking
+turns), the glow pass's coverage and blending (heavy stretches), dead render passes left out on the second renderer only
+(about 0.4 ms a picture), the state taken only where the picture before wrote, small dispatches batched.
 
 Open (2026-12-15, night, the user: "keep optimizing until it reaches 120 fps"): at 8x (32 samples) the battle frame rate
 now follows the setting: 120 in a fight's calm stretches, 90 or 60 in heavy ones, 80 a second on average over the

@@ -86,37 +86,72 @@ void main()
 			uint h = ct16_half(pass.edges, pass.edges_width, uvec2(n));
 			quiet = half_at(h + plane16) != 0xFFFFu && (half_at(h) & 0x7FFFu) == 0u;
 		}
-	uint v[64];
-	bool differ = false;
-	for (uint s = 0u; s < pass.samples; s++)
+	if (quiet)
 	{
+		// Every sample's alpha 0, its colour kept: the colours' resolved values stand, the alpha's is 0; a pixel whose
+		// samples then all end alike is single-sampled.
+		if (!sampled)
+		{
+			words[i] &= 0xFFFFFFu;
+			words[i + pass.plane] = 0u;
+			return;
+		}
+		uint first = words[i + 2u * pass.plane] & 0xFFFFFFu;
+		bool differ = false;
+		for (uint s = 0u; s < pass.samples; s++)
+		{
+			uint at = i + (s + 2u) * pass.plane;
+			uint v = words[at];
+			if ((v >> 24u) != 0u)
+				words[at] = v & 0xFFFFFFu;
+			differ = differ || (v & 0xFFFFFFu) != first;
+		}
+		if (!differ)
+		{
+			words[i] = first;
+			words[i + pass.plane] = 0u;
+			return;
+		}
+		words[i] &= 0xFFFFFFu;
+		return;
+	}
+	// Each sample, in bit-reversed order: the renderer's resolve (sums of samples a half, a quarter ... of the samples
+	// apart, as sample 0 sees them) taken from a stack.
+	uint levels = findLSB(pass.samples);
+	uint first = 0u;
+	bool differ = false;
+	vec4 stack[7];
+	for (uint k = 0u; k < pass.samples; k++)
+	{
+		uint s = bitfieldReverse(k) >> (32u - levels);
 		ivec2 q = ivec2(p * side + grid_position(s, pass.samples));
 		uint weight = 0u;
-		if (!quiet)
-			for (int dy = -1; dy <= 1; dy++)
-				for (int dx = -1; dx <= 1; dx++)
-					weight += edge(q + ivec2(dx, dy), side) << uint(2 - abs(dx) - abs(dy));
+		for (int dy = -1; dy <= 1; dy++)
+			for (int dx = -1; dx <= 1; dx++)
+				weight += edge(q + ivec2(dx, dy), side) << uint(2 - abs(dx) - abs(dy));
 		uint alpha = (pass.strength * weight + 8u) / 16u;
-		uint colour = sampled ? words[i + (s + 2u) * pass.plane] : words[i];
-		v[s] = (colour & 0xFFFFFFu) | (alpha << 24u);
-		differ = differ || v[s] != v[0];
+		uint at = i + (s + 2u) * pass.plane;
+		uint colour = sampled ? words[at] : words[i];
+		uint v = (colour & 0xFFFFFFu) | (alpha << 24u);
+		words[at] = v;
+		if (k == 0u)
+			first = v;
+		differ = differ || v != first;
+		vec4 node = unpackUnorm4x8(v);
+		uint level = 0u;
+		while (((k >> level) & 1u) != 0u)
+		{
+			node = stack[level] + node;
+			level++;
+		}
+		stack[level] = node;
 	}
 	if (!differ)
 	{
-		words[i] = v[0];
+		words[i] = first;
 		words[i + pass.plane] = 0u;
 		return;
 	}
-	vec4 sum[64];
-	for (uint s = 0u; s < pass.samples; s++)
-	{
-		words[i + (s + 2u) * pass.plane] = v[s];
-		sum[s] = unpackUnorm4x8(v[s]);
-	}
-	// The renderer's resolve: sums of samples a half, a quarter ... of the samples apart, as sample 0 sees them.
-	for (uint stride = pass.samples >> 1u; stride >= 1u; stride >>= 1u)
-		for (uint s = 0u; s < stride; s++)
-			sum[s] = sum[s] + sum[s + stride];
-	words[i] = packUnorm4x8(sum[0] / float(pass.samples));
+	words[i] = packUnorm4x8(stack[levels] / float(pass.samples));
 	words[i + pass.plane] = ~0u;
 }

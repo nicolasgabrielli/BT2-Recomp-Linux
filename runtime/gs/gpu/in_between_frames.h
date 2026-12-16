@@ -120,6 +120,9 @@ public:
     unsigned drawn=0,unpaired=0,not_fights=0,camera_cuts=0,scene_changes=0,late=0; // late: counted by the caller.
     unsigned skipped=0; // Fight frames whose picture was skipped (skipNextPicture).
     std::atomic<unsigned> shown{0}; // Counted by whoever shows them (the caller, or on_picture on the thread).
+    // The in-between pictures due (with on_picture): the first as it is drawn, then the frame's others as they are started,
+    // for the battle frame rate's governor to compare with those shown.
+    std::atomic<unsigned> due{0};
     // Called on the thread as soon as a fight's in-between picture is drawn, to show it from there: its job id, its place
     // t between the job's two frames (0 the older frame's picture, 1 the newer's) and the closest step between two.
     std::function<void(std::uint64_t job,double t,double step)> on_picture;

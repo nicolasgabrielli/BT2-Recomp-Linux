@@ -53,6 +53,8 @@ Vulkan::Program* nativeComputeProgram(Vulkan::Device& device,std::span<const std
 // The passes (one file each).
 bool alphaFillDraw(const ParallelGS::RegisterState& registers); // alpha_fill.cpp
 bool alphaFill(const NativeRenderPass& pass,NativeContext& context);
+bool inkDarkenDraw(const ParallelGS::RegisterState& registers); // ink_darken.cpp
+bool inkDarken(const NativeRenderPass& pass,NativeContext& context);
 bool inkEdgesDraw(const ParallelGS::RegisterState& registers); // ink_edges.cpp
 bool inkEdges(const NativeRenderPass& pass,NativeContext& context);
 bool glowDraw(const ParallelGS::RegisterState& registers); // glow.cpp
@@ -75,5 +77,7 @@ bool underwaterDraw(const ParallelGS::RegisterState& registers); // underwater.c
 bool underwater(const NativeRenderPass& pass,NativeContext& context);
 bool dofBlendDraw(const ParallelGS::RegisterState& registers); // blends_left_out.cpp
 bool distanceBlurOff(const NativeRenderPass& pass,NativeContext& context);
+bool farIdsDraw(const ParallelGS::RegisterState& registers);
+bool farIdsOff(const NativeRenderPass& pass,NativeContext& context);
 // Follows which buffers hold alpha 0 (NativeContext::zero_alpha) through a render pass drawn as the GS would.
 void followAlpha(const NativeRenderPass& pass,NativeContext& context);

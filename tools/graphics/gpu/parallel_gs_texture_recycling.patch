@@ -1,0 +1,120 @@
+BT2 Recomp patch: texture images of any size go back to the image slab, and super-sampled textures, which the page tracker
+does not keep, go back to it after their render pass. Before, only power-of-two sizes were recycled and a super-sampled
+texture of a long-term kind was dropped to Granite: in a fight at 8x each picture made the frame buffers it samples as
+textures (512 x 448 x 33 layers, 30 MB each) and its small effect textures again, about 77 GB of new images over 1,000
+flips, and the video memory in use rose to 75% in heavy stretches, lowering the battle frame rate
+(docs/plans/graphics/SMOOTH_EVERYWHERE_PLAN.md, 2026-12-16).
+
+--- a/gs/gs_renderer.hpp
++++ b/gs/gs_renderer.hpp
+@@ -13,6 +13,7 @@
+ #include "shaders/data_structures.h"
+ #include "shaders/slangmosh_iface.hpp"
+ #include <queue>
++#include <unordered_map>
+ #include <future>
+ #include <atomic>
+ #include <condition_variable>
+@@ -602,6 +603,9 @@
+ 	// Small slab allocator basically.
+ 	std::vector<Vulkan::ImageHandle> recycled_image_pool[7][11][11];
+ 	std::vector<Vulkan::ImageHandle> super_sampled_recycled_image_pool[11][11];
++	// BT2 Recomp patch: textures of other sizes (up to 1024 x 1024: the frame buffers sampled as textures, as large as
++	// the frame) by size, levels and layers, so a picture's textures reuse the last picture's images.
++	std::unordered_map<uint64_t, std::vector<Vulkan::ImageHandle>> other_recycled_image_pool;
+ 	void move_image_handles_to_slab();
+ 	Vulkan::ImageHandle pull_image_handle_from_slab(uint32_t width, uint32_t height, uint32_t levels, uint32_t samples);
+ 	VkDeviceSize total_image_slab_size = 0;
+--- a/gs/gs_renderer.cpp
++++ b/gs/gs_renderer.cpp
+@@ -1357,13 +1357,19 @@
+ {
+ 	// Have to defer this until render pass is flushed, since an invalidate doesn't mean the texture is
+ 	// immune from reuse.
+-	if (Util::is_pow2(image->get_width()) && Util::is_pow2(image->get_height()) &&
+-	    image->get_width() <= 1024 && image->get_height() <= 1024)
++	// BT2 Recomp patch: any size up to 1024 x 1024 (other_recycled_image_pool).
++	if (image->get_width() <= 1024 && image->get_height() <= 1024 && image->get_create_info().levels <= 7)
+ 	{
+ 		recycled_image_handles.push_back(std::move(image));
+ 	}
+ }
+ 
++// BT2 Recomp patch: other_recycled_image_pool's key.
++static uint64_t other_slab_key(uint32_t width, uint32_t height, uint32_t levels, uint32_t layers)
++{
++	return uint64_t(width) | (uint64_t(height) << 16) | (uint64_t(levels) << 32) | (uint64_t(layers) << 40);
++}
++
+ Vulkan::ImageHandle GSRenderer::copy_cached_texture(const Vulkan::Image &img, const VkRect2D &rect)
+ {
+ 	ensure_command_buffer(direct_cmd, work_queue);
+@@ -3485,8 +3491,7 @@
+ 	uint32_t width, uint32_t height,
+ 	uint32_t levels, uint32_t samples)
+ {
+-	if (!Util::is_pow2(width) || !Util::is_pow2(height) || levels > 7 ||
+-	    width > 1024 || height > 1024 || width == 0 || height == 0)
++	if (levels > 7 || width > 1024 || height > 1024 || width == 0 || height == 0)
+ 	{
+ 		return {};
+ 	}
+@@ -3494,6 +3499,20 @@
+ 	assert(levels == 1 || samples == 1);
+ 	assert(levels > 0);
+ 
++	// BT2 Recomp patch: other sizes by size, levels and layers.
++	if (!Util::is_pow2(width) || !Util::is_pow2(height))
++	{
++		auto itr = other_recycled_image_pool.find(other_slab_key(width, height, levels, samples > 1 ? samples + 1 : 1));
++		if (itr == other_recycled_image_pool.end() || itr->second.empty())
++			return {};
++		auto res = std::move(itr->second.back());
++		itr->second.pop_back();
++		const VkDeviceSize size = VkDeviceSize(width) * height * sizeof(uint32_t) * res->get_create_info().layers;
++		assert(total_image_slab_size >= size);
++		total_image_slab_size -= size;
++		return res;
++	}
++
+ 	uint32_t W = Util::floor_log2(width);
+ 	uint32_t H = Util::floor_log2(height);
+ 	auto &pool = samples > 1 ? super_sampled_recycled_image_pool[H][W] : recycled_image_pool[levels - 1][H][W];
+@@ -3511,6 +3530,14 @@
+ {
+ 	for (auto &handle : recycled_image_handles)
+ 	{
++		// BT2 Recomp patch: other sizes by size, levels and layers.
++		if (!Util::is_pow2(handle->get_width()) || !Util::is_pow2(handle->get_height()))
++		{
++			const auto &info = handle->get_create_info();
++			total_image_slab_size += VkDeviceSize(info.width) * info.height * sizeof(uint32_t) * info.layers;
++			other_recycled_image_pool[other_slab_key(info.width, info.height, info.levels, info.layers)].push_back(std::move(handle));
++			continue;
++		}
+ 		uint32_t W = Util::floor_log2(handle->get_width());
+ 		uint32_t H = Util::floor_log2(handle->get_height());
+ 		uint32_t levels = handle->get_create_info().levels;
+@@ -3555,6 +3582,7 @@
+ 		for (auto &w : h)
+ 			w.clear();
+ 
++	other_recycled_image_pool.clear();
+ 	total_image_slab_size = 0;
+ }
+ 
+--- a/gs/gs_interface.cpp
++++ b/gs/gs_interface.cpp
+@@ -1828,6 +1828,12 @@
+ 						renderer.promote_cached_texture_upload_cpu(state_tracker.tex.page_rects[0]);
+ 					}
+ 				}
++				else
++				{
++					// BT2 Recomp patch: a super-sampled texture is not kept by the page tracker, so it lives only in this
++					// render pass: its image goes back to the slab after it, as a short-term texture's does.
++					recycle_image_handle(image);
++				}
+ 			}
+ 			else
+ 			{

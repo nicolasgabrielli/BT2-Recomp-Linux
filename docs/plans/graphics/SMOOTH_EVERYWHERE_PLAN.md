@@ -272,3 +272,56 @@ each picture before Lanczos-2.
 
 Checked: 60 fps check mode exact at 32 samples with the scanout four times down and at 16 (flips 699/700 and
 1,899/1,900); GPU unit tests; GS memory hashes as above; the patch series applies cleanly and its shader headers match.
+
+## 2026-12-16: toward 240 pictures a second
+
+The user: "keep going with that until it reaches 240 at least" (after 8x reached 120 in calm stretches). The user's
+display refreshes at 175 Hz, so with VSync on it shows at most 150 a second in fights (four in-between pictures a
+frame); 240 needs VSync off. At 30 game frames a second 240 is eight pictures a frame, about 4.2 ms each for everything.
+
+Found and done:
+1. **Texture images recycled at any size** (`tools/graphics/gpu/parallel_gs_texture_recycling.patch`): paraLLEl-GS put
+   only power-of-two textures back in its image slab and dropped super-sampled textures of a long-term kind to Granite.
+   Logged over 1,000 flips of the fight at 8x: about 400 textures a frame, of which the frame buffers sampled as
+   textures (512 x 448 x 33 layers, 30 MB each, about 2 a picture) and the small effect textures (64 x 64 and
+   128 x 128 x 33) were made again every time, about 77 GB of new images in all. With them recycled the video memory in
+   use stays at 26 to 31% of the budget through the fight (it rose to 75% in the heavy stretch).
+2. **The governor counts the pictures that reach the screen** (`sixty_fps::missed` in `probe/entry_probe.cpp`,
+   `InBetweenFrames::due`): a GPU without room leaves in-between pictures out instead of falling behind, so the frame
+   rate sat at 60 with the setting at 120 while the governor saw the GPU on time. Over the last 32 flips, 8 pictures
+   that did not reach the window (due less shown, less those the window left out or replaced) lower the rate a step;
+   two or fewer allow a step up. Before, the memory rule had stepped down by chance in those stretches.
+3. **The native pass `ink-darken`** (`runtime/gs/gpu/native/ink_darken.cpp`): the outline's darkening (32 flat sprites,
+   Cd - Cs x Ad), blended per sample as the renderer blends it, resolved in the renderer's order from a stack (an array
+   of a pixel's 32 sums costs registers). 0.415 to 0.06 ms a picture at 8x; GS memory equal after each of 1,500 flips at
+   1x and 32 samples; a GPU unit test at 1x, 16 and 32 samples.
+4. **The native pass `far-ids-off`** (`blends_left_out.cpp`): the ids the game writes into the depth buffer's top byte at
+   the far plane (0.68 ms a picture at 8x) are read only by the distance blur's weights and the tint by depth before the
+   outline's ids overwrite that byte; with both off the pass is left out. GS memory equal at 32 samples (1,500 flips)
+   and at 1x but flips 451 and 452, where the renderer, drawing it, split the tint's render pass so that `depth-tint-off`
+   missed it and the tint was drawn although off. A native pass drawing it per sample was tried first: equal while
+   nothing read the byte, not with the tint drawn (the cause not found), so it was dropped.
+5. **`ink-band` and `ink-edges` without arrays of every sample**: a pixel without an edge nearby only clears its alpha
+   (most of the frame); the others resolve from the stack. `ink-band` 0.475 to 0.234 ms, `ink-edges` 0.29 to 0.256;
+   GS memory unchanged (1,500 flips at 32). The same stack in `glow` changed nothing measurable (0.62 ms): its cost is
+   its per-sample coverage and blending over many layers.
+
+GPU time of a fight frame at 32 samples (headless, 1,500 flips, the user's effects): 6.48 ms to 5.93.
+
+Results, fullscreen on the user's display, the scripted CPU fight (1,150 flips), VSync off:
+- 8x at 120: 109 pictures a second on average (84 and 95 in the runs before these changes), 120 held from the fight's
+  start to its heavy stretch near flip 920, 90 there.
+- 8x at 240 (frame limit 240): 117 a second on average; the governor settles at 120, 150 in light stretches.
+- 4x at 240: 152 a second on average, 150 held, 180 in light stretches.
+
+Why 240 is not reached: at 8x an in-between picture costs about 5.9 ms of the renderer's GPU time plus 0.48 ms for the
+state it takes (`takeState`, 136 MB) and 0.43 ms for the window: eight a frame are about 54 ms of GPU work for a 33.4 ms
+frame. At 4x (3.3 + 0.26 + 0.15 ms) eight would fit on paper (about 30 ms), but the GPU shows about 80% busy at 150 a
+second: much of its time is many small dispatches and barriers (about 30 palette updates, 60 texture uploads and 25
+copies a picture). And the second renderer's GS thread spends about 3.8 ms of processor time a picture (16 ms a frame
+at 150): at 240 it would need about 27 ms of every 33.4. What 240 needs, beyond this pass: the second renderer's work
+split over two GS threads (two second renderers taking turns, or the GS thread's work per picture cut), the small
+dispatches batched, and with 8x a renderer that shades a sample for much less. Next, ranked: the glow pass's coverage and
+blending (the heavy stretches), dead render passes left out on the second renderer only (the glare's reduction chain
+and the depth of field's copies are drawn for every picture though nothing on screen reads them: about 0.4 ms a picture),
+the state taken for the pictures after the first only where the picture before wrote.

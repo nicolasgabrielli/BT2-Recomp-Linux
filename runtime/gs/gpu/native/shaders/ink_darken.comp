@@ -1,0 +1,112 @@
+#version 450
+// Native pass "ink-darken" (runtime/gs/gpu/native/ink_darken.cpp): flat sprites blended into a PSMCT32 frame over a
+// rectangle, as the GS blends them, per sample: ((A - B) x C >> 7) + D per colour, clamped or wrapped, the source's
+// alpha (and FBA), FBMSK. BT2's fights darken the frame so by the outline's band in its alpha (Cd - Cs x Ad). GS memory
+// as paraLLEl-GS holds it: per 32-bit word the resolved value, the super-sample reference one plane on, sample s at plane
+// s + 2; a pixel keeps samples only where they differ and is resolved as the renderer resolves them (the sum of its
+// samples in the renderer's order, a half, a quarter ... of the samples apart, from a stack in bit-reversed order: the
+// arrays of 64 values the other passes keep cost registers).
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, std430) buffer GSMemory { uint words[]; };
+
+layout(push_constant) uniform Pass
+{
+	uvec2 origin;      // The rectangle's first pixel.
+	uvec2 size;        // Its size in pixels.
+	uint block;        // The frame's base pointer in 64-word blocks.
+	uint width;        // Its width in 64-pixel units.
+	uint plane;        // Words per plane of GS memory.
+	uint samples;      // The pass's samples per pixel (1, or a power of two up to 64).
+	uint reference;    // Non-zero: GS memory has super-sample planes.
+	uint colour;       // The sprites' RGBA.
+	uint blend;        // A, B, C, D (2 bits each from bit 0), bit 8: blending on, bit 9: clamped, bit 10: FBA.
+	uint fix;          // ALPHA's FIX.
+	uint mask;         // FBMSK.
+} pass;
+
+uint ct32_word(uvec2 p)
+{
+	uint bx = (p.x & 63u) >> 3u, by = (p.y & 31u) >> 3u;
+	uint block = (bx & 1u) | ((by & 1u) << 1u) | ((bx & 2u) << 1u) | ((by & 2u) << 2u) | ((bx & 4u) << 2u);
+	uint px = p.x & 7u, py = p.y & 7u;
+	uint pixel = (px & 1u) | ((py & 1u) << 1u) | ((px & 6u) << 1u) | ((py & 6u) << 3u);
+	return (pass.block * 64u + ((p.y >> 5u) * pass.width + (p.x >> 6u)) * 2048u + block * 64u + pixel) & 0xFFFFFu;
+}
+
+ivec3 rgb(uint v) { return ivec3(v & 0xFFu, (v >> 8u) & 0xFFu, (v >> 16u) & 0xFFu); }
+
+ivec3 pick(uint mode, ivec3 source, ivec3 dest)
+{
+	return mode == 0u ? source : (mode == 1u ? dest : ivec3(0));
+}
+
+// The word the GS writes over `dest`.
+uint blended(uint dest)
+{
+	ivec3 cs = rgb(pass.colour), cd = rgb(dest);
+	ivec3 c = cs;
+	if ((pass.blend & 0x100u) != 0u)
+	{
+		uint cmode = (pass.blend >> 4u) & 3u;
+		int factor = cmode == 0u ? int(pass.colour >> 24u) : (cmode == 1u ? int(dest >> 24u) : int(pass.fix));
+		ivec3 a = pick(pass.blend & 3u, cs, cd), b = pick((pass.blend >> 2u) & 3u, cs, cd), d = pick((pass.blend >> 6u) & 3u, cs, cd);
+		c = (((a - b) * factor) >> 7) + d;
+	}
+	c = (pass.blend & 0x200u) != 0u ? clamp(c, ivec3(0), ivec3(255)) : (c & ivec3(255));
+	uint v = uint(c.r) | (uint(c.g) << 8u) | (uint(c.b) << 16u) | (pass.colour & 0xFF000000u);
+	if ((pass.blend & 0x400u) != 0u)
+		v |= 0x80000000u;
+	return (v & ~pass.mask) | (dest & pass.mask);
+}
+
+void main()
+{
+	if (any(greaterThanEqual(gl_GlobalInvocationID.xy, pass.size)))
+		return;
+	uint i = ct32_word(pass.origin + gl_GlobalInvocationID.xy);
+	bool reference = pass.reference != 0u && pass.samples > 1u;
+	// The renderer reads a pixel's samples only where the reference has every bit set; otherwise every sample is the
+	// resolved word, they all end alike and the pixel is single-sampled.
+	if (!reference || words[i + pass.plane] != ~0u)
+	{
+		uint v = blended(words[i]);
+		if (v != words[i])
+			words[i] = v;
+		if (pass.reference != 0u && words[i + pass.plane] != 0u)
+			words[i + pass.plane] = 0u;
+		return;
+	}
+	uint levels = findLSB(pass.samples);
+	uint first = 0u;
+	bool differ = false;
+	vec4 stack[7];
+	for (uint k = 0u; k < pass.samples; k++)
+	{
+		uint s = bitfieldReverse(k) >> (32u - levels);
+		uint at = i + (s + 2u) * pass.plane;
+		uint old = words[at];
+		uint v = blended(old);
+		if (v != old)
+			words[at] = v;
+		if (k == 0u)
+			first = v;
+		differ = differ || v != first;
+		vec4 node = unpackUnorm4x8(v);
+		uint level = 0u;
+		while (((k >> level) & 1u) != 0u)
+		{
+			node = stack[level] + node;
+			level++;
+		}
+		stack[level] = node;
+	}
+	if (!differ)
+	{
+		// Every sample alike: one value, as the renderer leaves it (`first` is every sample's).
+		words[i] = first;
+		words[i + pass.plane] = 0u;
+		return;
+	}
+	words[i] = packUnorm4x8(stack[levels] / float(pass.samples));
+}

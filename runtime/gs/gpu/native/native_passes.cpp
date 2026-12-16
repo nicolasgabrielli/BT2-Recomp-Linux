@@ -23,6 +23,7 @@ bool lighterDof() {return effectSettings().dof_strength<256;}
 bool glareLeftOut() {return !effectSettings().glare;}
 bool depthTintLeftOut() {return !effectSettings().depth_tint;}
 bool noDistanceBlur() {return effectSettings().dof_strength==0;}
+bool farIdsUnread() {return effectSettings().dof_strength==0 && !effectSettings().depth_tint;}
 
 // Every pass, in the order a render pass is offered to them.
 constexpr std::array passes{
@@ -44,6 +45,9 @@ constexpr std::array passes{
     // renderer's clears cost 1.2 ms each at 8x, against about 0.1 here. After ink-band: a draw takes the first pass that
     // may draw it, and the outline's band starts with such a clear, which must stay in ink-band's render pass.
     NativePass{"alpha-fill",always,alphaFillDraw,alphaFill},
+    // The outline's darkening by its band in the frame's alpha (Cd - Cs x Ad), blended per sample as the renderer blends
+    // it, in about a third of its time at 8x (ink_darken.cpp); on.
+    NativePass{"ink-darken",always,inkDarkenDraw,inkDarken},
     // A super attack's glow and the blended layers between its quads, shaded once per game pixel with super-sampling
     // (docs/plans/graphics/HYBRID_RENDERING_PLAN.md step 3); on (the user's decision of 2026-10-27).
     NativePass{"glow",always,glowDraw,glow},
@@ -64,6 +68,9 @@ constexpr std::array passes{
     NativePass{"depth-tint-off",depthTintLeftOut,depthTintDraw,depthTintOff,true},
     // The depth of field's blends back left out with "Distance blur: Off", where its weights are 0 (blends_left_out.cpp).
     NativePass{"distance-blur-off",noDistanceBlur,dofBlendDraw,distanceBlurOff,true},
+    // The ids written into the depth buffer's top byte at the far plane left out with "Distance blur: Off" and "Depth
+    // tint: Off", which read that byte (blends_left_out.cpp).
+    NativePass{"far-ids-off",farIdsUnread,farIdsDraw,farIdsOff,true},
 };
 
 // BT2_NATIVE_PASSES: the passes named (comma-separated) run and no others, "none" runs none; names written "-name"
@@ -109,6 +116,10 @@ void logPass(const NativeRenderPass& pass,const char* taken) {
             textured?"":" untex",(b&BLEND_MODE_ABE_BIT)?1u:0u,(b>>BLEND_MODE_A_MODE_OFFSET)&3u,(b>>BLEND_MODE_B_MODE_OFFSET)&3u,(b>>BLEND_MODE_C_MODE_OFFSET)&3u,
             (b>>BLEND_MODE_D_MODE_OFFSET)&3u,prim.fbmsk,(prim.state>>STATE_BIT_Z_TEST)&1u,(prim.state>>STATE_BIT_Z_WRITE)&1u);
         std::string kind(text);
+        // A depth-tested sprite's depth (flat): its second vertex's.
+        if((prim.state&(1u<<STATE_BIT_SPRITE)) && (prim.state&(1u<<STATE_BIT_Z_TEST))) {
+            char z[32];std::snprintf(z,sizeof z," at %x",unsigned(pass.positions[3*n+1].z));kind+=z;
+        }
         if(textured && t<rp.num_textures) {
             char tex[64];std::snprintf(tex,sizeof tex," tex %x/%u",unsigned(pass.tex0[t].TBP0),unsigned(pass.tex0[t].PSM));kind+=tex;
         }

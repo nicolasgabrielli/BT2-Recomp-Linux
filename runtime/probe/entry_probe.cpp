@@ -133,6 +133,17 @@ unsigned gpu_counted = 0;
 unsigned gpu_clean = 0; // Fight flips in a row at which the GPU had finished the last frame: the rate steps back up after 256.
 unsigned gpu_rest = 256; // How long the next rest for the graphics card lasts, in flips (doubles each time, up to 4,096).
 unsigned restart_at = 0; // The flip at which the in-between pictures start again after such a rest (0: none waiting).
+// The in-between pictures that did not reach the screen, by fight flip: those due (InBetweenFrames::due) less those the
+// window presented (shown, less the window's left out as late and replaced), over the last 32 flips. A GPU without room
+// for them leaves pictures out instead of falling behind (InBetweenFrames::drawOthers), so the frame rate can sit far
+// below its step unnoticed: at 8x and 120 a fight's heavy stretch showed 60 a second where 90 would have held (2026-12-16).
+struct Missed {
+    std::array<int, 32> by_flip{};unsigned at = 0;int sum = 0;
+    unsigned due = 0, shown = 0, window = 0; // The counters as last seen.
+    void restart(unsigned window_left_out) {*this = Missed{};window = window_left_out;}
+    void add(int missed) {sum += missed - by_flip[at];by_flip[at] = missed;at = (at + 1) % by_flip.size();}
+};
+Missed missed;
 }
 
 // The aspect ratio patch in the game's memory (the start's BT2_GAME_PATCHES, then the in-game menu's), taken off again when
@@ -783,6 +794,7 @@ int main(int argc, char** argv) {
                 in_between->pictures = gpu_mirror.superSampling() >= 64 ? std::min(pictures, 1u) : pictures;
                 in_between->hud_stretch = hud_stretch;
                 sixty_fps::gpu_behind = 0;sixty_fps::gpu_counted = 0;sixty_fps::gpu_clean = 0;
+                sixty_fps::missed.restart(gpu_mirror.picturesDroppedLate() + gpu_mirror.picturesReplaced());
                 std::cerr << "60 fps battles: in-between pictures on, " << in_between->pictures << " a frame" << (in_between->replay_only ? " (replay check)" : "") << std::endl;
             };
             // Switched off from the in-game menu: as a failure ends them, without the failure.
@@ -857,6 +869,8 @@ int main(int argc, char** argv) {
                     else if (in_between && !in_between->replay_only && !in_between->scan_replay && !delay_fights && !std::getenv("BT2_PICTURE_AT_DEADLINE"))
                         in_between->pictures = gpu_mirror.superSampling() >= 64 ? std::min(sixty_fps::pictures, 1u) : sixty_fps::pictures; // From the next frame (64 samples: from one, as at the start).
                     sixty_fps::gpu_behind = 0;sixty_fps::gpu_counted = 0;sixty_fps::gpu_clean = 0;sixty_fps::gpu_rest = 256;sixty_fps::restart_at = 0;
+                    sixty_fps::missed.restart(gpu_mirror.picturesDroppedLate() + gpu_mirror.picturesReplaced());
+                    if (in_between) {sixty_fps::missed.due = in_between->due;sixty_fps::missed.shown = in_between->shown;} // Counted from here on.
                 } catch (const std::exception& e) {std::cerr << "Battle frame rate: " << e.what() << std::endl;}
                 std::cerr << "Picture settings at flip " << runtime.gs_display_flips << ": " << gpu_mirror.superSampling() << " samples per pixel, aspect "
                           << aspect.name << " (" << aspect_width << ":" << aspect_height << "), frame rate limit " << s.frame_limit << ", VSync " << vsync_modes[s.vsync]
@@ -1005,12 +1019,27 @@ int main(int argc, char** argv) {
                     if (in_between->pictures == 1 && late && memory <= 0.9) in_between->skipNextPicture();
                     const bool behind = (late && (in_between->pictures > 1 || in_between->skippedLast())) || memory > 0.9;
                     sixty_fps::gpu_behind = (sixty_fps::gpu_behind << 1) | (behind ? 1u : 0u);
-                    sixty_fps::gpu_clean = behind ? 0 : sixty_fps::gpu_clean + 1;
+                    // Several a frame: 8 pictures in the last 32 flips that did not reach the screen (a quarter of one a
+                    // frame) lower the rate a step as well, the step below holding as many evenly; two or fewer allow a
+                    // step up.
+                    auto& missed = sixty_fps::missed;
+                    {
+                        const unsigned due = in_between->due, shown = in_between->shown;
+                        const unsigned window = gpu_mirror.picturesDroppedLate() + gpu_mirror.picturesReplaced();
+                        missed.add(int(due - missed.due) - int(shown - missed.shown) + int(window - missed.window));
+                        missed.due = due;missed.shown = shown;missed.window = window;
+                    }
+                    const bool pictures_missed = in_between->pictures > 1 && missed.sum >= 8;
+                    sixty_fps::gpu_clean = behind || missed.sum > 2 ? 0 : sixty_fps::gpu_clean + 1;
                     if (sixty_fps::gpu_clean >= 2048) sixty_fps::gpu_rest = 256; // A long good stretch: the next rest short again.
-                    if (++sixty_fps::gpu_counted >= 32 && std::popcount(sixty_fps::gpu_behind) >= 8) {
+                    const bool gpu_late = std::popcount(sixty_fps::gpu_behind) >= 8;
+                    if (++sixty_fps::gpu_counted >= 32 && (gpu_late || pictures_missed)) {
                         sixty_fps::gpu_behind = 0;sixty_fps::gpu_counted = 0;sixty_fps::gpu_clean = 0;
+                        missed.restart(missed.window);missed.due = in_between->due;missed.shown = in_between->shown;
                         const unsigned from = in_between->pictures, to = from > 4 ? 4 : from - 1;
-                        const char* why = memory > 0.9 ? "the video memory is nearly full" : "the graphics card did not finish the fight's frames in time";
+                        const char* why = memory > 0.9 ? "the video memory is nearly full"
+                                        : gpu_late ? "the graphics card did not finish the fight's frames in time"
+                                        : "the graphics card had no room for every in-between picture";
                         if (to) {
                             in_between->pictures = to;
                             std::cerr << "Battle frame rate lowered at flip " << flip << " from " << 30 * (from + 1) << " to " << 30 * (to + 1) << " fps: " << why << std::endl;

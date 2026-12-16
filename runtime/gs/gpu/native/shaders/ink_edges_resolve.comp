@@ -71,18 +71,23 @@ void main()
 		halves[h + pass.plane] = uint16_t(0u);
 		return;
 	}
+	// Each sample, in bit-reversed order: the renderer's resolve (sums of samples a half, a quarter ... of the samples
+	// apart, as sample 0 sees them) taken from a stack (arrays of every sample's value and sum cost registers).
 	uint side = grid_side(pass.samples);
-	uint v[64];
+	uint levels = findLSB(pass.samples);
+	uint first = 0u;
 	bool differ = false;
-	for (uint s = 0u; s < pass.samples; s++)
+	vec4 stack[7];
+	for (uint k = 0u; k < pass.samples; k++)
 	{
+		uint s = bitfieldReverse(k) >> (32u - levels);
 		uint value = result(local, s);
 		if ((value & 0x7FFFu) == 0u && pass.extend != 0u)
 		{
 			uvec2 q = grid_position(s, pass.samples);
-			for (uint k = 1u; k < side; k++)
+			for (uint j = 1u; j < side; j++)
 			{
-				uint row = q.y + k, below;
+				uint row = q.y + j, below;
 				if (row < side)
 					below = result(local, grid_sample(uvec2(q.x, row), pass.samples));
 				else if (local.y + 1u < pass.size.y)
@@ -96,26 +101,25 @@ void main()
 				}
 			}
 		}
-		v[s] = value;
-		differ = differ || value != v[0];
+		halves[h + (s + 2u) * pass.plane] = uint16_t(value);
+		if (k == 0u)
+			first = value;
+		differ = differ || value != first;
+		vec4 node = unpackUnorm4x8(expand16(value));
+		uint level = 0u;
+		while (((k >> level) & 1u) != 0u)
+		{
+			node = stack[level] + node;
+			level++;
+		}
+		stack[level] = node;
 	}
 	if (!differ)
 	{
-		halves[h] = uint16_t(v[0]);
+		halves[h] = uint16_t(first);
 		halves[h + pass.plane] = uint16_t(0u);
 		return;
 	}
-	vec4 sum[64];
-	for (uint s = 0u; s < pass.samples; s++)
-	{
-		halves[h + (s + 2u) * pass.plane] = uint16_t(v[s]);
-		sum[s] = unpackUnorm4x8(expand16(v[s]));
-	}
-	// The renderer's resolve: sums of samples a half, a quarter ... of the samples apart, as sample 0 sees them (the
-	// sums below the stride are all that sample 0's later sums read).
-	for (uint stride = pass.samples >> 1u; stride >= 1u; stride >>= 1u)
-		for (uint s = 0u; s < stride; s++)
-			sum[s] = sum[s] + sum[s + stride];
-	halves[h] = uint16_t(pack16(packUnorm4x8(sum[0] / float(pass.samples))));
+	halves[h] = uint16_t(pack16(packUnorm4x8(stack[levels] / float(pass.samples))));
 	halves[h + pass.plane] = uint16_t(0xFFFFu);
 }

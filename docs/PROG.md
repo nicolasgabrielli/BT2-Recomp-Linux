@@ -71,6 +71,15 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-16: 8x holds 120 through most of a fight.** With the battle frame rate at 120, "8x" now shows 120 pictures a
+  second from a fight's start to its heaviest stretch and 90 there (109 on average over the scripted fight on the
+  user's display, against 84 to 95 before). Textures the renderer makes for every picture are now reused, so the video
+  memory in use stays near 30% instead of filling; the frame rate's governor now counts the pictures that actually reach
+  the screen; and three of the effects' passes cost less (the outline's darkening drawn natively, GS memory unchanged;
+  the outline's band and edges faster; the far plane's ids left out while nothing reads them). At the setting 240, 8x
+  settles at 120 to 150 and 4x at 150 to 180: 240 is not reached on this card (each picture needs more GPU time than eight
+  a frame allow at 8x, and at 4x the second renderer's processor thread and many small GPU steps are the limit)
+  ([smooth motion plan](plans/graphics/SMOOTH_EVERYWHERE_PLAN.md), 2026-12-16).
 - **2026-12-15: 8x up to 120 frames a second.** With the battle frame rate at 120, "8x" now draws as many pictures
   between the game's frames as the graphics card manages: on the user's 3440 x 1440 display, 120 a second in a fight's
   calmer stretches and 90 or 60 in its heavier ones (80 on average over the scripted fight; it never falls to 30 now).

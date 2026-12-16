@@ -375,6 +375,64 @@ void nativeDistanceBlurOff(GpuGsBackend& gpu) {
     effects.dof_strength=kept;
 }
 
+// Native pass "ink-darken" (gs/gpu/native/ink_darken.cpp): the outline's darkening, Cd - Cs x Ad by flat sprites, blended
+// per sample as the renderer blends it: GS memory equal. The frame (page 0, 64 x 32) grey with alpha 0, a slanted
+// triangle writing alpha 0x40 (with super-sampling its edges keep samples), then two sprites tiling the frame
+// darkening it by 0x50 x Ad / 128 (COLCLAMP), as BT2 does after the outline's band.
+void nativeInkDarken(GpuGsBackend& gpu,unsigned samples) {
+    auto require=[](bool ok,const char* what){if(!ok)throw std::runtime_error(std::string("Native ink darken: ")+what);};
+    setPasses("none");GpuGsBackend emulated;emulated.initShared(gpu,samples);
+    setPasses("ink-darken");GpuGsBackend native;native.initShared(gpu,samples);
+    setPasses("");
+    const std::uint64_t darken=2u|(0u<<2)|(1u<<4)|(1u<<6); // (0 - Cs) x Ad / 128 + Cd.
+    const auto draw=packet({{0x1A,1},{0x4E,0x0000000101000020ULL},{0x18,0x100|(0x100ull<<32)},{0x40,0x001F0000003F0000ULL},
+        {0x47,0x30000},{0x4C,1ull<<16},{0x46,1},
+        {0x00,6},{0x01,0x00606060},{0x05,at(0,0)},{0x05,at(64,32)},
+        {0x00,3},{0x01,0x40A08060},{0x05,at(3.3,1.7)},{0x05,at(50.6,9.2)},{0x05,at(12.1,30.4)},
+        {0x42,darken},{0x00,6|(1u<<6)},{0x01,0x80505050},{0x05,at(0,0)},{0x05,at(32,32)},{0x05,at(32,0)},{0x05,at(64,32)},
+        {0x00,6},{0x01,0},{0x05,at(60,30)},{0x05,at(61,31)}}); // Another kind of draw ends the pass.
+    for(auto* r:{&emulated,&native})r->transfer(draw);
+    const auto e=emulated.readVram(),n=native.readVram();
+    require(native.nativePassSummary()=="Native passes: ink-darken 1" && emulated.nativePassSummary().empty(),"the pass ran on its renderer only");
+    require((pixel(e,20,10)&0xFFFFFFu)==0x785838u && (pixel(e,62,2)&0xFFFFFFu)==0x606060u,"the emulated darkening by the frame's alpha");
+    require(std::equal(e.begin(),e.end(),n.begin()),"the same GS memory");
+}
+
+// Native pass "far-ids-off" (gs/gpu/native/blends_left_out.cpp): with "Distance blur: Off" and "Depth tint: Off" the ids
+// written into the depth buffer's top byte at the far plane are left out. The depth buffer (page 4, PSMZ24 seen as
+// PSMCT32) 0x100 with the top byte 0x11; the frame (page 0) with alpha 0x40 as the ids; then BT2's sprites writing only the
+// top byte through a palette (page 8, every entry's alpha 0x7F), depth-tested greater against 0xFFA8. The renderer with the
+// pass keeps the byte; the one without writes the palette's.
+void nativeFarIdsOff(GpuGsBackend& gpu) {
+    auto require=[](bool ok,const char* what){if(!ok)throw std::runtime_error(std::string("Native far ids off: ")+what);};
+    auto& effects=effectSettings();
+    const std::uint32_t kept_dof=effects.dof_strength;const bool kept_tint=effects.depth_tint;
+    effects.dof_strength=0;effects.depth_tint=false;
+    setPasses("none");GpuGsBackend emulated;emulated.initShared(gpu);
+    setPasses("far-ids-off");GpuGsBackend native;native.initShared(gpu);
+    setPasses("");
+    const std::uint64_t frame=1ull<<16,depth_as_colour=4|(1ull<<16),palette=8|(1ull<<16);
+    const std::uint64_t top_byte=depth_as_colour|(0x00FFFFFFull<<32);
+    const std::uint64_t zbuf=4|(1ull<<24)|(1ull<<32); // Page 4, PSMZ24, no depth writes.
+    // The frame's alpha as T8H through the palette at page 8 (block 256), loaded now; DECAL.
+    const std::uint64_t ids=0|(1ull<<14)|(0x1Bull<<20)|(6ull<<26)|(5ull<<30)|(1ull<<34)|(1ull<<35)|(256ull<<37)|(1ull<<61);
+    const auto xyz=[](double x,double y,std::uint64_t z){return at(x,y)|(z<<32);};
+    const auto draw=packet({{0x1A,1},{0x4E,0x0000000101000020ULL},{0x18,0x100|(0x100ull<<32)},{0x40,0x001F0000003F0000ULL},{0x47,0x30000},
+        {0x4C,frame},{0x00,6},{0x01,0x40404040},{0x05,at(0,0)},{0x05,at(64,32)},
+        {0x4C,depth_as_colour},{0x01,0x11000100},{0x05,at(0,0)},{0x05,at(64,32)},
+        {0x4C,palette},{0x01,0x7F808080},{0x05,at(0,0)},{0x05,at(16,16)},
+        {0x06,ids},{0x4C,top_byte},{0x4E,zbuf},{0x47,(1u<<16)|(3u<<17)},{0x00,0x116},{0x01,0x80808080},
+        {0x03,texel(0.5,0.5)},{0x05,xyz(0,0,0xFFA8)},{0x03,texel(64.5,32.5)},{0x05,xyz(64,32,0xFFA8)},
+        {0x00,6},{0x4C,frame},{0x47,0x30000},{0x01,0},{0x05,at(60,30)},{0x05,at(61,31)}}); // Another kind of draw ends the pass.
+    for(auto* r:{&emulated,&native})r->transfer(draw);
+    const auto e=emulated.readVram(),n=native.readVram();
+    const auto depth_word=[](std::span<const std::uint32_t> vram,unsigned x,unsigned y){return pixel(vram,x,y+128);}; // Page 4: 64 x 32 below page 0's rows.
+    require(native.nativePassSummary()=="Native passes: far-ids-off 1" && emulated.nativePassSummary().empty(),"the pass left out on its renderer only");
+    require(depth_word(e,8,8)==0x7F000100u,"the emulated byte from the palette, the depth kept");
+    require(depth_word(n,8,8)==0x11000100u,"the byte kept");
+    effects.dof_strength=kept_dof;effects.depth_tint=kept_tint;
+}
+
 // With 32 samples (the 8 x 8 checkerboard) at eight times across, four times down (setScanoutScale(8, 4),
 // parallel_gs_wide_scanout.patch) each pixel is the one sample of its column in its pair of grid rows: the pixel the eight
 // times scanout shows at that column, on the row of the pair holding the sample.
@@ -807,6 +865,9 @@ int main(int argc,char** argv) try {
     nativeDepthShuffle(gpu);
     nativeGlareOff(gpu);
     nativeDistanceBlurOff(gpu);
+    nativeFarIdsOff(gpu);
+    nativeInkDarken(gpu,1);
+    nativeInkDarken(gpu,16);
     nativeInkBand(gpu);
     nativeAlphaToDepth(gpu);
     nativeGlow(gpu);
@@ -836,6 +897,7 @@ int main(int argc,char** argv) try {
         if(checker.superSampling()==32) {
             nativeGlow(checker,32);nativeGlow(checker,32,true);
             nativeUnderwater(checker,32);
+            nativeInkDarken(checker,32);
             wideScanout(checker);
             if(checker.setSuperSampling(16)!=16 || checker.setSuperSampling(32)!=32)throw std::runtime_error("8x (32): down and up again");
             checkerboard=true;
@@ -843,9 +905,9 @@ int main(int argc,char** argv) try {
         else if(checker.superSampling()!=16)throw std::runtime_error("8x (32) asked on a card without it: 16 drawn");
     }
     hdTexturePackLoading(gpu); // Last: the pack stays on the renderer.
-    std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows and FSR 1 enlarges an edge without ringing; the bars beside a narrower picture are filled with it, blurred; 2D art is upscaled with its diagonals smoothed and 3D is not; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the glare is left out, and the distance blur's blend back after weights of 0, and the ink band cleared or drawn fine; the ids copied into the depth keep its samples; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; "
+    std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows and FSR 1 enlarges an edge without ringing; the bars beside a narrower picture are filled with it, blurred; 2D art is upscaled with its diagonals smoothed and 3D is not; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the glare is left out, and the distance blur's blend back after weights of 0, and the ids at the far plane; the ink band cleared or drawn fine and the outline's darkening blended as the renderer does; the ids copied into the depth keep its samples; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; "
              <<(eight?"at 8x the glow and underwater passes too, and 8x and 4x change places; ":"8x not drawn by this card (4x in its place); ")
-             <<(checkerboard?"with 32 samples on the 8 x 8 checkerboard as well, and its scanout four times down shows each column's sample; ":"")
+             <<(checkerboard?"with 32 samples on the 8 x 8 checkerboard as well (the darkening too), and its scanout four times down shows each column's sample; ":"")
              <<"HD textures load on their thread\n";
     return 0;
 } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

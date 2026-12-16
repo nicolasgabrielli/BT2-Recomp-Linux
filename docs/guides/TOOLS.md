@@ -541,15 +541,19 @@ Each of these is also a player setting in the launcher.
   - `glare-off`, `depth-tint-off`: the glare's sum and the tint by depth left out (the render pass skipped).
   - `distance-blur-off`: with "Distance blur" Off, the depth of field's blends back of its blurred copies left out where
     their weight (the frame's alpha, or a copy's made from it) is known to be 0 after `dof-weight`: GS memory as drawn.
+  - `far-ids-off`: with "Distance blur" and "Depth tint" Off, the ids the game writes into the depth buffer's top byte at
+    the far plane left out (only those two read them before the outline's ids overwrite that byte).
   - `alpha-to-depth`: the frame's alpha (the material ids) copied into the depth buffer's top byte per sample, the
     depth's samples kept (the renderer lost them there, which drew light blocks along the fighters' outline). Always on.
+  - `ink-darken`: the outline's darkening by its band in the frame's alpha (Cd - Cs x Ad by flat sprites), blended per
+    sample as the renderer blends it, GS memory equal. Always on.
   - `glow`: glows such as a super attack's (blended, textured, depth-tested triangles that don't write depth), shaded
     once per game pixel. Only with super-sampling; on by default.
   - `fighters`: the fighters' two layers drawn by the GPU's rasterizer at one pixel per sample. On with 60 fps battles,
     which then keep the in-between renderer on the graphics queue
     ([native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)).
   - `dof-weight`: the depth of field's strength, set by `BT2_DOF_STRENGTH=<percent>`; on when that is below 100.
-  - `alpha-fill`: a check pass, off by default.
+  - `alpha-fill`: the flat alpha byte written over a rectangle (the depth of field's and the outline's clears). Always on.
 - **`BT2_SETTINGS_CHANGE=<flip>:<setting = value>[;<setting = value>...][|<flip>:...]`** changes the picture settings
   at those flips as the in-game menu changes them while the game runs (`super_sampling`, `aspect_ratio`, `battle_fps`,
   `frame_limit`, `vsync`, `variable_refresh`; the settings file's names), each change over the one before. For
@@ -631,12 +635,14 @@ the graphics card's async compute queue, beside the main one; its scanouts stay 
 
 **`BT2_BATTLE_FPS=<60|120|240>`** (the setting "Battle frame rate") draws up to 1, 3 or 7 pictures between two frames of any 3D
 scene stepped at 30 a second (fights, the story map, story scenes; `BT2_SMOOTH_FIGHTS_ONLY=1`: fights only) (those
-after the first only into the GPU's idle time; a fight whose frames the GPU does not finish in time lowers the rate a step,
-said in the log as "Battle frame rate lowered"; [release plan](../plans/launcher/LINUX_RELEASE_PLAN.md), 2b): the
+after the first only into the GPU's idle time; a fight whose frames the GPU does not finish in time, or whose in-between
+pictures do not all reach the window (8 missing over 32 flips), lowers the rate a step, said in the log as "Battle frame
+rate lowered"; [release plan](../plans/launcher/LINUX_RELEASE_PLAN.md), 2b): the
 first as the frame comes, the others after its flip from the same recorded frame, each handed to the window at once and
 shown k/(n+1) of a frame after the flip's own picture. A picture that could not be ready by its time is left out (by the
 worker, or by the window when it would go out more than half an interval late). With 3 or 7 the second renderer works
-on the graphics queue (on the compute queue the window's copies waited behind its scanouts and fell behind). The frame
+on the graphics queue below 8x (on the compute queue the window's copies waited behind its scanouts and fell behind),
+on the compute queue at 8x. The frame
 rate limit (`BT2_PICTURE_LIMIT`) caps the pictures a frame. The end-of-run line adds how many pictures came after the
 first of their frame and how many were left out.
 

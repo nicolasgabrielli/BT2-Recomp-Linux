@@ -304,17 +304,23 @@ void main()
 		words[ci + plane] = 0u;
 		return;
 	}
-	vec4 sum[SAMPLES];
-	for (uint s = 0u; s < SAMPLES; s++)
+	// The renderer's resolve: sums of samples a half, a quarter ... of the samples apart, as sample 0 sees them, taken
+	// in bit-reversed order from a stack instead of an array of every sample's sum (as ink_darken.comp).
+	const uint levels = uint(findLSB(SAMPLES));
+	vec4 stack[7];
+	for (uint k = 0u; k < SAMPLES; k++)
 	{
+		uint s = levels == 0u ? 0u : bitfieldReverse(k) >> (32u - levels);
 		words[ci + (s + 2u) * plane] = colour[s];
-		sum[s] = unpackUnorm4x8(colour[s]);
+		vec4 node = unpackUnorm4x8(colour[s]);
+		uint level = 0u;
+		while (((k >> level) & 1u) != 0u)
+		{
+			node = stack[level] + node;
+			level++;
+		}
+		stack[level] = node;
 	}
-	// The renderer's resolve: sums of samples a half, a quarter ... of the samples apart, as sample 0 sees them (the
-	// sums below the stride are all that sample 0's later sums read).
-	for (uint stride = SAMPLES >> 1u; stride >= 1u; stride >>= 1u)
-		for (uint s = 0u; s < stride; s++)
-			sum[s] = sum[s] + sum[s + stride];
-	words[ci] = packUnorm4x8(sum[0] / float(SAMPLES));
+	words[ci] = packUnorm4x8(stack[levels] / float(SAMPLES));
 	words[ci + plane] = ~0u;
 }

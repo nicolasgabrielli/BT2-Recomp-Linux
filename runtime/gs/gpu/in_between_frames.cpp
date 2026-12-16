@@ -289,7 +289,7 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
                 if(stream_.count>1)mirror_.markGpuPoint(); // drawOthers.
                 mirror_.holdPicture(unsigned(job.id%GpuGsBackend::held_slots)); // Shown a field later in delayed fights.
                 markReady(job.id);
-                if(on_picture)on_picture(job.id,1.0/double(stream_.count+1),1.0/double(stream_.count+1));
+                if(on_picture) {++due;on_picture(job.id,1.0/double(stream_.count+1),1.0/double(stream_.count+1));}
             }
         }
         if(ready) {
@@ -301,7 +301,7 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
             split.take+=stream_.split.take;split.blend+=stream_.split.blend;split.run+=stream_.split.run;
             split.finish+=stream_.split.finish+finishing;
             split.processor+=stream_.split.processor+threadProcessorSeconds()-begin_processor;
-            if(on_picture && stream_.count>1 && stream_.pairings.size()==stream_.older.size())drawOthers(finished,job,took);
+            if(on_picture && stream_.count>1 && stream_.pairings.size()==stream_.older.size()) {due+=stream_.count-1;drawOthers(finished,job,took);}
         } else ++(finished.fight?unpaired:not_fights);
     } else {
         if(!replay_only)++(finished.fight?unpaired:not_fights);
