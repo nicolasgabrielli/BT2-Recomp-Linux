@@ -61,6 +61,9 @@ public:
     unsigned picturesDroppedLate() const; // The window's in-between pictures left out as late.
     std::chrono::steady_clock::time_point lastMainPresent() const; // The window's last main picture (GpuWindowPresenter::lastMainPresent).
     double videoMemoryUse() const; // The share of the video memory's budget in use (the largest device-local heap; 0 when unknown).
+    // BT2_MEMORY_REPORT (diagnostics): the largest device-local heap's use in MiB (the device's, Granite's, and of that the
+    // freed blocks Granite keeps for reuse) and this renderer's GS memory and kept states.
+    std::string memoryReport() const;
     void skipDrawing(bool skip); // NativePasses::skipDrawing: render passes followed, not drawn.
     unsigned picturesReplaced() const;    // The window's in-between pictures replaced by newer ones while waiting.
     // GIF data in 128-bit units, as the GIF receives it on PATH3.
@@ -79,11 +82,11 @@ public:
     // the main renderer's state. Copies on the GPU in submission order; neither waits for the GPU
     // (tools/graphics/gpu/parallel_gs_vram_backup.patch).
     static constexpr unsigned kept_slots=3;
-    void keepState(unsigned slot);
+    // `taker_samples`: the samples per pixel of the renderer that will take it, if fewer than this one's (0: as many).
+    void keepState(unsigned slot,unsigned taker_samples=0);
     // The kept slots' memory given back (half of GS memory each, 264 MB at 8x), once no second renderer takes them.
     void dropKeptStates();
-    // With fewer samples per pixel than `primary` (16 beside 32 or 64), each of its samples is the primary's at the same
-    // place (sample_planes.h); with more, or another grid, it stops.
+    // The slot must have been kept for this renderer's samples per pixel (keepState's taker_samples).
     void takeState(const GpuGsBackend& primary,unsigned slot);
     // The next quadwords of the local->host transfer the last TRXDIR started (zero past its end).
     void readFifo(std::span<std::uint8_t> out);

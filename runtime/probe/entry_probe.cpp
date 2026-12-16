@@ -727,6 +727,7 @@ int main(int argc, char** argv) {
                                                                std::getenv("BT2_HD_TEXTURES") != nullptr || std::getenv("BT2_TEXTURE_OVERRIDES") != nullptr,
                                                                sixty == "replay", graphics_queue_for(pictures));
                 in_between->scan_replay = sixty == "check"; // "In-between" pictures drawn all the way to the newer frame.
+                in_between->hold_pictures = delay_fights; // Shown from the held slots a field later (showHeld).
                 if (const char* view = std::getenv("BT2_ONLINE_VIEW")) in_between->hideView(3 - unsigned(std::atoi(view))); // As the main renderer (below).
                 runtime.take_vif1_transfer = [](std::vector<std::uint32_t>& words, const std::vector<std::pair<std::size_t, std::size_t>>& hud) { return in_between->takeVif1Transfer(words, hud); };
                 runtime.gs_sink.on_input = [&runtime](std::span<const std::uint8_t> data) { in_between->gsInput(data, runtime.vif1_running); };
@@ -1024,6 +1025,13 @@ int main(int argc, char** argv) {
                     start_sixty_fps("1");
                     if (in_between) {in_between->pictures = 1;std::cerr << "Battle frame rate back to 60 fps at flip " << flip << std::endl;}
                 }
+                // BT2_MEMORY_REPORT=<flips> (diagnostics): every that many flips, where the video memory goes (GpuGsBackend::memoryReport).
+                static const unsigned memory_report = std::getenv("BT2_MEMORY_REPORT") ? static_cast<unsigned>(std::stoul(std::getenv("BT2_MEMORY_REPORT"))) : 0u;
+                if (memory_report && flip % memory_report == 0) {
+                    std::cerr << "Memory at flip " << flip << ": " << gpu_mirror.memoryReport();
+                    if (in_between) std::cerr << "; in-between renderer: " << in_between->renderer().memoryReport();
+                    std::cerr << std::endl;
+                }
                 if (in_between && !exact_in_between && sixty_fps::paced() && !(pacer && pacer->freeRun())) {
                     const double memory = gpu_mirror.videoMemoryUse();
                     const bool late = !gpu_mirror.gpuPassedPoint();
@@ -1088,7 +1096,8 @@ int main(int argc, char** argv) {
                 }
                 if (in_between) try {if (exact_in_between) in_between_ready = in_between->wait();else in_between->keepPace();} catch (const std::exception& e) {stop_in_between(e);}
                 gpu_mirror.flip();
-                if (in_between) gpu_mirror.keepState(flip % GpuGsBackend::kept_slots); // The state the next frame starts from, for its in-between picture.
+                // The state the next frame starts from, for its in-between picture, as the second renderer holds GS memory.
+                if (in_between) gpu_mirror.keepState(flip % GpuGsBackend::kept_slots, in_between->renderer().superSampling());
                 // The next frame goes to the worker when this flip's own work is done (its picture shown):
                 // the presenter's frame context would otherwise wait for the worker.
                 struct StartInBetween {

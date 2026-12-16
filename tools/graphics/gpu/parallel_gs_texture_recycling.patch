@@ -6,7 +6,8 @@ flips, and the video memory in use rose to 75% in heavy stretches, lowering the 
 (docs/plans/graphics/SMOOTH_EVERYWHERE_PLAN.md, 2026-12-16). A render pass the caller takes (native_render_pass: drawn
 natively, or left out while a second renderer follows frames without drawing them) sends its recycled images back too
 (recycle_pending_images): only flush_rendering did, so such a renderer kept them all and made every texture again, and a
-headless fight at 8x filled the device's memory (51 GB tracked) in seconds.
+headless fight at 8x filled the device's memory (51 GB tracked) in seconds. The slab's size can be read
+(get_image_slab_size), for a memory report.
 
 --- a/gs/gs_renderer.hpp
 +++ b/gs/gs_renderer.hpp
@@ -18,17 +19,19 @@ headless fight at 8x filled the device's memory (51 GB tracked) in seconds.
  #include <future>
  #include <atomic>
  #include <condition_variable>
-@@ -286,6 +287,9 @@
+@@ -286,6 +287,11 @@
  	// Computing swizzling layouts and stuff is quite complicated and slow.
  	// It's not just about memory allocation.
  	void recycle_image_handle(Vulkan::ImageHandle image);
 +	// BT2 Recomp patch: the images recycled so far go back to the slab now, as at the end of flush_rendering, for a render
 +	// pass the caller drew itself or left out (GSInterface::native_render_pass), which flush_rendering never sees.
 +	void recycle_pending_images();
++	// BT2 Recomp patch: the bytes the slab of recycled images holds now (a memory report's).
++	VkDeviceSize get_image_slab_size() const { return total_image_slab_size; }
  	// Uploads to CLUT cache and texture cache. Only reads VRAM.
  	void flush_cache_upload();
  
-@@ -602,6 +606,9 @@
+@@ -602,6 +608,9 @@
  	// Small slab allocator basically.
  	std::vector<Vulkan::ImageHandle> recycled_image_pool[7][11][11];
  	std::vector<Vulkan::ImageHandle> super_sampled_recycled_image_pool[11][11];
@@ -125,6 +128,17 @@ headless fight at 8x filled the device's memory (51 GB tracked) in seconds.
  	total_image_slab_size = 0;
  }
  
+--- a/gs/gs_interface.hpp
++++ b/gs/gs_interface.hpp
+@@ -284,6 +284,8 @@
+ 	// BT2 Recomp patch: the most memory the pool of recycled images may hold (made budget / 3 at init); a pool above it
+ 	// is emptied at once.
+ 	void set_image_slab_limit(VkDeviceSize bytes);
++	// BT2 Recomp patch: the bytes the pool of recycled images holds now (a memory report's).
++	VkDeviceSize get_image_slab_size() const;
+ 
+ 	// GS memory as the renderer holds it on the GPU (with super-samples), and its CLUT: for copying the state of
+ 	// one interface into another on the same device. Flush first; the copies are the caller's commands.
 --- a/gs/gs_interface.cpp
 +++ b/gs/gs_interface.cpp
 @@ -334,6 +334,13 @@
@@ -154,3 +168,15 @@ headless fight at 8x filled the device's memory (51 GB tracked) in seconds.
  			}
  			else
  			{
+@@ -4769,6 +4782,11 @@
+ 	renderer.set_image_slab_limit(bytes);
+ }
+ 
++VkDeviceSize GSInterface::get_image_slab_size() const
++{
++	return renderer.get_image_slab_size();
++}
++
+ void GSInterface::set_hacks(const Hacks &hacks_)
+ {
+ 	hacks = hacks_;

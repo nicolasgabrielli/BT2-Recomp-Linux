@@ -37,7 +37,9 @@ v0.3 is installed: unpack `BT2-Recomp-v0.3.2-linux-x64.tar.gz` and run `./instal
   average). Edges in those pictures are less smooth (small steps along the outline). Applies at once.
 - **Less video memory and smoother high frame rates:** textures the renderer no longer needed were kept and made again
   whenever it skipped drawing; fixed, and at 4x the pictures between frames are now drawn beside the main ones (159 a
-  second at the setting 240 on an RX 9070 XT at 3440 x 1440).
+  second at the setting 240 on an RX 9070 XT at 3440 x 1440). The copies kept for the pictures between frames hold only
+  what they use and freed memory is no longer kept around: 8x with lighter in-between pictures uses about 2.6 GB of video
+  memory (3.1 before), 4x 2.1, 1x 1.0.
 - **Settings as tabs**, like the Tenkaichi 3 port's: Video, Effects, Audio, Controls, UI and Misc; L1 and R1 (Q and E,
   Page Up and Page Down) move between them, in the launcher and over the game. "Skip the intro" (Misc) starts at the
   main menu with your save loaded.

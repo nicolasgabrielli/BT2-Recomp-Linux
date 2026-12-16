@@ -56,6 +56,7 @@ public:
     unsigned picturesDroppedLate() const {return gpu_.picturesDroppedLate();}
     std::chrono::steady_clock::time_point lastMainPresent() const {return gpu_.lastMainPresent();}
     double videoMemoryUse() const {return gpu_.videoMemoryUse();}
+    std::string memoryReport() const {return gpu_.memoryReport();} // GpuGsBackend::memoryReport.
     // In order with the transfers: what this thread hands on after it is followed without being drawn (GpuGsBackend).
     void skipDrawing(bool skip) {const auto hold=use();gpu_.skipDrawing(skip);}
     unsigned picturesReplaced() const {return gpu_.picturesReplaced();}
@@ -66,7 +67,7 @@ public:
     void markGpuPoint() {const auto hold=use();gpu_.markGpuPoint();}
     bool gpuPassedPoint() const {return gpu_.gpuPassedPoint();}
     bool gpuPassedPointBefore() const {return gpu_.gpuPassedPointBefore();}
-    void keepState(unsigned slot) {const auto hold=use();gpu_.keepState(slot);}
+    void keepState(unsigned slot,unsigned taker_samples=0) {const auto hold=use();gpu_.keepState(slot,taker_samples);}
     void dropKeptStates() {const auto hold=use();gpu_.dropKeptStates();}
     // `primary`'s kept state must be complete (made at its last flip).
     void takeState(const GpuGsMirror& primary,unsigned slot) {const auto hold=use();gpu_.takeState(primary.gpu_,slot);}

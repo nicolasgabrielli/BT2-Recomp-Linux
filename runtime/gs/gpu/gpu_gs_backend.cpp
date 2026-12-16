@@ -64,7 +64,7 @@ struct GpuGsBackend::State {
     std::unique_ptr<GpuWindowPresenter> presenter; // Destroyed first: it waits for the device.
     // keepState's slots. A second renderer on the compute queue takes one there: `written` (keepState's copy
     // done) is waited for by its takeState, `read` (takeState's copy done) by the next keepState into the slot.
-    struct Kept {Vulkan::BufferHandle vram,clut;Vulkan::Semaphore written,read;};
+    struct Kept {Vulkan::BufferHandle vram,clut;Vulkan::Semaphore written,read;unsigned samples=0;}; // samples: as kept for the taker.
     std::array<Kept,kept_slots> kept;std::mutex kept_lock; // The game's thread and the second renderer's.
     Vulkan::CommandBuffer::Type queue=Vulkan::CommandBuffer::Type::Generic; // The rendering work's (initShared).
     // Drawn palettes (gs/textures/gs_texture_names.h): the pages the names watch, copied back after each
@@ -263,11 +263,10 @@ void GpuGsBackend::initShared(GpuGsBackend& primary,unsigned super_sampling,bool
     ParallelGS::GSOptions options;options.super_sampling=ParallelGS::SuperSampling(super_sampling);
     options.super_sampled_textures=superSampledTextures(super_sampling);
     options.dynamic_super_sampling=true; // setSuperSampling.
-    // GS memory as large as the primary's: the state copies (keepState, takeState) move it whole. With fewer samples than
-    // the primary's (lighter in-between pictures) only its own slices are taken (takeState), so it is made for those: at
-    // 16 beside a primary made for 64, 384 MB less.
-    const unsigned capacity=primary.state_->gs.get_super_sampling_capacity();
-    options.dynamic_super_sampling_limit=ParallelGS::SuperSampling(super_sampling>=4 && super_sampling<capacity?super_sampling:capacity);
+    // GS memory for its own samples only: the states it takes are kept as it holds them (keepState's taker_samples), and
+    // its samples never change (it is made again when they would). At 1x 24 MB instead of the 144 a primary made for 16
+    // samples has, at 16 beside a primary made for 64 384 MB less.
+    options.dynamic_super_sampling_limit=ParallelGS::SuperSampling(super_sampling);
     // Its work on the async compute queue runs beside the main renderer's on the graphics queue instead of after
     // it (docs/plans/ee/PERFORMANCE_PLAN.md, item 4d); its scanouts stay on the graphics queue.
     // BT2_IN_BETWEEN_GRAPHICS_QUEUE=1 keeps it on the graphics queue (for comparisons). The native pass "fighters"
@@ -409,18 +408,33 @@ Vulkan::Semaphore copyBuffers(Vulkan::Device& device,Vulkan::CommandBuffer::Type
 }
 }
 
-void GpuGsBackend::keepState(unsigned slot) {
+void GpuGsBackend::keepState(unsigned slot,unsigned taker_samples) {
     auto& s=*state_;
     const auto& vram=s.gs.get_vram_buffer();const auto& clut=s.gs.get_clut_buffer();
+    // Kept as the renderer that takes it holds GS memory: with fewer samples than this one (lighter in-between pictures,
+    // 16 beside 32), the single-rate and reference slices and, for each of its samples, this renderer's at the same place
+    // (sample_planes.h). Each slot is as large as that: at 8x with lighter in-between pictures 72 MB instead of 136, at 1x
+    // 4 MB instead of the 72 that GS memory made for 16 samples took (three slots).
+    const unsigned samples=taker_samples?taker_samples:s.samples;
+    const VkDeviceSize slice=s.gs.get_vram_size(),size=slice*(samples>1?2+samples:1);
+    std::vector<VkBufferCopy> slices;
+    if(samples!=s.samples) {
+        const auto taken=sample_planes::taken(s.samples,samples);
+        if(samples<4 || s.samples<samples || taken.empty())
+            throw std::runtime_error("GPU GS: a state with "+std::to_string(s.samples)+" samples per pixel kept for a renderer with "+std::to_string(samples));
+        slices.push_back({0,0,2*slice});
+        for(unsigned n=0;n<taken.size();++n)slices.push_back({(2+taken[n])*slice,(2+n)*slice,slice});
+    }
     std::lock_guard guard(s.kept_lock);
     auto& k=s.kept.at(slot);
-    if(!k.vram) {
+    if(!k.vram || k.vram->get_create_info().size!=size) {
         Vulkan::BufferCreateInfo info{};info.domain=Vulkan::BufferDomain::Device;
         info.usage=VK_BUFFER_USAGE_TRANSFER_SRC_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-        info.size=vram.get_create_info().size/2;k.vram=s.device->create_buffer(info); // The first half (copyBuffers).
+        info.size=size;k.vram=s.device->create_buffer(info);
         info.size=clut.get_create_info().size;k.clut=s.device->create_buffer(info);
     }
-    k.written=copyBuffers(*s.device,s.queue,std::move(k.read),{{k.vram.get(),&vram},{k.clut.get(),&clut}},VkDeviceSize(s.gs.get_vram_size())*(s.samples>1?2+s.samples:1),"state kept (keepState)");
+    k.samples=samples;
+    k.written=copyBuffers(*s.device,s.queue,std::move(k.read),{{k.vram.get(),&vram},{k.clut.get(),&clut}},size,"state kept (keepState)",slices);
 }
 
 void GpuGsBackend::takeState(const GpuGsBackend& primary,unsigned slot) {
@@ -432,21 +446,10 @@ void GpuGsBackend::takeState(const GpuGsBackend& primary,unsigned slot) {
         std::lock_guard guard(p.kept_lock);
         auto& k=p.kept.at(slot);
         if(!k.vram)throw std::runtime_error("GPU GS: no kept state in that slot");
-        // With fewer samples than the primary (in-between pictures drawn with fewer: 16 beside 32), the single-rate and
-        // reference slices as they are and, for each sample, the primary's at the same place (sample_planes.h): about
-        // half the copy at 8x. The single-rate slice keeps the primary's resolved values, more exact where this renderer
-        // reads it without its samples.
-        std::vector<VkBufferCopy> slices;
-        if(s.samples!=p.samples) {
-            const VkDeviceSize slice=s.gs.get_vram_size();
-            const auto taken=sample_planes::taken(p.samples,s.samples);
-            if(s.samples<4 || p.samples<s.samples || taken.empty())
-                throw std::runtime_error("GPU GS: a state with "+std::to_string(p.samples)+" samples per pixel taken by a renderer with "+std::to_string(s.samples));
-            slices.push_back({0,0,2*slice});
-            for(unsigned n=0;n<taken.size();++n)slices.push_back({(2+taken[n])*slice,(2+n)*slice,slice});
-        }
+        if(k.samples!=s.samples)
+            throw std::runtime_error("GPU GS: a state kept for "+std::to_string(k.samples)+" samples per pixel taken by a renderer with "+std::to_string(s.samples));
         // A slot taken again waits for nothing new: the queue waited for its copy the first time.
-        k.read=copyBuffers(*s.device,s.queue,std::move(k.written),{{&s.gs.get_vram_buffer(),k.vram.get()},{&s.gs.get_clut_buffer(),k.clut.get()}},VkDeviceSize(s.gs.get_vram_size())*(s.samples>1?2+s.samples:1),"state taken (takeState)",slices);
+        k.read=copyBuffers(*s.device,s.queue,std::move(k.written),{{&s.gs.get_vram_buffer(),k.vram.get()},{&s.gs.get_clut_buffer(),k.clut.get()}},k.vram->get_create_info().size,"state taken (takeState)");
     }
     s.gs.invalidate_vram();
 }
@@ -773,6 +776,22 @@ bool GpuGsBackend::presentPictureOf(const GpuGsBackend& source,std::chrono::stea
 }
 unsigned GpuGsBackend::picturesDroppedLate() const {return state_ && state_->presenter?state_->presenter->droppedLate():0;}
 double GpuGsBackend::videoMemoryUse() const {return state_?deviceLocalUse(*state_->device):0;}
+std::string GpuGsBackend::memoryReport() const {
+    if(!state_)return {};
+    auto& s=*state_;
+    Vulkan::HeapBudget heaps[VK_MAX_MEMORY_HEAPS]={};
+    s.device->get_memory_budget(heaps);
+    const auto& properties=s.device->get_memory_properties();
+    std::uint32_t largest=0;
+    for(std::uint32_t h=0;h<properties.memoryHeapCount;++h)
+        if((properties.memoryHeaps[h].flags&VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) && properties.memoryHeaps[h].size>properties.memoryHeaps[largest].size)largest=h;
+    const auto mib=[](VkDeviceSize bytes){return std::to_string(bytes>>20);};
+    VkDeviceSize kept=0;
+    {std::lock_guard guard(s.kept_lock);for(const auto& k:s.kept)if(k.vram)kept+=k.vram->get_create_info().size+k.clut->get_create_info().size;}
+    return "heap "+mib(heaps[largest].device_usage)+" MiB used (Granite "+mib(heaps[largest].tracked_usage)+", of it "+mib(heaps[largest].recycled_usage)
+           +" freed blocks kept), GS memory "+mib(s.gs.get_vram_buffer().get_create_info().size)+" MiB, kept states "+mib(kept)+" MiB, recycled images "
+           +mib(s.gs.get_image_slab_size())+" MiB";
+}
 void GpuGsBackend::skipDrawing(bool skip) {if(state_ && state_->native)state_->native->skipDrawing(skip);}
 std::chrono::steady_clock::time_point GpuGsBackend::lastMainPresent() const {return state_ && state_->presenter?state_->presenter->lastMainPresent():std::chrono::steady_clock::time_point{};}
 unsigned GpuGsBackend::picturesReplaced() const {return state_ && state_->presenter?state_->presenter->replacedInBetween():0;}

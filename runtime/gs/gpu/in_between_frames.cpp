@@ -297,7 +297,7 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
             if(ready) {
                 first_picture_=picture_;
                 if(stream_.count>1)mirror_.markGpuPoint(); // drawOthers.
-                mirror_.holdPicture(unsigned(job.id%GpuGsBackend::held_slots)); // Shown a field later in delayed fights.
+                if(hold_pictures)mirror_.holdPicture(unsigned(job.id%GpuGsBackend::held_slots)); // Shown a field later in delayed fights.
                 markReady(job.id);
                 if(on_picture) {++due;on_picture(job.id,1.0/double(stream_.count+1),1.0/double(stream_.count+1));}
             }

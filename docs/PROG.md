@@ -71,6 +71,11 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-16 (night): less video memory.** The copies of the game's state kept for the pictures between frames now
+  hold only what those pictures use, the second renderer's memory matches its resolution, and the graphics library no
+  longer keeps up to 600 MB of freed memory around: 8x with lighter in-between pictures uses 2.6 GB instead of 3.1, 4x 2.1
+  instead of 2.6, 1x 1.0 instead of 1.4, at the same speed ([smooth motion plan](plans/graphics/SMOOTH_EVERYWHERE_PLAN.md),
+  "less video memory").
 - **2026-12-16 (evening): a memory leak fixed; 8x holds 150.** The renderer kept the images of textures it no longer
   needed whenever it skipped drawing, and made them again, filling the graphics card's memory in test runs and costing
   time in play. With it fixed, 8x with "Lighter in-between pictures" holds 150 pictures a second through a whole fight

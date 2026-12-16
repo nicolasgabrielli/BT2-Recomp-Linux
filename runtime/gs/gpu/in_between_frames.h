@@ -110,6 +110,9 @@ public:
     bool readyFor(std::uint64_t job);
     std::pair<unsigned,unsigned> pictureSizeFor(std::uint64_t job);
     std::uint64_t lastJob() const {return started_-1;} // The game's thread's, after a start.
+    // Whether the first pictures are held for readyFor/showHeld (delayed fights only): each held picture keeps its scanout
+    // image (up to 35 MB at 8x) alive.
+    bool hold_pictures=false;
     GpuGsMirror& renderer() {return mirror_;}
     const bool replay_only,graphics_queue;
     // For checks: the "in-between" picture is drawn all the way to the newer frame (blend 1), so it must

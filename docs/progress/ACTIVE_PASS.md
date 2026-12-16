@@ -4,6 +4,14 @@ Updated: 2026-12-16. Finished work: [December history](2026-12.md).
 
 ## State
 
+Open (2026-12-16, night, the user: "it should not use so much video memory"): kept states as the second renderer holds
+GS memory (`keepState(slot, taker_samples)`), its GS memory for its own samples, Granite's kept freed blocks bounded to
+128 MiB (`granite_recycled_memory.patch`), in-between pictures held only for delayed fights, `BT2_MEMORY_REPORT`. Granite's
+memory at 240: 8x lighter 3.07 to 2.62 GB, 4x 2.6 to 2.11, 1x 1.44 to 1.04, speed unchanged. What remains is mostly the
+super-samples (GS memory, 33-layer textures, large scanouts). Further cuts would need paraLLEl-GS to reuse its per-vsync
+scanout images and scratch buffers, or the main renderer's GS memory made for the starting resolution only (144 MB at 1x,
+made for 16 samples so 4x can be chosen while playing).
+
 Open (2026-12-16, evening, the user: "fix all the issues, keep optimizing"): the headless memory growth fixed
 (`parallel_gs_texture_recycling.patch`: a pass taken by the native hook returns its recycled texture images to the slab,
 `recycle_pending_images`); 8x with lighter in-between pictures at 240: 151 to 153 a second (127 to 139 before), 150 through

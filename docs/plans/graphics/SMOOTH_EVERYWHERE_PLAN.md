@@ -429,3 +429,31 @@ The user: "fix all the issues, keep optimizing, use the resources better, less m
 Measured fullscreen at 3,440 x 1,440, VSync off (the scripted CPU fight), after the fixes: 8x with lighter in-between
 pictures at 240: 151 to 153; at 120: 120 through the fight; 4x at 240: 159; full 8x at 240: 107; 1x at 240: 173.
 
+## 2026-12-16: less video memory
+
+The user: "it should not use so much video memory, it is a very old game". Measured with `BT2_MEMORY_REPORT=<flips>` (the
+largest device-local heap: the device's use, Granite's, its kept freed blocks; each renderer's GS memory, kept states and
+recycled images) and, during the pass only, Granite's live allocations counted by size: at 8x with lighter in-between
+pictures Granite held 3.07 GB, of which GS memory 272 + 144 MB, kept states 411, the two pools of recycled images 278 + 164,
+freed blocks kept 192 to 576, and 27 of Granite's 64 MiB arenas (sub-allocated textures, scanouts, scratch buffers, the
+window's images). Done:
+1. **Kept states as the second renderer holds GS memory** (`GpuGsBackend::keepState(slot, taker_samples)`): with lighter
+   in-between pictures the main renderer keeps the single-rate and reference slices and, for each of the second
+   renderer's samples, its own at the same place, so a slot is 72 MB instead of 136 (and takeState is a plain copy);
+   every slot is sized for what is taken (at 1x 4 MB, where it was half of GS memory made for 16 samples, 72).
+2. **The second renderer's GS memory for its own samples** (`initShared`): its samples never change, so at 1x 24 MB instead
+   of 144, at 16 beside a primary made for 32 144 instead of 272.
+3. **Granite keeps at most 128 MiB of freed blocks per heap** (`granite_recycled_memory.patch`): it kept them until an
+   allocation would exceed the budget, up to 600 MB in a fight at 8x.
+4. **In-between pictures held only for delayed fights** (`InBetweenFrames::hold_pictures`): four scanouts (up to 35 MB
+   each at 8x) were kept for a way of showing them that is off by default.
+Tried and left: fewer frame contexts (3 at 8x, 4 below; the same memory, 8x slower with 2) and smaller pools of recycled
+images (more memory, as textures were made again, and slower at 64 MB).
+
+Granite's video memory, fullscreen fights at 3,440 x 1,440 and the setting 240 (before, after; pictures a second unchanged):
+8x with lighter in-between pictures 3.07 to 2.62 GB (151 a second), 4x about 2.6 to 2.11 GB (159), 1x with in-between
+pictures 1.44 to 1.04 GB (184), full 8x 3.14 GB (108), 1x without in-between pictures 720 MB. What remains at 8x is mostly
+the super-samples themselves: GS memory with 32 samples per pixel is 34 copies of the PS2's 4 MB (and a shadow of it),
+textures read from the frame are 33 layers (30 MB each), and the scanout and the window's pictures are 5,120 x 1,792 and
+3,440 x 1,440.
+

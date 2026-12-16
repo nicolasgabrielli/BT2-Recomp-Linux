@@ -478,8 +478,8 @@ void fewerSamples(GpuGsBackend& checker) {
         {0x00,6},{0x01,0x80404040},{0x05,at(-16,-16)},{0x05,at(48,16)},
         {0x00,3},{0x01,0x800000F0},{0x05,at(-14.3,-15.1)},{0x05,at(30.7,-12.2)},{0x05,at(-6.1,13.9)},
         {0x01,0x8000E000},{0x05,at(20.2,-1.3)},{0x05,at(46.9,3.4)},{0x05,at(10.5,15.6)}});
-    checker.flush();checker.keepState(0);
-    checker.transfer(triangles);checker.flush();checker.keepState(1);
+    checker.flush();checker.keepState(0,16);
+    checker.transfer(triangles);checker.flush();checker.keepState(1,16);
     const auto picture=[](GpuGsBackend& r) {
         r.setScanoutScale(4);
         r.privileged(0,1u|(1u<<5)|(0xFFu<<8));r.privileged(1,(32u<<3)|(2u<<13));r.privileged(2,0);

@@ -781,6 +781,12 @@ and the [performance findings](../reference/PERFORMANCE_FINDINGS.md) for what wa
   block and format). Beside `BT2_GPU_PASS_TIMES` each pass's time has its description (passes left out by a native pass
   have no time).
 
+### Where the video memory goes
+
+- **`BT2_MEMORY_REPORT=<flips>`** prints every that many flips the largest device-local heap's use (the device's,
+  Granite's, and of Granite's the freed blocks it keeps for reuse, at most 128 MiB) and each renderer's GS memory, kept
+  states and pool of recycled images (`GpuGsBackend::memoryReport`).
+
 ### Where the processor's time goes
 
 - **`BT2_SAMPLE_PROFILE=<path>`** samples where the game's thread is running. `BT2_SAMPLE_FROM=<flip>` and

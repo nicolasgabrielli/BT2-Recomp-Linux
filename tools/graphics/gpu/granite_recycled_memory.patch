@@ -2,7 +2,9 @@ BT2 Recomp patch: HeapBudget::recycled_usage, the freed memory blocks Granite ke
 size (released only when an allocation would exceed the budget), so a caller can tell the memory in use from the heap's
 usage. Counted as in use, they filled the 16 GB within seconds at 8x and 120 pictures a second and the battle frame
 rate's governor turned the in-between pictures off with 14 GB unused (runtime/gs/gpu/gpu_gs_backend.cpp, deviceLocalUse;
-docs/plans/graphics/SMOOTH_EVERYWHERE_PLAN.md, 2026-12-15).
+docs/plans/graphics/SMOOTH_EVERYWHERE_PLAN.md, 2026-12-15). And no more than 128 MiB of
+freed blocks kept per heap (internal_free): kept without a bound they held up to 600 MB of the card's memory in a fight
+at 8x (2026-12-16).
 
 --- a/Granite/vulkan/memory_allocator.hpp
 +++ b/Granite/vulkan/memory_allocator.hpp
@@ -18,7 +20,28 @@ docs/plans/graphics/SMOOTH_EVERYWHERE_PLAN.md, 2026-12-15).
  
 --- a/Granite/vulkan/memory_allocator.cpp
 +++ b/Granite/vulkan/memory_allocator.cpp
-@@ -552,6 +552,9 @@
+@@ -459,6 +459,20 @@
+ 
+ 	VK_ASSERT(mode != AllocationMode::Count);
+ 
++	// BT2 Recomp patch: no more than MaxRecycledBytes of freed blocks kept per heap for an allocation of the same size;
++	// beyond it a block is freed at once. Kept without a bound (until an allocation would exceed the budget) they held up
++	// to 600 MB of the card's memory in a fight at 8x (2026-12-16).
++	constexpr VkDeviceSize MaxRecycledBytes = 128ull << 20;
++	VkDeviceSize recycled = 0;
++	for (auto &block : heap.blocks)
++		recycled += block.size;
++	if (recycled + size > MaxRecycledBytes)
++	{
++		table->vkFreeMemory(device->get_device(), memory, nullptr);
++		heap.size -= size;
++		return;
++	}
++
+ 	heap.blocks.push_back({ memory, size, memory_type, mode });
+ 	if (memory_heap_is_budget_critical[mem_props.memoryTypes[memory_type].heapIndex])
+ 		heap.garbage_collect(device);
+@@ -552,6 +566,9 @@
  			heap.budget_size = budget_props.heapBudget[i];
  			heap.device_usage = budget_props.heapUsage[i];
  			heap.tracked_usage = heaps[i].size;
@@ -28,7 +51,7 @@ docs/plans/graphics/SMOOTH_EVERYWHERE_PLAN.md, 2026-12-15).
  		}
  	}
  	else
-@@ -564,6 +567,9 @@
+@@ -564,6 +581,9 @@
  			heap.budget_size = heap.max_size - (heap.max_size / 4);
  			heap.tracked_usage = heaps[i].size;
  			heap.device_usage = heaps[i].size;
