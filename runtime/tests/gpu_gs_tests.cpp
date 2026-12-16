@@ -497,6 +497,44 @@ void fewerSamples(GpuGsBackend& checker) {
     require(std::count(own.bgra.begin(),own.bgra.end(),own.bgra[0])<std::ptrdiff_t(own.bgra.size()),"a picture with the drawing");
 }
 
+// GS memory made for the starting resolution grows when it is raised (GSRenderer::grow_vram,
+// tools/graphics/gpu/parallel_gs_less_memory.patch): a renderer started at 1x and raised to 16 samples keeps the game's
+// pixels, and the slanted triangles it draws then give the picture of a renderer started with 16 samples (its samples
+// start again from the pixels, as at the start).
+void growingMemory() {
+    auto require=[](bool ok,const char* what){if(!ok)throw std::runtime_error(std::string("Growing GS memory: ")+what);};
+    const auto grey=packet({{0x4C,1ull<<16},{0x4E,0x0000000101000020ULL},{0x18,0},{0x40,0x001F0000003F0000ULL},{0x47,0x30000},
+        {0x00,6},{0x01,0x80404040},{0x05,at(-16,-16)},{0x05,at(48,16)}});
+    const auto triangles=packet({{0x00,3},{0x01,0x800000F0},{0x05,at(-14.3,-15.1)},{0x05,at(30.7,-12.2)},{0x05,at(-6.1,13.9)},
+        {0x01,0x8000E000},{0x05,at(20.2,-1.3)},{0x05,at(46.9,3.4)},{0x05,at(10.5,15.6)}});
+    const auto picture=[](GpuGsBackend& r) {
+        r.setScanoutScale(4);
+        r.privileged(0,1u|(1u<<5)|(0xFFu<<8));r.privileged(1,(32u<<3)|(2u<<13));r.privileged(2,0);
+        r.privileged(7,1u<<9);r.privileged(8,636u|(25u<<12)|(3u<<23)|(255ull<<32)|(31ull<<44));
+        r.submit();
+        return r.scanout(0);
+    };
+    GpuGsBackend started;started.init(16);
+    GpuGsBackend raised;raised.init(1);
+    require(started.superSampling()==16 && raised.superSampling()==1,"16 samples and 1 at the start");
+    started.transfer(grey);raised.transfer(grey);
+    const auto read=[](GpuGsBackend& r){const auto words=r.readVram();return std::vector<std::uint32_t>(words.begin(),words.end());};
+    const auto before=read(raised);
+    require(pixel(before,8,8)==0x80404040u,"the grey drawn");
+    // GS memory with its shadow copy: single-rate, reference and one slice of 4 MB per sample.
+    const auto gs_memory=[](const GpuGsBackend& r){const auto report=r.memoryReport();const auto at=report.find("GS memory ");
+                                                   return at==std::string::npos?0ul:std::stoul(report.substr(at+10));};
+    require(gs_memory(raised)==24,"GS memory for 1x at the start (24 MB)");
+    require(raised.setSuperSampling(16)==16,"16 samples drawn after it grew");
+    require(gs_memory(raised)==144,"GS memory for 16 samples after it (144 MB)");
+    require(read(raised)==before,"the game's pixels kept");
+    started.transfer(triangles);raised.transfer(triangles);
+    const auto own=picture(started),grown=picture(raised);
+    require(own.width && own.width==grown.width && own.height==grown.height,"the same scanout size");
+    require(own.bgra==grown.bgra,"the same picture");
+    require(std::count(own.bgra.begin(),own.bgra.end(),own.bgra[0])<std::ptrdiff_t(own.bgra.size()),"a picture with the drawing");
+}
+
 // Native pass "ink-band" (gs/gpu/native/ink_band.cpp): the ink outline's band put into the frame's alpha. A 16-bit edge
 // buffer (page 12) holds an edge at x 8..23, y 8..23; then the band's render pass as BT2 draws it: the frame's alpha
 // cleared, then the edge buffer copied into it 0, 1 and 2 pixels down where it is not zero (alpha test, TEXA's 0x30).
@@ -921,8 +959,9 @@ int main(int argc,char** argv) try {
         }
         else if(wide.superSampling()!=16)throw std::runtime_error("8x asked on a card without it: 16 drawn");
         GpuGsBackend narrow;narrow.init(16);
-        if(narrow.setSuperSampling(64)!=16)throw std::runtime_error("8x asked of GS memory made for 16: 16 drawn");
+        if(narrow.setSuperSampling(64)!=(eight?64u:16u))throw std::runtime_error("8x asked of GS memory made for 16: made larger");
     }
+    growingMemory();
     // 32 samples, the checkerboard on the 8 x 8 grid (the menu's "8x"): the passes' samples placed on it as the renderer
     // places them (native/shaders/sample_grid.h), against the renderer's own drawing.
     bool checkerboard=false;
@@ -940,7 +979,7 @@ int main(int argc,char** argv) try {
         else if(checker.superSampling()!=16)throw std::runtime_error("8x (32) asked on a card without it: 16 drawn");
     }
     hdTexturePackLoading(gpu); // Last: the pack stays on the renderer.
-    std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows and FSR 1 enlarges an edge without ringing; the bars beside a narrower picture are filled with it, blurred; 2D art is upscaled with its diagonals smoothed and 3D is not; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the glare is left out, and the distance blur's blend back after weights of 0, and the ids at the far plane; the ink band cleared or drawn fine and the outline's darkening blended as the renderer does; the ids copied into the depth keep its samples; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; "
+    std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows and FSR 1 enlarges an edge without ringing; the bars beside a narrower picture are filled with it, blurred; 2D art is upscaled with its diagonals smoothed and 3D is not; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the glare is left out, and the distance blur's blend back after weights of 0, and the ids at the far plane; the ink band cleared or drawn fine and the outline's darkening blended as the renderer does; the ids copied into the depth keep its samples; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; GS memory made at 1x grows to 16 samples with its pixels kept; "
              <<(eight?"at 8x the glow and underwater passes too, and 8x and 4x change places; ":"8x not drawn by this card (4x in its place); ")
              <<(checkerboard?"with 32 samples on the 8 x 8 checkerboard as well (the darkening too), its scanout four times down shows each column's sample, and a renderer with 16 takes its state sample for sample; ":"")
              <<"HD textures load on their thread\n";

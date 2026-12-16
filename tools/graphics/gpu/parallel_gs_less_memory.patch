@@ -1,0 +1,109 @@
+BT2 Recomp patch: less memory (docs/plans/graphics/SMOOTH_EVERYWHERE_PLAN.md, "Less video memory, part two").
+The host's copy of GS memory is made at its size, 4 MB: made after the size of the GPU's (with its super-samples and
+shadow copy) it held 272 MB of the host's memory at 32 samples, though every copy and host access lies in the first
+4 MB. Scratch buffers are 8 MiB, not 32. GS memory made for fewer samples than asked is made larger
+(GSRenderer::grow_vram, from set_super_sampling_rate), keeping its single-rate pixels: the port makes it for the
+starting resolution only.
+--- a/gs/gs_interface.cpp
++++ b/gs/gs_interface.cpp
+@@ -68,7 +68,10 @@
+ 	super_sampled_textures = super_sampled_textures_;
+ 	super_sampling = SuperSampling(std::min<uint32_t>(
+ 			uint32_t(super_sampling), uint32_t(renderer.get_max_supported_super_sampling())));
+-	// BT2 Recomp patch: and no more than GS memory holds.
++	// BT2 Recomp patch: GS memory made larger when it holds fewer samples (GSRenderer::grow_vram), and no more than it
++	// holds should that fail.
++	if (uint32_t(super_sampling) > renderer.get_super_sampling_capacity())
++		renderer.grow_vram(uint32_t(super_sampling));
+ 	super_sampling = SuperSampling(std::min<uint32_t>(uint32_t(super_sampling), renderer.get_super_sampling_capacity()));
+ 
+ 	switch (super_sampling)
+--- a/gs/gs_renderer.cpp
++++ b/gs/gs_renderer.cpp
+@@ -36,6 +36,10 @@
+ static constexpr uint32_t MaxPendingPaletteUploads = 4096;
+ static constexpr uint32_t MaxPendingCopies = 16 * 1024;
+ static constexpr uint32_t MaxPendingCopyThreads = 4 * 1024 * 1024; // 22 bits.
++// BT2 Recomp patch: scratch buffers of 8 MiB, not 32: each renderer holds one of each kind however little a frame uses
++// (five, three of them also with a copy in the host's memory: 320 MB of the card's and 192 of the host's for the two
++// renderers of a fight at 8x, 2026-12-16); a larger request gets a buffer of its size, as before.
++static constexpr VkDeviceSize DefaultScratchBufferSize = 8 * 1024 * 1024;
+ static constexpr uint32_t MaxPendingCopiesWithoutFlush = 1023; // 10 bits. Reserve highest value for unlinked node.
+ 
+ // Pink-ish. Intended to look good in RenderDoc's default light theme.
+@@ -355,6 +359,32 @@
+ 	return slices > 2 ? uint32_t(slices - 2) : 1u;
+ }
+ 
++void GSRenderer::grow_vram(uint32_t samples)
++{
++	// The work recorded so far reads and writes the memory as it is: submitted before the copy.
++	flush_submit(0);
++	auto info = buffers.gpu->get_create_info();
++	info.size = VkDeviceSize(vram_size) * (2 + samples) * 2;
++	info.misc = 0; // The rest is cleared by invalidate_super_sampling_state, which follows.
++	auto grown = device->create_buffer(info);
++	if (!grown)
++		return;
++	device->set_name(*grown, "vram-gpu");
++
++	// The single-rate pixels, on the queue of the work before.
++	auto cmd = device->request_command_buffer(work_queue);
++	cmd->barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
++	             VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
++	cmd->copy_buffer(*grown, 0, *buffers.gpu, 0, vram_size);
++	cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
++	             VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
++	device->submit(cmd);
++
++	if (buffers.cpu == buffers.gpu)
++		buffers.cpu = grown;
++	buffers.gpu = std::move(grown);
++}
++
+ SuperSampling GSRenderer::get_max_supported_super_sampling() const
+ {
+ 	SuperSampling max_ssaa = SuperSampling::X4;
+@@ -417,9 +447,12 @@
+ 
+ 	if (!device->map_host_buffer(*buffers.gpu, 0))
+ 	{
++		// BT2 Recomp patch: the host's copy holds single-rate GS memory only (every copy between the two and every host
++		// access lies within vram_size); made as large as the GPU's, with its super-samples and shadow, it took 272 MB of
++		// the host's memory at 32 samples (2026-12-16).
+ 		info.domain = Vulkan::BufferDomain::CachedHost;
+-		buffers.cpu = device->create_buffer(info);
+ 		info.size = vram_size;
++		buffers.cpu = device->create_buffer(info);
+ 		device->set_name(*buffers.cpu, "vram-cpu");
+ 		LOGI("Discrete GPU detected. Opting in for PCI-e copies to keep CPU/GPU in sync.\n");
+ 	}
+@@ -986,7 +1019,6 @@
+ 		flush_attribute_scratch(scratch);
+ 
+ 		Vulkan::BufferCreateInfo info = {};
+-		constexpr VkDeviceSize DefaultScratchBufferSize = 32 * 1024 * 1024;
+ 		info.size = std::max<VkDeviceSize>(size, DefaultScratchBufferSize);
+ 		info.domain = Vulkan::BufferDomain::UMACachedCoherentPreferDevice;
+ 		info.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+@@ -1027,7 +1059,6 @@
+ 	if (!scratch.buffer || scratch.offset + size > scratch.size)
+ 	{
+ 		Vulkan::BufferCreateInfo info = {};
+-		constexpr VkDeviceSize DefaultScratchBufferSize = 32 * 1024 * 1024;
+ 		info.size = std::max<VkDeviceSize>(size, DefaultScratchBufferSize);
+ 		info.domain = data ? Vulkan::BufferDomain::LinkedDeviceHostPreferDevice : Vulkan::BufferDomain::Device;
+ 		info.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+--- a/gs/gs_renderer.hpp
++++ b/gs/gs_renderer.hpp
+@@ -345,6 +345,10 @@
+ 	SuperSampling get_max_supported_super_sampling() const;
+ 	// BT2 Recomp patch: the samples per pixel GS memory has room for (1 without super-sampling).
+ 	uint32_t get_super_sampling_capacity() const;
++	// BT2 Recomp patch: GS memory made again for `samples` per pixel, keeping its single-rate pixels; the rest is cleared
++	// by invalidate_super_sampling_state after it, so the samples start again from the pixels as at the start. For GS
++	// memory made for the starting resolution only and raised while the game runs.
++	void grow_vram(uint32_t samples);
+ 
+ 	void set_field_aware_super_sampling(bool enable);
+ 	void set_frame_boundaries(bool enable);

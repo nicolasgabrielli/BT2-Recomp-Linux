@@ -129,7 +129,8 @@ were taken at the start only). Now the menu's every change goes to the runtime (
 - **Aspect ratio:** every shape's patch taken off the game's memory (`revertGamePatch`: original words back where its
   words are), the new one put on, the window's shape changed. The factors are loaded by instructions the generated code
   reads from memory, so the next frame uses them.
-- **Resolution:** paraLLEl-GS made with dynamic super-sampling (its GS memory for 16 samples from the start, about
+- **Resolution:** paraLLEl-GS made with dynamic super-sampling (its GS memory for the starting resolution's samples, made
+  larger when it is raised: `parallel_gs_less_memory.patch`, 2026-12-16; before, for 16 samples from the start, about
   144 MB a renderer), and `GpuGsBackend::setSuperSampling` changes the samples; their detail starts again from the
   game's pixels and fills in as it draws. 4x needs 16 samples and a picture shown taller than 896 pixels.
 - **Frame rate limit, VSync, variable refresh:** the presenter changes its present mode at the next picture.

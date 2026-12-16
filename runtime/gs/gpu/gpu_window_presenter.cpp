@@ -89,13 +89,13 @@ struct GpuWindowPresenter::State {
     std::unique_ptr<WindowPlatform> platform;
     std::unique_ptr<Vulkan::WSI> wsi;
     Vulkan::ImageHandle enlarged; // The picture at whole multiples of its size, kept while the size stays.
-    Vulkan::ImageHandle copy,scaled; // scaleSharp: the picture copied to be sampled, and scaled; kept while the sizes stay.
+    Vulkan::ImageHandle scaled; // scaleSharp's picture, kept while the size stays.
     FsrImages fsr; // scaleFsr's, kept while the sizes stay.
     // The in-game menu over the picture: the window's picture composed first (kept while its size stays), and the menu's
     // picture uploaded (kept while it is the same).
     Vulkan::ImageHandle composed,panel;const DisplayFrame* panel_of=nullptr;std::shared_ptr<const DisplayFrame> panel_kept;
     Vulkan::ImageHandle side_small,side_tiny; // fillSides.
-    ~State() {enlarged.reset();copy.reset();scaled.reset();fsr={};wsi.reset();} // The swapchain goes before its platform.
+    ~State() {enlarged.reset();scaled.reset();fsr={};wsi.reset();} // The swapchain goes before its platform.
 };
 
 GpuWindowPresenter::GpuWindowPresenter(Vulkan::ContextHandle context,Vulkan::DeviceHandle device,std::function<Vulkan::ImageHandle()> renderer_picture,
@@ -320,7 +320,8 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
     Vulkan::ImageHandle uploaded,status_image;
     const auto upload=[&](const DisplayFrame& picture) {
         auto info=Vulkan::ImageCreateInfo::immutable_2d_image(picture.width,picture.height,VK_FORMAT_B8G8R8A8_UNORM);
-        info.usage=VK_IMAGE_USAGE_TRANSFER_SRC_BIT;info.initial_layout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        // Sampled too: the scalers sample it where it is (present_scale.h).
+        info.usage=VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_SAMPLED_BIT;info.initial_layout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
         const Vulkan::ImageInitialData data{picture.bgra.data(),0,0};
         return device.create_image(info,&data);
     };
@@ -394,7 +395,7 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
                      && unsigned(at.width)<2*source->get_width() && unsigned(at.height)<2*source->get_height();
     if(fsr)source=&scaleFsr(device,*cmd,*source,unsigned(at.width),unsigned(at.height),fsrSharpness(),s.fsr);
     else if(sharp) {
-        scaleSharp(device,*cmd,*source,unsigned(at.width),unsigned(at.height),s.copy,s.scaled);
+        scaleSharp(device,*cmd,*source,unsigned(at.width),unsigned(at.height),s.scaled);
         source=s.scaled.get();
     }
     // A larger stretch that is not a whole multiple (widescreen, scaling off) is done in two steps: first the

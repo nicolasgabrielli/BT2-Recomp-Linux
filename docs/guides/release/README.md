@@ -94,7 +94,7 @@ the game plays.
   fullscreen or a window taller than 896 pixels) or 8x (5120 x 3584, for
   ultrawide and 4K screens; AMD graphics cards only, others draw 4x; about
   five times 4x's work, so play fights at 30 with it). Chosen while playing,
-  8x waits for the next start.
+  it changes at once.
 - Smooth 2D art (Effects, on by default): above 1x, the game's text, HUD,
   menus and portraits are drawn from their pictures made four times as large,
   with diagonal edges smoothed instead of in pixel steps.

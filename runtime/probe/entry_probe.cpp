@@ -838,7 +838,7 @@ int main(int argc, char** argv) {
                 if (s.super_sampling != super_sampling) {
                     try {
                         stop_sixty_fps(); // Its renderer is made again below, at the new resolution.
-                        gpu_mirror.setSuperSampling(s.super_sampling);super_sampling = s.super_sampling; // Fewer drawn when GS memory or the card holds fewer (in the log).
+                        gpu_mirror.setSuperSampling(s.super_sampling);super_sampling = s.super_sampling; // Fewer drawn when the card draws fewer (in the log).
                     } catch (const std::exception& e) {std::cerr << "Resolution: " << e.what() << std::endl;}
                 }
                 const AspectChoice& aspect = aspect_choices[s.aspect];

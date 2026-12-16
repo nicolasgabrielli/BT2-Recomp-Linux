@@ -159,14 +159,11 @@ double deviceLocalUse(Vulkan::Device& device) {
     const VkDeviceSize used=heaps[largest].device_usage>heaps[largest].recycled_usage?heaps[largest].device_usage-heaps[largest].recycled_usage:0;
     return double(used)/double(heaps[largest].budget_size);
 }
-// The samples paraLLEl-GS draws for `asked`: no more than the device can (64 needs subgroups of 64 lanes: AMD's) and GS
-// memory holds (64 only when the renderer was made at 64, init). Said in the log when fewer.
+// The samples paraLLEl-GS draws for `asked`: no more than the device can (64 needs subgroups of 64 lanes: AMD's); GS memory
+// is made larger for more than it holds (set_super_sampling_rate). Said in the log when fewer.
 unsigned drawnSamples(const ParallelGS::GSInterface& gs,unsigned asked) {
-    const unsigned drawn=std::min({asked,unsigned(gs.get_max_supported_super_sampling()),gs.get_super_sampling_capacity()});
-    if(drawn<asked)
-        std::fprintf(stderr,"GPU GS: %u samples per pixel asked, %u drawn (%s)\n",asked,drawn,
-            drawn<unsigned(gs.get_max_supported_super_sampling())?"GS memory was made for fewer at the start: from the next start"
-                                                                :"the most this graphics card draws");
+    const unsigned drawn=std::min(asked,unsigned(gs.get_max_supported_super_sampling()));
+    if(drawn<asked)std::fprintf(stderr,"GPU GS: %u samples per pixel asked, %u drawn (the most this graphics card draws)\n",asked,drawn);
     return drawn;
 }
 }
@@ -204,9 +201,10 @@ void GpuGsBackend::init(unsigned super_sampling) {
     ParallelGS::GSOptions options;options.super_sampling=ParallelGS::SuperSampling(super_sampling);
     options.super_sampled_textures=superSampledTextures(super_sampling);
     options.dynamic_super_sampling=true; // setSuperSampling.
-    // GS memory for 16 samples (about 144 MB), or 64 when the game starts at 8x (about 530 MB): changed to 8x while the
-    // game runs, it waits for the next start.
-    options.dynamic_super_sampling_limit=super_sampling>=32?ParallelGS::SuperSampling(super_sampling):ParallelGS::SuperSampling::X16;
+    // GS memory for the starting resolution's samples (24 MB at 1x, 144 MB at 4x, 272 at 8x), made larger when the
+    // resolution is raised while the game runs (setSuperSampling; parallel_gs_less_memory.patch). Made for 16 samples
+    // whatever the start, 1x and 2x held 120 and 96 MB more than they use.
+    options.dynamic_super_sampling_limit=ParallelGS::SuperSampling(super_sampling);
     if(!state->gs.init(state->device.get(),options))throw std::runtime_error("GPU GS: paraLLEl-GS initialization failed");
     state->samples=drawnSamples(state->gs,super_sampling);state->high_resolution=state->samples>=4;
     upscaleTextures(*state);
@@ -700,10 +698,10 @@ DisplayFrame GpuGsBackend::readback() {
 DisplayFrame GpuGsBackend::scaledPicture(const DisplayFrame& picture,unsigned width,unsigned height,bool fsr) {
     auto& device=*state_->device;
     auto info=Vulkan::ImageCreateInfo::immutable_2d_image(picture.width,picture.height,VK_FORMAT_B8G8R8A8_UNORM);
-    info.usage=VK_IMAGE_USAGE_TRANSFER_SRC_BIT;info.initial_layout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    info.usage=VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_SAMPLED_BIT;info.initial_layout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     const Vulkan::ImageInitialData data{picture.bgra.data(),0,0};
     const auto source=device.create_image(info,&data);
-    Vulkan::ImageHandle copy,scaled;
+    Vulkan::ImageHandle scaled;
     Vulkan::BufferCreateInfo buffer_info{};
     buffer_info.domain=Vulkan::BufferDomain::CachedHost;
     buffer_info.size=VkDeviceSize(width)*height*4;
@@ -713,7 +711,7 @@ DisplayFrame GpuGsBackend::scaledPicture(const DisplayFrame& picture,unsigned wi
     FsrImages fsr_images;
     const Vulkan::Image* result=nullptr;
     if(fsr)result=&scaleFsr(device,*cmd,*source,width,height,fsrSharpness(),fsr_images);
-    else {scaleSharp(device,*cmd,*source,width,height,copy,scaled);result=scaled.get();}
+    else {scaleSharp(device,*cmd,*source,width,height,scaled);result=scaled.get();}
     cmd->copy_image_to_buffer(*buffer,*result,0,{0,0,0},{width,height,1},0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1});
     cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_HOST_BIT,VK_ACCESS_2_HOST_READ_BIT);
     Vulkan::Fence fence;

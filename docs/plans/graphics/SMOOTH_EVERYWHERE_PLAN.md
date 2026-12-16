@@ -457,3 +457,39 @@ the super-samples themselves: GS memory with 32 samples per pixel is 34 copies o
 textures read from the frame are 33 layers (30 MB each), and the scanout and the window's pictures are 5,120 x 1,792 and
 3,440 x 1,440.
 
+
+## 2026-12-16 (evening): less video memory, part two
+
+At the user's word ("Adelante") on the two further cuts offered above. Measured as before with `BT2_MEMORY_REPORT`, and
+during the pass only with a diagnostic (removed) that counted Granite's live images and buffers by where they were made,
+the memory waiting for its frame context to end, and how full Granite's 64 MiB arenas were. At 8x with lighter in-between
+pictures Granite held 2.56 GB, of which 1.92 GB in live objects, 100 to 240 MB waiting to be freed and 400 MB free inside
+arenas kept by the objects left in them; besides, 1.7 GB of buffers in the host's memory. Done
+(`tools/graphics/gpu/parallel_gs_less_memory.patch` and the presenter):
+1. **The host's copy of GS memory at its 4 MB**: paraLLEl-GS made it after the size of the GPU's, with its super-samples
+   and shadow (272 + 144 MB of the host's memory at 8x), though every copy and host access lies in the first 4 MB.
+2. **Scratch buffers of 8 MiB, not 32**: each renderer holds one of each kind (five, three also with a host copy) however
+   little a frame uses: about 240 MB of the card's memory and 144 of the host's at 8x. A larger request still gets a
+   buffer of its size.
+3. **The window's scalers sample the picture where it is** (`present_scale.h`, `toSampled`): the picture and FSR's
+   reduced one went into copies first (35, 17 and 15 MB at 8x with lighter in-between pictures, and a copy pass per
+   picture).
+4. **The main renderer's GS memory for the starting resolution** (`GpuGsBackend::init`), made larger when the resolution
+   is raised while playing (`GSRenderer::grow_vram`, from `set_super_sampling_rate`: the single-rate pixels copied, the
+   samples start again from them as after any change of samples): at 1x 24 MB instead of 144, at 2x 48. 8x chosen while
+   playing now applies at once (it waited for the next start).
+Tried and left: scratch buffers reused once the GPU passed them (a pool per kind, sizes in powers of two): more memory
+(the spares and the rounding) and no faster; every allocation above 8 MiB in memory of its own: 250 MB less but 13% fewer
+pictures, as Granite frees such memory instead of keeping it for the next (each was a new allocation); the scanout's images
+in memory of their own, kept by size for the next: as fast, but the arenas stayed as empty (the scanouts were not what
+left them part-used: the scratch buffers of 8 to 64 MB made about a thousand times a second and the textures are) and the
+kept blocks cost more than they saved.
+
+Granite's heap in use, fullscreen fights at 3,440 x 1,440 and the setting 240, the same flips (before, after; pictures a
+second unchanged, a 1x run of the previous build under the same conditions gave the same): 8x with lighter in-between
+pictures 2.63 to 2.2 GB, full 8x 3.13 to 2.82 GB, 4x 2.13 to 1.88 GB, 1x with in-between pictures 1.08 to 0.69 GB, 1x
+without them 791 to 519 MB; about 560 MB less of the host's memory at 8x. Checked: the GPU tests (a new one: GS memory
+made at 1x grows to 16 samples with its pixels kept and draws the picture of a renderer started with them), the 60 fps
+check mode exact at 32 samples and 1x, and a fight started at 1x and raised to 8x at flip 300 shows at flip 600 the picture
+of one started at 8x, byte for byte. What remains at 8x: the super-samples themselves (GS memory, kept states, textures of
+33 layers), and 250 to 400 MB free inside Granite's arenas.

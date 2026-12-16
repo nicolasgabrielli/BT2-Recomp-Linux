@@ -71,6 +71,12 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-16 (late night): less video memory, part two.** The renderer's buffers in the computer's memory are made at the
+  size they use, its scratch buffers a quarter as large, the window enlarges the picture without copying it first, and the
+  game's GS memory matches the starting resolution, growing when it is raised while playing (8x chosen while playing now
+  applies at once): 8x with lighter in-between pictures uses 2.2 GB instead of 2.6, full 8x 2.8 instead of 3.1, 4x 1.9
+  instead of 2.1, 1x 0.7 instead of 1.1, and about 560 MB less of the computer's memory at 8x, at the same speed
+  ([smooth motion plan](plans/graphics/SMOOTH_EVERYWHERE_PLAN.md), "less video memory, part two").
 - **2026-12-16 (night): less video memory.** The copies of the game's state kept for the pictures between frames now
   hold only what those pictures use, the second renderer's memory matches its resolution, and the graphics library no
   longer keeps up to 600 MB of freed memory around: 8x with lighter in-between pictures uses 2.6 GB instead of 3.1, 4x 2.1

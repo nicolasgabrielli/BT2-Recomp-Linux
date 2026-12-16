@@ -42,8 +42,8 @@ public:
     // scanout, any thread.
     void setScanoutScale(unsigned most,unsigned down=0);
     // The samples per pixel while the game runs (the in-game menu's "Resolution"), on the thread that makes this
-    // renderer's calls. GS memory is made for 16 samples at the start (paraLLEl-GS's dynamic super-sampling, about
-    // 144 MB), or 64 when started at 64 (about 530 MB); up to that any number fits, more is drawn as that many (said in
+    // renderer's calls. GS memory is made for the samples at the start (paraLLEl-GS's dynamic super-sampling) and made
+    // larger when more are asked (GSRenderer::grow_vram); more than the graphics card draws are drawn as its most (said in
     // the log). The samples start again from the game's pixels and fill in as the game draws. Returns the samples drawn.
     unsigned setSuperSampling(unsigned super_sampling);
     unsigned superSampling() const; // The samples per pixel drawn now.

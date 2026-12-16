@@ -11,8 +11,6 @@
 #include <string>
 
 namespace {
-VkOffset3D corner(int x,int y) {return {x,y,0};}
-VkOffset3D extent(int width,int height) {return {width,height,1};}
 std::uint32_t bits(float v) {return std::bit_cast<std::uint32_t>(v);}
 
 // An image of `usage` at width x height, made again when its size changes.
@@ -59,19 +57,14 @@ const Vulkan::Image& scaleFsr(Vulkan::Device& device,Vulkan::CommandBuffer& cmd,
     // EASU only enlarges: an axis the target is smaller along is made smaller first.
     const Vulkan::Image* input=&picture;
     if(picture.get_width()>width || picture.get_height()>height) {
-        scaleSharp(device,cmd,picture,std::min(picture.get_width(),width),std::min(picture.get_height(),height),images.reduce_copy,images.reduced);
+        scaleSharp(device,cmd,picture,std::min(picture.get_width(),width),std::min(picture.get_height(),height),images.reduced);
         input=images.reduced.get();
     }
     const unsigned w=input->get_width(),h=input->get_height();
-    sized(device,images.copy,w,h,VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT);
     sized(device,images.enlarged,width,height,VK_IMAGE_USAGE_STORAGE_BIT|VK_IMAGE_USAGE_SAMPLED_BIT);
     sized(device,images.sharpened,width,height,VK_IMAGE_USAGE_STORAGE_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
-    // The input copied into an image to sample, so the picture keeps its layout.
-    cmd.image_barrier(*images.copy,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,0,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT);
-    cmd.blit_image(*images.copy,*input,corner(0,0),extent(int(w),int(h)),corner(0,0),extent(int(w),int(h)),0,0,0,0,1,VK_FILTER_NEAREST);
-    cmd.image_barrier(*images.copy,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-        VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    // The input sampled where it is (present_scale.h).
+    toSampled(cmd,*input);
     // EASU's constants as FsrEasuCon sets them (ffx_fsr1.h), the whole input its viewport.
     const float in_x=float(w),in_y=float(h),out_x=float(width),out_y=float(height);
     struct {std::uint32_t con[4][4];std::int32_t size[2];} easu{
@@ -80,8 +73,9 @@ const Vulkan::Image& scaleFsr(Vulkan::Device& device,Vulkan::CommandBuffer& cmd,
          {bits(-1.0f/in_x),bits(2.0f/in_y),bits(1.0f/in_x),bits(2.0f/in_y)},
          {bits(0.0f),bits(4.0f/in_y),0u,0u}},
         {int(width),int(height)}};
-    pass(cmd,program(device,present_easu_spv,sizeof present_easu_spv,sizeof easu),*images.copy,*images.enlarged,easu,
+    pass(cmd,program(device,present_easu_spv,sizeof present_easu_spv,sizeof easu),*input,*images.enlarged,easu,
          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    fromSampled(cmd,*input);
     // RCAS's constants as FsrRcasCon sets them (the 32-bit path reads only the first).
     struct {std::uint32_t con[4];std::int32_t size[2];} rcas{{bits(std::exp2(-sharpness)),0u,0u,0u},{int(width),int(height)}};
     pass(cmd,program(device,present_rcas_spv,sizeof present_rcas_spv,sizeof rcas),*images.enlarged,*images.sharpened,rcas,

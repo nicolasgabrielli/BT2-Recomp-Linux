@@ -4,6 +4,14 @@ Updated: 2026-12-16. Finished work: [December history](2026-12.md).
 
 ## State
 
+Open (2026-12-16, late night, the user: "Adelante" on the further cuts): `parallel_gs_less_memory.patch` (the host's copy
+of GS memory at 4 MB, scratch buffers of 8 MiB, `GSRenderer::grow_vram`), the main renderer's GS memory for the starting
+resolution (grows when raised; 8x chosen while playing applies at once), the window's scalers sampling the picture where it
+is (`toSampled`). Granite's heap at 240: 8x lighter 2.63 to 2.2 GB, full 8x 3.13 to 2.82, 4x 2.13 to 1.88, 1x 1.08 to 0.69;
+the host's memory about 560 MB less at 8x; speed unchanged. What remains at 8x: the super-samples (GS memory, kept
+states, 33-layer textures) and 250 to 400 MB free inside Granite's 64 MiB arenas, left by scratch buffers of 8 to 64 MB
+made about a thousand times a second and by textures (smooth motion plan, "less video memory, part two": what was tried).
+
 Open (2026-12-16, night, the user: "it should not use so much video memory"): kept states as the second renderer holds
 GS memory (`keepState(slot, taker_samples)`), its GS memory for its own samples, Granite's kept freed blocks bounded to
 128 MiB (`granite_recycled_memory.patch`), in-between pictures held only for delayed fights, `BT2_MEMORY_REPORT`. Granite's
