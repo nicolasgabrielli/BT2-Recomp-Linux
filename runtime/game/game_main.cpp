@@ -201,6 +201,7 @@ int runGame(const fs::path& root,const fs::path& settings_path,const Settings& s
     const bool smooth=settings.battle_fps>30 && (!settings.frame_limit || settings.frame_limit>=60);
     setSwitch("BT2_SIXTY_FPS",smooth?"1":nullptr); // gs/gpu/in_between_frames.h
     setSwitch("BT2_BATTLE_FPS",smooth?std::to_string(settings.battle_fps).c_str():nullptr);
+    setSwitch("BT2_IN_BETWEEN_SAMPLES",settings.lighter_in_between?"16":nullptr); // Lighter in-between pictures (probe/entry_probe.cpp).
     // The effects as the renderer starts (gs/gpu/native/effect_settings.h); the in-game menu changes them as the game runs.
     setSwitch("BT2_NATIVE_PASSES",nullptr);
     setSwitch("BT2_OUTLINE",outline_choices[settings.outline]);

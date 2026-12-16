@@ -45,7 +45,7 @@ int main() {
         s.disc="a disc = image.iso";s.integer_scaling=false;s.fullscreen=true;s.window_scale=3;s.show_frame_rate=true;
         s.master_volume=80;s.music_volume=0;s.voice_volume=35;s.effects_volume=55;s.fast_forward_key='F';s.fast_forward_button=GamepadState::RightTrigger;
         s.fast_forward_toggle=true;s.fast_loading=false;s.quick_start=true;s.struggle_buttons=false;s.overlay_start_select=true;s.memory_card="Card 1";s.mapping.keys[14]='K';s.mapping.buttons[14]=GamepadState::East;
-        s.mapping.stick_sensitivity=150;s.window_scale=9;s.hd_textures=true;s.super_sampling=16;s.aspect=3;s.frame_limit=144;s.vsync=2;s.upscaling=0;s.battle_fps=120;s.outline=3;s.smooth_2d=false;s.distance_blur=2;s.glare=false;s.depth_tint=false;s.variable_refresh=true;s.low_input_lag=false;s.second_controller=true;
+        s.mapping.stick_sensitivity=150;s.window_scale=9;s.hd_textures=true;s.super_sampling=16;s.aspect=3;s.frame_limit=144;s.vsync=2;s.upscaling=0;s.battle_fps=120;s.lighter_in_between=true;s.outline=3;s.smooth_2d=false;s.distance_blur=2;s.glare=false;s.depth_tint=false;s.variable_refresh=true;s.low_input_lag=false;s.second_controller=true;
         s.online_port=65000;s.online_address="my-host.example.net";s.online_delay=4;s.online_upnp=false;
         check(Settings::parse(s.text())==s,"changed settings read back");
         check(Settings{}.outline==0 && Settings::parse("hd_outline = 0\noutline_as_game = 1\n").outline==0,"the outline Fine by default; older files' outline keys left");
@@ -71,6 +71,8 @@ int main() {
         check(Settings{}.battle_fps==30 && Settings::parse("sixty_fps = 1\n").battle_fps==60 && Settings::parse("sixty_fps = 0\n").battle_fps==30,
               "fights at 30 by default; older files' 60 fps battles read as 60");
         {bool refused=false;try {Settings::parse("battle_fps = 90\n");} catch(const std::exception&) {refused=true;}check(refused,"a battle frame rate not offered is refused");}
+        check(!Settings{}.lighter_in_between && !Settings::parse("disc =\n").lighter_in_between && Settings::parse("lighter_in_between = 1\n").lighter_in_between,
+              "lighter in-between pictures off by default, also in older files");
         // The settings window (the launcher's Settings and the in-game menu), tabs as Tenkaichi3Decomp's: Video, Effects, Audio,
         // Controls, UI, Misc. One window and input for the screens that need them.
         ViewerWindow group_window;HostInput group_input;MenuHost group_host(group_window,group_input);
@@ -79,8 +81,19 @@ int main() {
             const auto tab=[&](unsigned n){return menu_screens::settings(group_host,e,[]{},{},{},n);};
             const auto window=tab(0);
             check(window.tabs==std::vector<std::string>{"Video","Effects","Audio","Controls","UI","Misc"} && window.tab==0 && window.title=="Settings","the settings as six tabs");
-            check(labels(window)==std::vector<std::string>{"Fullscreen","Resolution","Aspect ratio","Battle frame rate","Frame rate limit","VSync","Upscaling","Variable refresh rate",
+            check(labels(window)==std::vector<std::string>{"Fullscreen","Resolution","Aspect ratio","Battle frame rate","Lighter in-between pictures","Frame rate limit","VSync","Upscaling","Variable refresh rate",
                   "Low input lag","Window size","Integer scaling","Frame rate display"},"video");
+            {
+                // Lighter in-between pictures: above 4x with pictures between the fight's frames.
+                auto video=tab(0);
+                auto& lighter=*std::find_if(video.entries.begin(),video.entries.end(),[](const MenuEntry& m){return m.label=="Lighter in-between pictures";});
+                e.super_sampling=32;e.battle_fps=120;
+                check(lighter.available && lighter.available() && lighter.value()=="Off","lighter in-between pictures offered at 8x and 120, off");
+                lighter.adjust(1);check(e.lighter_in_between && lighter.value()=="On","switched on");
+                e.battle_fps=30;check(!lighter.available(),"not offered at 30");
+                e.battle_fps=120;e.super_sampling=16;check(!lighter.available(),"not offered at 4x");
+                e=Settings{};
+            }
             {
                 // Resolution: 1x to 8x round, 8x being 32 samples per pixel and 8x with smoother edges 64.
                 auto video=tab(0);

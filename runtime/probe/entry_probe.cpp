@@ -98,6 +98,11 @@ inline unsigned picturesFor(unsigned rate, unsigned limit) {
     const unsigned within = limit ? (limit >= 60 ? limit / 30 - 1 : 0) : rate / 30 - 1;
     return std::min(rate / 30 - 1, within);
 }
+// Lighter in-between pictures (the setting, BT2_IN_BETWEEN_SAMPLES=<n>; the user's trial of 2026-12-16): the in-between
+// pictures drawn with that many samples per pixel where the main ones have more (16 beside 8x's 32: each of theirs the
+// main picture's at its place, GpuGsBackend::takeState); 0: as many as the main ones.
+unsigned fewer_samples = std::getenv("BT2_IN_BETWEEN_SAMPLES") ? static_cast<unsigned>(std::stoul(std::getenv("BT2_IN_BETWEEN_SAMPLES"))) : 0u;
+inline unsigned samplesBetween(unsigned main_samples) {return fewer_samples ? std::min(main_samples, fewer_samples) : main_samples;}
 std::atomic<unsigned> shown_main_flip{0};
 std::array<std::atomic<unsigned>, 16> job_flip{};
 // How long after its flip each recent in-between picture was ready: it is drawn from the next frame's commands, which the
@@ -714,13 +719,8 @@ int main(int argc, char** argv) {
                 // Several pictures a frame (120, 240) only where they go out from the in-between thread (on_picture).
                 const bool by_game_thread = delay_fights || std::getenv("BT2_PICTURE_AT_DEADLINE") != nullptr || sixty != "1";
                 const unsigned pictures = by_game_thread ? 1 : sixty_fps::pictures;
-                // BT2_IN_BETWEEN_SAMPLES=<n> (the user's trial of 2026-12-16): the in-between pictures drawn with n samples per
-                // pixel, fewer than the main ones' (16 beside 8x's 32: each of theirs the main picture's at its place,
-                // GpuGsBackend::takeState). Checks and replays draw with the main ones' samples.
-                const unsigned main_samples = gpu_mirror.superSampling();
-                unsigned in_between_samples = main_samples;
-                if (const char* fewer = std::getenv("BT2_IN_BETWEEN_SAMPLES"); fewer && sixty == "1")
-                    in_between_samples = std::min(main_samples, static_cast<unsigned>(std::stoul(fewer)));
+                // Checks and replays draw with the main pictures' samples (in_between_samples, below).
+                const unsigned in_between_samples = sixty == "1" ? sixty_fps::samplesBetween(gpu_mirror.superSampling()) : gpu_mirror.superSampling();
                 in_between = std::make_unique<InBetweenFrames>(gpu_mirror, runtime.vif1, in_between_samples,
                                                                std::getenv("BT2_HD_TEXTURES") != nullptr || std::getenv("BT2_TEXTURE_OVERRIDES") != nullptr,
                                                                sixty == "replay", graphics_queue_for(pictures));
@@ -868,6 +868,10 @@ int main(int argc, char** argv) {
                         if (const unsigned hz = viewer.screenRefresh(); hz >= 60) fitting = std::min(fitting, hz / 30 - 1);
                     const bool smooth = fitting > 0;
                     if (smooth) sixty_fps::pictures = fitting;
+                    // Lighter in-between pictures switched: the second renderer is made again with its samples.
+                    sixty_fps::fewer_samples = s.lighter_in_between ? 16u : 0u;
+                    if (in_between && !in_between->replay_only && !in_between->scan_replay
+                        && in_between->renderer().superSampling() != sixty_fps::samplesBetween(gpu_mirror.superSampling())) stop_sixty_fps();
                     // Between 60 and 120 or 240 the second renderer changes queue: it is made again.
                     if (smooth && in_between && in_between->graphics_queue != graphics_queue_for(sixty_fps::pictures) && !in_between->replay_only
                         && !in_between->scan_replay && !delay_fights && !std::getenv("BT2_PICTURE_AT_DEADLINE")) stop_sixty_fps();
@@ -883,7 +887,8 @@ int main(int argc, char** argv) {
                           << aspect.name << " (" << aspect_width << ":" << aspect_height << "), frame rate limit " << s.frame_limit << ", VSync " << vsync_modes[s.vsync]
                           << (s.variable_refresh ? " with variable refresh" : "") << ", upscaling " << upscalers[s.upscaling] << ", battles at " << (in_between ? 30u * (in_between->pictures + 1) : 30u) << " fps"
                           << ", outline " << outline_choices[s.outline] << ", distance blur " << distance_blurs[s.distance_blur] << ", glare " << (s.glare ? "on" : "off")
-                          << ", depth tint " << (s.depth_tint ? "on" : "off") << std::endl;
+                          << ", depth tint " << (s.depth_tint ? "on" : "off")
+                          << (in_between ? ", in-between pictures at " + std::to_string(in_between->renderer().superSampling()) + " samples" : std::string()) << std::endl;
             };
             if (player && !std::getenv("BT2_NET")) player->on_picture_settings = apply_picture_settings;
             // BT2_SETTINGS_CHANGE=<flip>:<key = value>[;<key = value>...][|<flip>:...] (tests): at those flips the picture

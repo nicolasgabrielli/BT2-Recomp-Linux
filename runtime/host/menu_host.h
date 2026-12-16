@@ -282,6 +282,11 @@ inline MenuScreen video(MenuHost& host,Settings& s,std::function<void()> changed
     };
     battle.note="Fights run at 30 frames a second, as on the PS2; 60, 120 and 240 draw pictures between them, the fight itself unchanged. 120 and 240 need a display that fast and a strong PC: pictures not ready in time are left out. At most the frame rate limit. Above 30 the picture comes about 27 ms later after a button (the pictures between need the next frame); 30 with Low input lag is the quickest. Applies at once.";
     screen.entries.push_back(battle);
+    screen.entries.push_back(toggle("Lighter in-between pictures",s.lighter_in_between,changed,
+        "With 8x and a battle frame rate above 60: the pictures between the fight's frames drawn at 4x, the frames themselves "
+        "at 8x. About twice as many fit (150 a second instead of about 110 on a Radeon RX 9070 at 3440 x 1440), their edges "
+        "less smooth. Applies at once."));
+    screen.entries.back().available=[&s]{return s.super_sampling>16 && s.battle_fps>30;};
     MenuEntry limit;limit.label="Frame rate limit";
     limit.value=[&s]{return s.frame_limit?std::to_string(s.frame_limit)+" fps":std::string("None");};
     limit.adjust=[&s,changed](int direction) {

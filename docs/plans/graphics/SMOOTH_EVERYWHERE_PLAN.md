@@ -387,5 +387,11 @@ The picture: the 4 x scanout of 16 samples is one sample per pixel (2,560 x 1,79
 3,440 (FSR 1, or Lanczos-2) and so does not smooth: the ink outline's near-vertical edges show steps of a quarter of a
 game pixel; 8x's scanout (5,120 x 1,792) is made smaller both ways. Stage textures look alike. Frames for the user in
 `work/frames/fewer/` (the in-between picture of the frames started at flips 500, 700 and 900 at 32 and at 16, fitted to
-3,440 x 1,440 as the window does, and crops side by side). Waiting for the user's verdict before it becomes a setting.
+3,440 x 1,440 as the window does, and crops side by side).
+
+**The setting** (the user, after the frames and the numbers: "yes, add it"): "Lighter in-between pictures" in Video, off by
+default, offered above 4x with a battle frame rate above 30 (`Settings::lighter_in_between`, the game's
+`BT2_IN_BETWEEN_SAMPLES=16`); switched in the in-game menu the second renderer is made again with its samples. Checked
+fullscreen: on at the start, off at flip 700 and on at 900, the log saying 16, 32 and 16 samples, the rate 150 and 120,
+then 90, then 120 to 150. Menu and settings tests.
 

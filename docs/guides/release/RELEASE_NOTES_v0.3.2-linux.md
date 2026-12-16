@@ -31,6 +31,10 @@ v0.3 is installed: unpack `BT2-Recomp-v0.3.2-linux-x64.tar.gz` and run `./instal
   `user/last-run.log`). At 8x on an RX 9070 XT at 3440 x 1440 the setting 120 holds 120 through most of a fight and 90
   in its heaviest moments (109 on average over the test fight); at 240 (VSync off) 8x gives 120 to 150 and 4x 150 to
   180. "8x, smoother edges" stays at 60 at most.
+- **Lighter in-between pictures** (Video, off by default): with 8x and a battle frame rate above 60, the pictures between
+  the fight's frames are drawn at 4x while the fight's own frames stay at 8x. About twice as many fit: on an RX 9070 XT at
+  3440 x 1440 the setting 120 holds 120 through the whole test fight, and 240 (VSync off) gives 150 up to its heaviest
+  moments and 120 there. Edges in those pictures are less smooth (small steps along the outline). Applies at once.
 - **Settings as tabs**, like the Tenkaichi 3 port's: Video, Effects, Audio, Controls, UI and Misc; L1 and R1 (Q and E,
   Page Up and Page Down) move between them, in the launcher and over the game. "Skip the intro" (Misc) starts at the
   main menu with your save loaded.
