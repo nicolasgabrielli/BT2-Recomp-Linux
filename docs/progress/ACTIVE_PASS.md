@@ -10,7 +10,7 @@ GS memory (`keepState(slot, taker_samples)`), its GS memory for its own samples,
 memory at 240: 8x lighter 3.07 to 2.62 GB, 4x 2.6 to 2.11, 1x 1.44 to 1.04, speed unchanged. What remains is mostly the
 super-samples (GS memory, 33-layer textures, large scanouts). Further cuts would need paraLLEl-GS to reuse its per-vsync
 scanout images and scratch buffers, or the main renderer's GS memory made for the starting resolution only (144 MB at 1x,
-made for 16 samples so 4x can be chosen while playing).
+made for 16 samples so 4x can be chosen while playing). The package built on `6c5f766` and installed (not published).
 
 Open (2026-12-16, evening, the user: "fix all the issues, keep optimizing"): the headless memory growth fixed
 (`parallel_gs_texture_recycling.patch`: a pass taken by the native hook returns its recycled texture images to the slab,
