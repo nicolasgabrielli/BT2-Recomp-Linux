@@ -9,7 +9,8 @@ Open (2026-12-16, later, the user: "yes, try it", then "yes, add it"): the setti
 counts, `sample_planes.h`, GPU unit test; `Settings::lighter_in_between`, `BT2_IN_BETWEEN_SAMPLES=16`). Fullscreen at 240:
 139 a second (150 to the heavy stretch, 120 there; 105 with them at 32); at 120: 120 through the whole fight. Their
 near-vertical outline edges show steps (the 4x scanout enlarged across by the window). Frames in `work/frames/fewer/`.
-Not yet seen by the user in play. Possible improvement if the steps bother: a scanout of the 16 samples that smooths
+The package built on `d7f742b` and installed (not published). Not yet seen by the user in play. Possible improvement if
+the steps bother: a scanout of the 16 samples that smooths
 across before the window enlarges it.
 
 Open (2026-12-16, later, the user: "continue"): 240 is not reached; on this card the GPU's work per in-between picture
