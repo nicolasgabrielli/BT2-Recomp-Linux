@@ -4,6 +4,20 @@ Updated: 2026-12-16. Finished work: [December history](2026-12.md).
 
 ## State
 
+Open (2026-12-16, later, the user: "continue"): 240 is not reached; on this card the GPU's work per in-between picture
+is the bound at every resolution (8x about 7 ms with the state and the window; at 1x and 4x each picture waits 2 to 5 ms
+for the GPU), not the processor ([smooth motion plan](../plans/graphics/SMOOTH_EVERYWHERE_PLAN.md), 2026-12-16, "Then").
+Done: a sampling profiler on Linux (`BT2_SAMPLE_GS_THREADS`, `profile_report.py --inclusive`), the native passes that
+run taken once a frame (10.9% of the second renderer's GS thread), the governor lowering by the pictures missing,
+`BT2_IN_BETWEEN_TIMES`. Tried and dropped: the two threads of the in-between pictures overlapping (8x equal, 1x worse).
+Measured after the PC's restart: the committed code and this pass alike (4x 126, 8x 105 at 240; 152 and 117 before the
+restart for the committed code: the machine's state changed, cause not found). Open: headless runs at 32 samples and
+240 fill the device's memory (51 GB tracked; the committed code too): measure with a memory guard. Next, the user's
+choice: in-between pictures at fewer samples than the main ones (picture quality), or the fixed GPU costs per picture
+(the state taken only where the last picture wrote, the window's picture in fewer passes, palette updates batched:
+about 1 ms of 6.8 at 8x), the glow's coverage. Gate: battle run `aeff76be1011da3b`; the audio suite (scipy) and the 24
+PCSX2 comparisons (captures not on this PC) fail as before.
+
 Open (2026-12-16, the user: "keep going with that until it reaches 240 at least"): 8x at 120 now holds 120 from a fight's
 start to its heavy stretch and 90 there (109 a second on average, was 80 to 95): textures recycled at any size (memory in
 use about 30% instead of up to 75%), the governor counting the pictures that reach the window, `ink-darken` and

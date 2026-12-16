@@ -133,6 +133,10 @@ public:
     static constexpr double frame_seconds=2*1001.0/60000; // A fight frame: two NTSC fields.
     unsigned others_drawn=0,others_left_out=0; // The pictures after the first: drawn, or left out as they would be late.
     unsigned others_gpu_busy=0; // Of those left out: as the GPU was still busy with earlier work (drawOthers).
+    // Of those: with the main renderer's last frame still on the GPU; and the frames that ended as the next picture would
+    // have come within half a step of the next frame's own (no room).
+    unsigned others_main_busy=0,others_no_room=0;
+    std::array<unsigned,8> others_per_frame{}; // How many frames had 0, 1 ... 7 pictures after the first.
     std::uint64_t refused_pairs=0,blended_words=0; // Changed unpack pairs left as they are, words blended (vu/vif1_blend.h).
     double waited_seconds=0; // The game's thread waiting for the frame.
     unsigned paced_waits=0; // Flips at which keepPace waited (more than 2 ms).
@@ -194,6 +198,11 @@ private:
     void drawOthers(const Frame& frame,const Job& job,double first_seconds);
     bool drawAt(const Frame& frame,const Job& job,float t); // The whole frame again at t; whether a picture came out.
     double other_seconds_=0; // About how long one of the other pictures takes (the thread's).
+    // BT2_IN_BETWEEN_TIMES=<file> (diagnostics): each picture after the first, in milliseconds from its job's start: when it
+    // began waiting for the GPU, when it began, when it was drawn; its t; and each job's end (why no more were drawn: 1 the
+    // GPU busy until too late, 2 no room before the next frame's own picture, 3 lists unpaired).
+    struct Timing {std::uint64_t job=0;double wait=0,begin=0,done=0;float t=0;int end=0;};
+    std::vector<Timing> timings_;bool timing_=false;
     double main_offset_=0; // About how long after a job starts its main picture is presented (the thread's; drawOthers).
     double stream_estimate_=0; // About how long a frame's first picture takes this thread as its commands come (drawOthers).
     GpuGsMirror& primary_;

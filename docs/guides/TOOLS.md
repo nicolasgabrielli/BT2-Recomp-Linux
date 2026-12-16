@@ -636,15 +636,18 @@ the graphics card's async compute queue, beside the main one; its scanouts stay 
 **`BT2_BATTLE_FPS=<60|120|240>`** (the setting "Battle frame rate") draws up to 1, 3 or 7 pictures between two frames of any 3D
 scene stepped at 30 a second (fights, the story map, story scenes; `BT2_SMOOTH_FIGHTS_ONLY=1`: fights only) (those
 after the first only into the GPU's idle time; a fight whose frames the GPU does not finish in time, or whose in-between
-pictures do not all reach the window (8 missing over 32 flips), lowers the rate a step, said in the log as "Battle frame
-rate lowered"; [release plan](../plans/launcher/LINUX_RELEASE_PLAN.md), 2b): the
+pictures do not all reach the window (8 missing over 32 flips), lowers the rate, said in the log as "Battle frame
+rate lowered": above 150 by as many pictures a frame as were missing, to 150 at most, below it a step at a time;
+[release plan](../plans/launcher/LINUX_RELEASE_PLAN.md), 2b): the
 first as the frame comes, the others after its flip from the same recorded frame, each handed to the window at once and
 shown k/(n+1) of a frame after the flip's own picture. A picture that could not be ready by its time is left out (by the
 worker, or by the window when it would go out more than half an interval late). With 3 or 7 the second renderer works
 on the graphics queue below 8x (on the compute queue the window's copies waited behind its scanouts and fell behind),
 on the compute queue at 8x. The frame
 rate limit (`BT2_PICTURE_LIMIT`) caps the pictures a frame. The end-of-run line adds how many pictures came after the
-first of their frame and how many were left out.
+first of their frame and how many were left out (with the GPU busy, and of those with the main frame still on it), how
+many frames ended without room for one more before the next frame's own picture, and how many frames had 0 to 7 after
+the first.
 
 **`BT2_PRESENT_TIMES=<file>`** writes a line per picture the window presents: its time, whether it was the game's own
 picture (1) or an in-between one (0), when the presenter took it, when its copy was done on the GPU, when it was due,
@@ -671,6 +674,10 @@ Variants and checks:
 - **`BT2_IN_BETWEEN_GIF_DUMP=<first flip>:<flips>:<file>`** records the in-between pictures' GS data in the same form
   as `BT2_GIF_DUMP`, so `gif_dump_draws.py` can list them. With a main dump of the same flips, the draws can be compared
   one by one (the newer frame at the same flip, the older one a flip before).
+- **`BT2_IN_BETWEEN_TIMES=<file>`** writes a line per picture after the first of its frame: its job, in milliseconds
+  from the job's start when it began waiting for the GPU, when it began and when it was drawn, and its place t; and a
+  line per job with why no more were drawn (1 the GPU busy until too late, 2 no room before the next frame's own
+  picture, 3 lists unpaired). It shows where a frame's time goes with several pictures a frame.
 - **`BT2_SIXTY_FPS_SLOW=<from flip>:<to flip>:<ms>`** makes each in-between picture of those flips that much slower, to
   check that the pictures pause and resume under load; the end of the run counts these stretches.
 - **`BT2_FIGHT_UNCAPPED=<flip>`** (test runs) lifts the fight's 30 fps wait (`0x28C790`) from that flip on, so the
@@ -776,10 +783,14 @@ and the [performance findings](../reference/PERFORMANCE_FINDINGS.md) for what wa
   20,000 samples a second at 50).
 - **`BT2_SAMPLE_GS_THREADS=<prefix>`** samples each GS thread (the main renderer's, the in-between thread, the second
   renderer's, in that order) into `<prefix>-<n>.txt`.
+- On Linux both sample the thread's processor time (a timer on it signals the thread, which notes its own stack; no
+  `perf` needed), and each profile has its stacks beside it (`<profile>.stacks`).
 - **`python tools/perf/profile_report.py <profile> build/probe/Release/bt2-entry-probe.map [--top N]`** lists the
   functions by share of samples, with the calling function for samples in library code (the game is linked with a map
-  file for this). **`python tools/perf/profile_lines.py <profile> build/probe/Release/bt2-entry-probe.exe`** lists
-  source lines; the busiest runtime files keep line information in Release.
+  file for this). On Linux it takes the program instead of the map (`build/probe/Release/bt2-entry-probe`, its symbols
+  read with `nm`), and **`--inclusive`** lists each function's share with what it calls. **`python
+  tools/perf/profile_lines.py <profile> build/probe/Release/bt2-entry-probe.exe`** lists source lines (Windows); the
+  busiest runtime files keep line information in Release.
 - **`BT2_FIELD_LOG=<file>`** writes one line per field: its time on the game's thread in microseconds, the game calls
   so far, flips, disc sector reads, file and stream requests, loading waits, the peak of the field's sound, and the
   video macroblocks decoded so far. It finds hitches, loading stretches and when the films play.

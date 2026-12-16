@@ -192,10 +192,14 @@ struct NativePasses::State {
     std::array<std::atomic<std::uint64_t>,passes.size()> runs{};
     std::atomic<bool> skip{false}; // skipDrawing.
     std::atomic<bool> new_frame{false}; // newFrame: zero_alpha emptied before the next render pass.
+    // The passes running, in order: taken at the start and at each frame (newFrame, with the GS thread drained), so a draw's
+    // kind (asked at most draws: a tenth of the second renderer's GS thread when each asked the settings) reads no settings.
+    std::array<std::uint8_t,passes.size()> running{};std::size_t running_count=0;
+    void refresh() {running_count=0;for(std::size_t n=0;n<passes.size();++n)if(::running(forced,n))running[running_count++]=std::uint8_t(n);}
 };
 
 NativePasses::NativePasses(ParallelGS::GSInterface& gs,Vulkan::Device& device):state_(std::make_unique<State>(gs,device)) {
-    state_->forced=forcedPasses();
+    state_->forced=forcedPasses();state_->refresh();
     // Hooked even with no pass enabled: skipDrawing uses the hook.
     static std::atomic<ParallelGS::GSInterface*> logged{nullptr};
     if(std::getenv("BT2_PASS_LOG")) {ParallelGS::GSInterface* none=nullptr;logged.compare_exchange_strong(none,&gs);}
@@ -206,15 +210,17 @@ NativePasses::NativePasses(ParallelGS::GSInterface& gs,Vulkan::Device& device):s
         const auto zero_before=context.zero_alpha;
         followAlpha(pass,context);
         int taken=-1;
-        for(std::size_t n=0;n<passes.size();++n)
-            if(running(state->forced,n) && passes[n].run(pass,context)) {++state->runs[n];taken=int(n);break;}
+        for(std::size_t r=0;r<state->running_count;++r) {
+            const std::size_t n=state->running[r];
+            if(passes[n].run(pass,context)) {++state->runs[n];taken=int(n);break;}
+        }
         if(taken>=0 && passes[std::size_t(taken)].leaves_out)context.zero_alpha=zero_before;
         if(logged.load()==gs_at)logPass(pass,taken<0?"":passes[std::size_t(taken)].name);
         return taken>=0;
     };
     // A draw's kind: 1 + the first running pass it may belong to, 0 for none.
     gs.native_draw_kind=[state=state_.get()](const ParallelGS::RegisterState& registers)->std::uint32_t {
-        for(std::size_t n=0;n<passes.size();++n)if(running(state->forced,n) && passes[n].draws(registers))return std::uint32_t(n+1);
+        for(std::size_t r=0;r<state->running_count;++r)if(passes[state->running[r]].draws(registers))return std::uint32_t(state->running[r]+1);
         return 0;
     };
     state_->hooked=&gs;
@@ -226,7 +232,7 @@ NativePasses::~NativePasses() {
 }
 
 void NativePasses::skipDrawing(bool skip) {state_->skip=skip;}
-void NativePasses::newFrame() {state_->new_frame=true;}
+void NativePasses::newFrame() {state_->new_frame=true;state_->refresh();}
 
 std::string NativePasses::summary() const {
     std::string text;

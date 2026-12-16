@@ -325,3 +325,43 @@ dispatches batched, and with 8x a renderer that shades a sample for much less. N
 blending (the heavy stretches), dead render passes left out on the second renderer only (the glare's reduction chain
 and the depth of field's copies are drawn for every picture though nothing on screen reads them: about 0.4 ms a picture),
 the state taken for the pictures after the first only where the picture before wrote.
+
+Then (the user: "continue"), the same day, the processor's share and the GPU's:
+1. **A sampling profiler on Linux** (`host/sample_profiler.h`: a timer on the thread's processor time signals it and it
+   notes its own stack; `BT2_SAMPLE_GS_THREADS`, `BT2_SAMPLE_PROFILE`; `profile_report.py` reads the program's symbols and
+   with `--inclusive` the stacks). Headless at 1x and 240: the second renderer's GS thread spends about half its time in
+   paraLLEl-GS's per-primitive front end (`packed_STQRGBAXYZ`, `drawing_kick_append`), a quarter in its flushes, and
+   10.9% asking each draw's native kind, which read the effect settings for every pass at every draw. The passes that run
+   are now taken once a frame (`NativePasses::newFrame`). The in-between thread: VU1 (the hand-written microprograms)
+   and the lists' blend; the GS data is appended to the GS thread's chunks without zero-filling first.
+2. **Tried and dropped: the in-between thread and the second renderer's GS thread overlapping.** The state taken, the
+   scanout, the GPU point and the handing over were queued on the GS thread, so the in-between thread ran the next
+   picture's VIF1/VU1 meanwhile (one ahead at most). A/B with the same build, fullscreen at 240 (`BT2_IN_BETWEEN_SERIAL`
+   during the test): 8x 104 against 105 pictures a second (the GPU the bound), 1x 138 against 152 and 160 (twice each):
+   the GS thread fell two pictures behind, both threads given way to the game's.
+3. **Where the time goes per picture** (`BT2_IN_BETWEEN_TIMES`, a line per picture after the first): at 8x and 120 both
+   of a frame's pictures are drawn by 10 ms after its flip and the frame then has no room for another before the next
+   frame's own (t = 1); at 1x and 4x each picture waits 2 to 5 ms for the GPU to pass the picture before the last. GPU
+   time per in-between picture: at 1x (headless) 1.94 ms (shading 0.84, palettes 0.49 in about 37 small updates, VRAM
+   copies 0.27, uploads 0.14); at 8x (fullscreen, timestamps on) 7.8 ms: shading 3.9, native passes 1.4 (the glow 0.85 a
+   run), palettes 1.3 (their timestamps take in the passes before them draining), uploads 0.54, copies 0.38, plus 0.52
+   for the state taken and 0.75 for the window's picture (Lanczos on the axis made smaller, FSR on the other).
+4. **The governor lowers by what is missing**: above 4 pictures a frame, missing pictures lower the count by as many a
+   frame as were missing (a step at least, to 4 at most); at 4 or fewer a step at a time (a GPU with more queued than it
+   holds shows fewer than it has room for once caught up: 8x went from 210 to 90 where 120 held). Before, any lowering
+   from above 4 went to 4 (150). At 1x the fight held 210 for 7 s (172 a second on average against 164).
+
+Measured after a reboot of the PC, the same day (the CPU fight, fullscreen, 240, VSync off): the committed code and this
+pass's alike, 4x 126 pictures a second (both), 8x 105; before the reboot the committed code gave 152 at 4x and 117 at
+8x, so the machine's state changed (not found: the GPU's settings in LACT are the same). Headless runs at 32 samples and
+240 (no window, the game not paced) filled the device's memory (51 GB tracked) until the run was killed, the committed
+code as well; measuring runs now go with a guard that stops the probe above 13.5 GB, and fullscreen peaks at 7.3 GB.
+**Open:** why the headless run's memory grows.
+
+So 240 is not reached on this card: at 8x a picture would have to cost about 3.4 ms of GPU (now 6.8 to 7.8 with the
+state and the window), at 4x and 1x the GPU's fixed work per picture (small palette, copy and upload dispatches, the
+window's picture, the state taken) and its waits are the bound, not the processor. What is left: those fixed costs (the
+state taken only where the last picture wrote, the window's picture in fewer passes, the palette updates batched: about
+1 ms of 6.8 at 8x together), the glow's coverage, or in-between pictures drawn at fewer samples than the main ones (a
+change of picture quality, the user's to decide).
+

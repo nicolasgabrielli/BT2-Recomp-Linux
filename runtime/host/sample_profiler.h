@@ -1,8 +1,11 @@
-// A sampling profiler for the runner's own thread (diagnostic, BT2_SAMPLE_PROFILE=<path>): a helper
-// thread stops the sampled thread about a thousand times per second, notes where it is executing
-// and lets it go on. At the end it writes one line per place: the module's file name, the offset in
-// it, the number of samples and, for a place in another module, the program's code that called it. `tools/perf/profile_report.py` turns the offsets into function
-// names with the linker's map file. Callers inside the program are not noted.
+// A sampling profiler for the runner's own thread (diagnostic, BT2_SAMPLE_PROFILE=<path>, and each GS thread's,
+// BT2_SAMPLE_GS_THREADS): about a thousand times per second it notes where the sampled thread is executing. At the end it
+// writes one line per place: the module's file name, the offset in it, the number of samples and, for a place in another
+// module, the program's code that called it. `tools/perf/profile_report.py` turns the offsets into function names with the
+// linker's map file (Windows) or the program's symbols (Linux).
+// Windows: a helper thread stops the sampled thread and reads its context; callers inside the program are not noted.
+// Linux: a timer on the thread's processor time signals it, and it notes its own stack (the program's frames of each
+// sample, written beside as <path>.stacks for the time spent inside each function with what it calls).
 #pragma once
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -101,15 +104,125 @@ private:
     std::atomic<bool> stop_{false};std::thread sampler_;
 };
 #else
+#include <atomic>
+#include <cerrno>
+#include <csignal>
+#include <cstdint>
+#include <cstdlib>
+#include <ctime>
+#include <dlfcn.h>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <pthread.h>
 #include <stdexcept>
 #include <string>
+#include <tuple>
+#include <ucontext.h>
+#include <unistd.h>
+#include <unwind.h>
+#include <vector>
+#ifndef sigev_notify_thread_id
+#define sigev_notify_thread_id _sigev_un._tid
+#endif
 
-// Linux has no such sampler: the system's profiler covers it (`perf record -g` on the runtime program, then
-// `perf report`). Asking for one stops the run with that advice instead of running without it.
 class SampleProfiler {
 public:
-    explicit SampleProfiler(const std::string&) {
-        throw std::runtime_error("BT2_SAMPLE_PROFILE is not available on Linux: profile the run with perf record -g instead");
+    // Samples the calling thread's processor time from now until destruction (BT2_SAMPLE_INTERVAL_US, default 1000).
+    explicit SampleProfiler(std::string path):path_(std::move(path)) {
+        frames_.reset(new std::uint64_t[capacity*depth]); // Filled from the signal handler (no allocation there); untouched pages stay free.
+        Dl_info own{};
+        if(!dladdr(reinterpret_cast<void*>(&SampleProfiler::onSignal),&own))throw std::runtime_error("sample profiler: the program's own module not found");
+        program_base_=reinterpret_cast<std::uint64_t>(own.dli_fbase);
+        static std::atomic<bool> installed{false};
+        if(!installed.exchange(true)) {
+            struct sigaction action{};
+            action.sa_sigaction=&SampleProfiler::onSignal;action.sa_flags=SA_SIGINFO|SA_RESTART;sigemptyset(&action.sa_mask);
+            if(sigaction(SIGPROF,&action,nullptr))throw std::runtime_error("sample profiler: SIGPROF not taken");
+        }
+        current_=this;
+        clockid_t clock{};
+        if(pthread_getcpuclockid(pthread_self(),&clock))throw std::runtime_error("sample profiler: no processor time clock for the thread");
+        sigevent event{};event.sigev_notify=SIGEV_THREAD_ID;event.sigev_signo=SIGPROF;event.sigev_notify_thread_id=gettid();
+        if(timer_create(clock,&event,&timer_))throw std::runtime_error("sample profiler: no timer");
+        const char* interval_text=std::getenv("BT2_SAMPLE_INTERVAL_US");
+        const long long interval_ns=(interval_text?std::atoll(interval_text):1000)*1000;
+        itimerspec spec{};spec.it_interval.tv_sec=time_t(interval_ns/1000000000);spec.it_interval.tv_nsec=long(interval_ns%1000000000);spec.it_value=spec.it_interval;
+        timer_settime(timer_,0,&spec,nullptr);
     }
+    SampleProfiler(const SampleProfiler&)=delete;
+    SampleProfiler& operator=(const SampleProfiler&)=delete;
+    ~SampleProfiler() {
+        timer_delete(timer_);
+        if(current_==this)current_=nullptr;
+        const std::size_t count=std::min<std::size_t>(count_.load(),capacity);
+        // One line per place as on Windows; and each sample's frames in the program (innermost first), counted per stack.
+        std::map<std::tuple<std::string,std::uint64_t,std::uint64_t>,unsigned> places;
+        std::map<std::vector<std::uint64_t>,unsigned> stacks;
+        std::map<std::uint64_t,std::pair<std::string,std::uint64_t>> modules; // By address: file name and base.
+        const auto module=[&](std::uint64_t at)->std::pair<std::string,std::uint64_t> {
+            Dl_info info{};
+            if(!dladdr(reinterpret_cast<void*>(at),&info) || !info.dli_fname)return {"?",0};
+            std::string file(info.dli_fname);const auto slash=file.find_last_of('/');
+            return {slash==std::string::npos?file:file.substr(slash+1),reinterpret_cast<std::uint64_t>(info.dli_fbase)};
+        };
+        for(std::size_t n=0;n<count;++n) {
+            const std::uint64_t* frames=&frames_[n*depth];
+            std::vector<std::uint64_t> own;std::uint64_t caller=0;
+            for(std::size_t d=0;d<depth && frames[d];++d) {
+                auto found=modules.find(frames[d]);
+                if(found==modules.end())found=modules.emplace(frames[d],module(frames[d])).first;
+                if(found->second.second!=program_base_)continue;
+                own.push_back(frames[d]-program_base_);
+                if(!caller && d)caller=frames[d]-program_base_;
+            }
+            const auto& [file,base]=modules.find(frames[0])->second;
+            const bool inside=base==program_base_;
+            ++places[{file,inside?frames[0]-base:0,inside?0:caller}];
+            if(!own.empty())++stacks[own];
+        }
+        std::ofstream out(path_);
+        out<<"samples "<<count<<"\n";
+        for(const auto& [place,samples]:places)out<<std::get<0>(place)<<' '<<std::hex<<std::get<1>(place)<<std::dec<<' '<<samples<<' '<<std::hex<<std::get<2>(place)<<std::dec<<"\n";
+        std::ofstream stack_out(path_+".stacks");
+        for(const auto& [frames,samples]:stacks) {
+            stack_out<<samples;
+            for(const auto at:frames)stack_out<<' '<<std::hex<<at<<std::dec;
+            stack_out<<"\n";
+        }
+    }
+
+private:
+    static constexpr std::size_t capacity=600'000,depth=24; // Ten minutes of a busy thread.
+    static inline thread_local SampleProfiler* current_=nullptr;
+    struct Walk {std::uint64_t* out;std::uint64_t at;std::size_t n=0;unsigned skipped=0;bool found=false;};
+    static _Unwind_Reason_Code step(_Unwind_Context* context,void* data) {
+        auto& walk=*static_cast<Walk*>(data);
+        int before=0;const std::uint64_t ip=_Unwind_GetIPInfo(context,&before);
+        if(!walk.found) { // The handler's own frames and the signal's return first.
+            if(ip!=walk.at)return ++walk.skipped>8?_URC_END_OF_STACK:_URC_NO_REASON;
+            walk.found=true;walk.out[walk.n++]=ip;return _URC_NO_REASON;
+        }
+        if(!ip)return _URC_END_OF_STACK;
+        walk.out[walk.n++]=before?ip:ip-1; // A return address: the call before it.
+        return walk.n<depth?_URC_NO_REASON:_URC_END_OF_STACK;
+    }
+    static void onSignal(int,siginfo_t*,void* context) {
+        SampleProfiler* self=current_;
+        if(!self)return;
+        const std::size_t n=self->count_.load(std::memory_order_relaxed);
+        if(n>=capacity)return;
+        const int saved=errno;
+        std::uint64_t* out=&self->frames_[n*depth];
+        Walk walk{out,std::uint64_t(static_cast<ucontext_t*>(context)->uc_mcontext.gregs[REG_RIP])};
+        _Unwind_Backtrace(&SampleProfiler::step,&walk);
+        if(!walk.found) {out[0]=walk.at;walk.n=1;} // Code without unwind information: the place alone.
+        if(walk.n<depth)out[walk.n]=0;
+        self->count_.store(n+1,std::memory_order_relaxed);
+        errno=saved;
+    }
+    std::string path_;timer_t timer_{};
+    std::uint64_t program_base_=0;
+    std::unique_ptr<std::uint64_t[]> frames_;std::atomic<std::size_t> count_{0};
 };
 #endif

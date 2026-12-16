@@ -1,14 +1,32 @@
-"""Names the places of a sample profile (BT2_SAMPLE_PROFILE) with the linker's map file.
+"""Names the places of a sample profile (BT2_SAMPLE_PROFILE, BT2_SAMPLE_GS_THREADS) with the linker's map file
+(Windows) or the program itself (Linux, its symbols read with nm).
 
-Usage: profile_report.py PROFILE MAP [--top N] [--module NAME]
+Usage: profile_report.py PROFILE MAP|PROGRAM [--top N] [--module NAME] [--inclusive]
 
 The profile holds one line per place: module file name, offset in the module (hex), samples and,
 for a place in another module, the offset of the program's code that called into it (0: unknown). The
 map file (linked with /MAP) lists each function's address; an offset belongs to the function with
 the highest address not above it. Places in other modules are summed per module and caller.
+`--inclusive` (Linux profiles, which keep each sample's frames in PROFILE.stacks): each function's share of the samples
+with it anywhere on the stack, so the time inside it with what it calls.
 """
-import argparse, bisect, collections, re
+import argparse, bisect, collections, re, subprocess
 from pathlib import Path
+
+
+def read_program(path):
+    """Returns sorted [(offset, name)] of an ELF program's functions (a position-independent program: offsets from 0)."""
+    out = subprocess.run(['nm', '-C', '-n', '--defined-only', str(path)], check=True, capture_output=True, text=True).stdout
+    symbols = []
+    for line in out.splitlines():
+        parts = line.split(' ', 2)
+        if len(parts) == 3 and parts[1] in ('T', 't', 'W', 'w'): symbols.append((int(parts[0], 16), parts[2]))
+    symbols.sort()
+    return symbols
+
+
+def is_elf(path):
+    with open(path, 'rb') as f: return f.read(4) == b'\x7fELF'
 
 
 def read_map(path):
@@ -42,12 +60,29 @@ def report(profile, symbols, module):
     return total, counts
 
 
+def inclusive(profile, symbols):
+    """Returns (total samples, Counter of the samples with each function on the stack) from PROFILE.stacks."""
+    total = int(Path(profile).read_text().splitlines()[0].split()[1]); counts = collections.Counter(); addresses = [a for a, _ in symbols]
+    for line in Path(str(profile) + '.stacks').read_text().splitlines():
+        samples, *frames = line.split()
+        names = set()
+        for frame in frames:
+            at = bisect.bisect_right(addresses, int(frame, 16)) - 1
+            names.add(symbols[at][1] if at >= 0 else '[before the first symbol]')
+        for name in names: counts[name] += int(samples)
+    return total, counts
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('profile'); p.add_argument('map'); p.add_argument('--top', type=int, default=40)
-    p.add_argument('--module', default='bt2-entry-probe.exe')
+    p.add_argument('--module', default=None, help='the program module (default: the program\'s file name, or bt2-entry-probe.exe with a map)')
+    p.add_argument('--inclusive', action='store_true')
     a = p.parse_args()
-    total, counts = report(a.profile, read_map(a.map), a.module)
+    elf = is_elf(a.map)
+    symbols = read_program(a.map) if elf else read_map(a.map)
+    module = a.module or (Path(a.map).name if elf else 'bt2-entry-probe.exe')
+    total, counts = inclusive(a.profile, symbols) if a.inclusive else report(a.profile, symbols, module)
     print(f'{total} samples')
     for name, samples in counts.most_common(a.top):
         print(f'{samples / total * 100:6.2f}%  {samples:7d}  {name[:110]}')

@@ -1035,8 +1035,16 @@ int main(int argc, char** argv) {
                     const bool gpu_late = std::popcount(sixty_fps::gpu_behind) >= 8;
                     if (++sixty_fps::gpu_counted >= 32 && (gpu_late || pictures_missed)) {
                         sixty_fps::gpu_behind = 0;sixty_fps::gpu_counted = 0;sixty_fps::gpu_clean = 0;
+                        const int missing = missed.sum;
                         missed.restart(missed.window);missed.due = in_between->due;missed.shown = in_between->shown;
-                        const unsigned from = in_between->pictures, to = from > 4 ? 4 : from - 1;
+                        // Above 4 a frame, missing pictures lower it by as many a frame as were missing, to 4 at most: at 240
+                        // with room for six, to 210 (before 2026-12-16 always to 150). A GPU late with the main frames, or
+                        // memory nearly full, lowers it to 4 as before. At 4 or fewer each lowering is a step: a GPU with more
+                        // queued than it holds shows fewer than it has room for once caught up (8x went from 210 to 90
+                        // where 120 held).
+                        const unsigned from = in_between->pictures;
+                        const unsigned short_by = std::max(1u, unsigned(std::max(missing, 0) + 16) / 32);
+                        const unsigned to = from <= 4 ? from - 1 : gpu_late || memory > 0.9 ? 4 : std::max(4u, from - std::min(from, short_by));
                         const char* why = memory > 0.9 ? "the video memory is nearly full"
                                         : gpu_late ? "the graphics card did not finish the fight's frames in time"
                                         : "the graphics card had no room for every in-between picture";

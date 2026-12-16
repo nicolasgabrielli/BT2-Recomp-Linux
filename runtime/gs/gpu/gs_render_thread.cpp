@@ -17,14 +17,12 @@ GsRenderThread::GsRenderThread(Consumer consumer,std::function<void()> on_start)
     filling_.bytes.reserve(chunk_bytes);
     thread_=std::thread([this,on_start=std::move(on_start)] {
         id_=std::this_thread::get_id();
-#ifdef _WIN32
         // BT2_SAMPLE_GS_THREADS=<prefix> (diagnostic): each GS thread samples itself into <prefix>-<n>.txt,
         // n counting the threads in their order of creation (tools/perf/profile_report.py reads them).
         static std::atomic<unsigned> created{0};
         std::unique_ptr<SampleProfiler> profiler;
         if(const char* prefix=std::getenv("BT2_SAMPLE_GS_THREADS"))
             profiler=std::make_unique<SampleProfiler>(std::string(prefix)+"-"+std::to_string(created++)+".txt");
-#endif
         if(on_start)on_start();
         run();
     });
@@ -42,10 +40,10 @@ void GsRenderThread::push(std::span<const std::uint8_t> data,bool transfer) {
     auto& bytes=filling_.bytes;
     if(!bytes.empty() && bytes.size()+header_bytes+data.size()>chunk_bytes)hand();
     const std::uint32_t header[2]{std::uint32_t(data.size()),transfer?Transfer:Packet};
-    const auto at=filling_.bytes.size();
-    filling_.bytes.resize(at+header_bytes+data.size());
-    std::memcpy(filling_.bytes.data()+at,header,header_bytes);
-    if(!data.empty())std::memcpy(filling_.bytes.data()+at+header_bytes,data.data(),data.size());
+    // Appended as they are (a resize first filled the room with zeros: a few percent of the in-between thread's time).
+    const auto* header_bytes_at=reinterpret_cast<const std::uint8_t*>(header);
+    bytes.insert(bytes.end(),header_bytes_at,header_bytes_at+header_bytes);
+    bytes.insert(bytes.end(),data.begin(),data.end());
     if(filling_.bytes.size()>=chunk_bytes)hand();
 }
 

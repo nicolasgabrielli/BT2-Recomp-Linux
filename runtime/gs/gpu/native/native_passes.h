@@ -27,8 +27,9 @@ public:
     // registers, transfers and palettes) and draws nothing. For a second renderer's frames that only keep it in step
     // (InBetweenFrames' replays): the next picture takes the main renderer's GS memory anyway.
     void skipDrawing(bool skip);
-    // A flip, or GS memory taken from another renderer: what the passes followed through the frame's render passes so
-    // far (NativeContext::zero_alpha) no longer holds.
+    // A flip, or GS memory taken from another renderer (with the GS thread drained): what the passes followed through the
+    // frame's render passes so far (NativeContext::zero_alpha) no longer holds, and the passes that run follow the
+    // settings (effect_settings.h) as they are now.
     void newFrame();
 private:
     struct State;

@@ -71,6 +71,13 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-16 (later): toward 240, the graphics card is the limit.** Measured where each extra picture's time goes,
+  with a new sampling profiler for Linux: on this card the GPU's work per picture is the bound at every resolution (at
+  8x about 7 ms a picture, so 240 would need half of that), not the processor. The second renderer's thread does a tenth
+  less work (the effects' passes it checks are now taken once a frame), and the frame rate's governor lowers the rate
+  by as many pictures as are missing instead of always to 150 (1x held 210 for several seconds). Letting its two
+  threads overlap was tried and dropped: no gain at 8x, a loss at 1x. 240 is not reached
+  ([smooth motion plan](plans/graphics/SMOOTH_EVERYWHERE_PLAN.md), 2026-12-16, "Then").
 - **2026-12-16: 8x holds 120 through most of a fight.** With the battle frame rate at 120, "8x" now shows 120 pictures a
   second from a fight's start to its heaviest stretch and 90 there (109 on average over the scripted fight on the
   user's display, against 84 to 95 before). Textures the renderer makes for every picture are now reused, so the video

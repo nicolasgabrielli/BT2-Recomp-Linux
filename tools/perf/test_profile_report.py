@@ -1,6 +1,6 @@
 import tempfile, unittest
 from pathlib import Path
-from profile_report import read_map, report
+from profile_report import inclusive, is_elf, read_map, report
 
 MAP = """ probe
 
@@ -31,6 +31,23 @@ class ProfileReport(unittest.TestCase):
             total, counts = report(profile, symbols, 'PROBE.EXE')
             self.assertEqual(total, 10)
             self.assertEqual(dict(counts), {'first': 3, 'second': 3, 'third': 1, '[other lib.dll]': 1, '[other lib.dll] <- second': 1, '[before the first symbol]': 1})
+
+    def test_inclusive_counts_each_function_once_per_stack(self):
+        with tempfile.TemporaryDirectory() as folder:
+            profile = Path(folder) / 'run.profile'
+            profile.write_text('samples 6\nprobe 1000 4 0\n')
+            # Innermost first: first called from third (twice in one stack: counted once), second called from third.
+            Path(str(profile) + '.stacks').write_text('3 1000 1100 1101\n2 1040 1100\n1 10\n')
+            total, counts = inclusive(profile, [(0x1000, 'first'), (0x1040, 'second'), (0x1100, 'third')])
+            self.assertEqual(total, 6)
+            self.assertEqual(dict(counts), {'first': 3, 'second': 2, 'third': 5, '[before the first symbol]': 1})
+
+    def test_tells_a_program_from_a_map(self):
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder) / 'probe'; program.write_bytes(b'\x7fELF\x02\x01')
+            linker_map = Path(folder) / 'probe.map'; linker_map.write_text(MAP)
+            self.assertTrue(is_elf(program))
+            self.assertFalse(is_elf(linker_map))
 
     def test_refuses_a_file_that_is_not_a_map(self):
         with tempfile.TemporaryDirectory() as folder:
