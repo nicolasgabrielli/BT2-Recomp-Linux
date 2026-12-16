@@ -9,7 +9,8 @@ Open (2026-12-16, evening, the user: "fix all the issues, keep optimizing"): the
 `recycle_pending_images`); 8x with lighter in-between pictures at 240: 151 to 153 a second (127 to 139 before), 150 through
 the fight; 4x on the compute queue: 159 (137); a lighter second renderer's GS memory sized for its samples; the GS
 threads' pauses counted. Not changed, with evidence (smooth motion plan, "the issues fixed"): the 4x pictures' steps,
-several cores, the post-restart slowdown. Next: the package rebuilt for the user's try.
+several cores, the post-restart slowdown. The package built on `de5a9b4` and installed (not published); not yet seen by
+the user in play.
 
 Open (2026-12-16, later, the user: "yes, try it", then "yes, add it"): the setting "Lighter in-between pictures"
 (Video, off by default): in-between pictures with 16 samples beside 8x's 32 (`GpuGsBackend::takeState` across sample
