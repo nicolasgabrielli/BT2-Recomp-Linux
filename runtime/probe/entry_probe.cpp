@@ -714,7 +714,14 @@ int main(int argc, char** argv) {
                 // Several pictures a frame (120, 240) only where they go out from the in-between thread (on_picture).
                 const bool by_game_thread = delay_fights || std::getenv("BT2_PICTURE_AT_DEADLINE") != nullptr || sixty != "1";
                 const unsigned pictures = by_game_thread ? 1 : sixty_fps::pictures;
-                in_between = std::make_unique<InBetweenFrames>(gpu_mirror, runtime.vif1, super_sampling,
+                // BT2_IN_BETWEEN_SAMPLES=<n> (the user's trial of 2026-12-16): the in-between pictures drawn with n samples per
+                // pixel, fewer than the main ones' (16 beside 8x's 32: each of theirs the main picture's at its place,
+                // GpuGsBackend::takeState). Checks and replays draw with the main ones' samples.
+                const unsigned main_samples = gpu_mirror.superSampling();
+                unsigned in_between_samples = main_samples;
+                if (const char* fewer = std::getenv("BT2_IN_BETWEEN_SAMPLES"); fewer && sixty == "1")
+                    in_between_samples = std::min(main_samples, static_cast<unsigned>(std::stoul(fewer)));
+                in_between = std::make_unique<InBetweenFrames>(gpu_mirror, runtime.vif1, in_between_samples,
                                                                std::getenv("BT2_HD_TEXTURES") != nullptr || std::getenv("BT2_TEXTURE_OVERRIDES") != nullptr,
                                                                sixty == "replay", graphics_queue_for(pictures));
                 in_between->scan_replay = sixty == "check"; // "In-between" pictures drawn all the way to the newer frame.

@@ -4,6 +4,7 @@
 #include "gs/gpu/gpu_window_presenter.h"
 #include "gs/gpu/present_fsr.h"
 #include "gs/gpu/present_scale.h"
+#include "gs/gpu/sample_planes.h"
 #include "gs/gpu/texture_upscale.h"
 #include "gs/gpu/native/native_passes.h"
 #include "gs/textures/gs_texture_names.h"
@@ -370,8 +371,11 @@ bool gpuIntervals() {static const bool on=std::getenv("BT2_GPU_TIMESTAMPS")!=nul
 // before each read (the marked pages before a copy that reads them, a depth's slices before shading that reads them as a
 // texture), so a state needs only the first half: a kept slot is half the buffer. The buffer is made for 16 samples
 // (dynamic super-sampling), or 64, so at lower resolutions most of it is unused. The other copies are of equal sizes.
+// `slices`: instead, of the GS memory buffer only these slices (a renderer with fewer samples taking a state:
+// takeState), each to its place.
 Vulkan::Semaphore copyBuffers(Vulkan::Device& device,Vulkan::CommandBuffer::Type queue,Vulkan::Semaphore wait,
-                              std::initializer_list<std::pair<const Vulkan::Buffer*,const Vulkan::Buffer*>> copies,VkDeviceSize vram_used,const char* tag) {
+                              std::initializer_list<std::pair<const Vulkan::Buffer*,const Vulkan::Buffer*>> copies,VkDeviceSize vram_used,const char* tag,
+                              std::span<const VkBufferCopy> slices={}) {
     auto cmd=device.request_command_buffer(queue);
     cmd->barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,VK_ACCESS_2_MEMORY_READ_BIT|VK_ACCESS_2_MEMORY_WRITE_BIT,
         VK_PIPELINE_STAGE_2_COPY_BIT,VK_ACCESS_2_TRANSFER_READ_BIT|VK_ACCESS_2_TRANSFER_WRITE_BIT);
@@ -380,7 +384,11 @@ Vulkan::Semaphore copyBuffers(Vulkan::Device& device,Vulkan::CommandBuffer::Type
     bool first=true;
     for(const auto& [to,from]:copies) {
         const VkDeviceSize size=to->get_create_info().size;
-        if(first) {
+        if(first && !slices.empty()) {
+            for(const auto& slice:slices)
+                if(slice.dstOffset+slice.size>size || slice.srcOffset+slice.size>from->get_create_info().size)throw std::runtime_error("GPU GS: state copy larger than its buffers");
+            cmd->copy_buffer(*to,*from,slices.data(),slices.size());
+        } else if(first) {
             if(vram_used>size || vram_used>from->get_create_info().size)throw std::runtime_error("GPU GS: state copy larger than its buffers");
             cmd->copy_buffer(*to,0,*from,0,vram_used);
         } else {
@@ -421,8 +429,21 @@ void GpuGsBackend::takeState(const GpuGsBackend& primary,unsigned slot) {
         std::lock_guard guard(p.kept_lock);
         auto& k=p.kept.at(slot);
         if(!k.vram)throw std::runtime_error("GPU GS: no kept state in that slot");
+        // With fewer samples than the primary (in-between pictures drawn with fewer: 16 beside 32), the single-rate and
+        // reference slices as they are and, for each sample, the primary's at the same place (sample_planes.h): about
+        // half the copy at 8x. The single-rate slice keeps the primary's resolved values, more exact where this renderer
+        // reads it without its samples.
+        std::vector<VkBufferCopy> slices;
+        if(s.samples!=p.samples) {
+            const VkDeviceSize slice=s.gs.get_vram_size();
+            const auto taken=sample_planes::taken(p.samples,s.samples);
+            if(s.samples<4 || p.samples<s.samples || taken.empty())
+                throw std::runtime_error("GPU GS: a state with "+std::to_string(p.samples)+" samples per pixel taken by a renderer with "+std::to_string(s.samples));
+            slices.push_back({0,0,2*slice});
+            for(unsigned n=0;n<taken.size();++n)slices.push_back({(2+taken[n])*slice,(2+n)*slice,slice});
+        }
         // A slot taken again waits for nothing new: the queue waited for its copy the first time.
-        k.read=copyBuffers(*s.device,s.queue,std::move(k.written),{{&s.gs.get_vram_buffer(),k.vram.get()},{&s.gs.get_clut_buffer(),k.clut.get()}},VkDeviceSize(s.gs.get_vram_size())*(s.samples>1?2+s.samples:1),"state taken (takeState)");
+        k.read=copyBuffers(*s.device,s.queue,std::move(k.written),{{&s.gs.get_vram_buffer(),k.vram.get()},{&s.gs.get_clut_buffer(),k.clut.get()}},VkDeviceSize(s.gs.get_vram_size())*(s.samples>1?2+s.samples:1),"state taken (takeState)",slices);
     }
     s.gs.invalidate_vram();
 }

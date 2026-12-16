@@ -4,6 +4,14 @@ Updated: 2026-12-16. Finished work: [December history](2026-12.md).
 
 ## State
 
+Open (2026-12-16, later, the user: "yes, try it"): in-between pictures with 16 samples beside 8x's 32
+(`BT2_IN_BETWEEN_SAMPLES=16`; `GpuGsBackend::takeState` across sample counts, `sample_planes.h`, GPU unit test). Fullscreen
+at 240: 139 a second (150 to the heavy stretch, 120 there; 105 with them at 32); at 120: 120 through the whole fight.
+Their near-vertical outline edges show steps (the 4x scanout enlarged across by the window). Frames for the user in
+`work/frames/fewer/` (`compare-*.png`); waiting for the user's verdict. If kept: a setting (the menu and settings file,
+default to be decided), the release package rebuilt. Possible improvement if the steps bother: a scanout of the 16 samples
+that smooths across before the window enlarges it.
+
 Open (2026-12-16, later, the user: "continue"): 240 is not reached; on this card the GPU's work per in-between picture
 is the bound at every resolution (8x about 7 ms with the state and the window; at 1x and 4x each picture waits 2 to 5 ms
 for the GPU), not the processor ([smooth motion plan](../plans/graphics/SMOOTH_EVERYWHERE_PLAN.md), 2026-12-16, "Then").

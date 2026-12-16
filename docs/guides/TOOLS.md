@@ -674,6 +674,10 @@ Variants and checks:
 - **`BT2_IN_BETWEEN_GIF_DUMP=<first flip>:<flips>:<file>`** records the in-between pictures' GS data in the same form
   as `BT2_GIF_DUMP`, so `gif_dump_draws.py` can list them. With a main dump of the same flips, the draws can be compared
   one by one (the newer frame at the same flip, the older one a flip before).
+- **`BT2_IN_BETWEEN_SAMPLES=<n>`** (a trial, not a setting yet) draws the in-between pictures with n samples per pixel,
+  fewer than the main ones' (16 beside 8x's 32): the second renderer takes, for each of its samples, the main state's
+  sample at the same place (`runtime/gs/gpu/sample_planes.h`, `GpuGsBackend::takeState`). Checks and replays keep the
+  main ones' samples.
 - **`BT2_IN_BETWEEN_TIMES=<file>`** writes a line per picture after the first of its frame: its job, in milliseconds
   from the job's start when it began waiting for the GPU, when it began and when it was drawn, and its place t; and a
   line per job with why no more were drawn (1 the GPU busy until too late, 2 no room before the next frame's own

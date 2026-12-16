@@ -2,6 +2,7 @@
 #include "gs/gpu/gpu_gs_backend.h"
 #include "gs/cpu/gs_command_sink.h"
 #include "gs/gpu/hd_texture_pack.h"
+#include "gs/gpu/sample_planes.h"
 #include "gs/gpu/native/effect_settings.h"
 #include "gs/textures/gs_texture_names.h"
 #include "host/display_frame.h"
@@ -463,6 +464,39 @@ void wideScanout(GpuGsBackend& checker) {
     checker.setScanoutScale(2);
 }
 
+// A renderer with 16 samples per pixel takes a state drawn with 32 (the in-between pictures drawn with fewer samples than
+// the main ones, GpuGsBackend::takeState): each of its samples is the 32's at its place (gs/gpu/sample_planes.h). Slanted
+// triangles drawn with 32 samples and taken so equal the same triangles drawn with 16 on the state from before them,
+// sample for sample (the scanout four times both ways shows each sample).
+void fewerSamples(GpuGsBackend& checker) {
+    auto require=[](bool ok,const char* what){if(!ok)throw std::runtime_error(std::string("Fewer samples: ")+what);};
+    const auto taken=sample_planes::taken(32,16);
+    require(taken.size()==16 && taken[0]==0 && taken[1]==4 && taken[2]==2 && taken[15]==30,"the 4 x 4 grid's places on the checkerboard");
+    require(sample_planes::taken(64,16).size()==16 && sample_planes::taken(64,32).size()==32,"from the 8 x 8 grid");
+    require(sample_planes::taken(16,32).empty() && sample_planes::taken(4,16).empty(),"none from fewer samples");
+    const auto triangles=packet({{0x4C,1ull<<16},{0x4E,0x0000000101000020ULL},{0x18,0},{0x40,0x001F0000003F0000ULL},{0x47,0x30000},
+        {0x00,6},{0x01,0x80404040},{0x05,at(-16,-16)},{0x05,at(48,16)},
+        {0x00,3},{0x01,0x800000F0},{0x05,at(-14.3,-15.1)},{0x05,at(30.7,-12.2)},{0x05,at(-6.1,13.9)},
+        {0x01,0x8000E000},{0x05,at(20.2,-1.3)},{0x05,at(46.9,3.4)},{0x05,at(10.5,15.6)}});
+    checker.flush();checker.keepState(0);
+    checker.transfer(triangles);checker.flush();checker.keepState(1);
+    const auto picture=[](GpuGsBackend& r) {
+        r.setScanoutScale(4);
+        r.privileged(0,1u|(1u<<5)|(0xFFu<<8));r.privileged(1,(32u<<3)|(2u<<13));r.privileged(2,0);
+        r.privileged(7,1u<<9);r.privileged(8,636u|(25u<<12)|(3u<<23)|(255ull<<32)|(31ull<<44));
+        r.submit();
+        return r.scanout(0);
+    };
+    GpuGsBackend drawn;drawn.initShared(checker,16);
+    require(drawn.superSampling()==16,"16 samples");
+    drawn.takeState(checker,0);drawn.transfer(triangles);
+    GpuGsBackend moved;moved.initShared(checker,16);moved.takeState(checker,1);
+    const auto own=picture(drawn),from_32=picture(moved);
+    if(!own.width || own.width!=from_32.width || own.height!=from_32.height)throw std::runtime_error("Fewer samples: scanout sizes "+std::to_string(own.width)+" x "+std::to_string(own.height)+" and "+std::to_string(from_32.width)+" x "+std::to_string(from_32.height));
+    require(own.bgra==from_32.bgra,"the same samples");
+    require(std::count(own.bgra.begin(),own.bgra.end(),own.bgra[0])<std::ptrdiff_t(own.bgra.size()),"a picture with the drawing");
+}
+
 // Native pass "ink-band" (gs/gpu/native/ink_band.cpp): the ink outline's band put into the frame's alpha. A 16-bit edge
 // buffer (page 12) holds an edge at x 8..23, y 8..23; then the band's render pass as BT2 draws it: the frame's alpha
 // cleared, then the edge buffer copied into it 0, 1 and 2 pixels down where it is not zero (alpha test, TEXA's 0x30).
@@ -899,6 +933,7 @@ int main(int argc,char** argv) try {
             nativeUnderwater(checker,32);
             nativeInkDarken(checker,32);
             wideScanout(checker);
+            fewerSamples(checker);
             if(checker.setSuperSampling(16)!=16 || checker.setSuperSampling(32)!=32)throw std::runtime_error("8x (32): down and up again");
             checkerboard=true;
         }
@@ -907,7 +942,7 @@ int main(int argc,char** argv) try {
     hdTexturePackLoading(gpu); // Last: the pack stays on the renderer.
     std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows and FSR 1 enlarges an edge without ringing; the bars beside a narrower picture are filled with it, blurred; 2D art is upscaled with its diagonals smoothed and 3D is not; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the glare is left out, and the distance blur's blend back after weights of 0, and the ids at the far plane; the ink band cleared or drawn fine and the outline's darkening blended as the renderer does; the ids copied into the depth keep its samples; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; "
              <<(eight?"at 8x the glow and underwater passes too, and 8x and 4x change places; ":"8x not drawn by this card (4x in its place); ")
-             <<(checkerboard?"with 32 samples on the 8 x 8 checkerboard as well (the darkening too), and its scanout four times down shows each column's sample; ":"")
+             <<(checkerboard?"with 32 samples on the 8 x 8 checkerboard as well (the darkening too), its scanout four times down shows each column's sample, and a renderer with 16 takes its state sample for sample; ":"")
              <<"HD textures load on their thread\n";
     return 0;
 } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

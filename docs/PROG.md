@@ -71,6 +71,11 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-16 (later): 8x at 150 with lighter in-between pictures (a trial).** Drawing the pictures between the game's
+  frames with 4x's samples while the game's own frames keep 8x's, a fight held 150 pictures a second up to its heavy
+  stretch and 120 there (139 on average against 105), and 120 through the whole fight at the setting 120. Edges in those
+  pictures show small steps; the user decides from saved frames whether it becomes a setting
+  ([smooth motion plan](plans/graphics/SMOOTH_EVERYWHERE_PLAN.md), "In-between pictures with fewer samples").
 - **2026-12-16 (later): toward 240, the graphics card is the limit.** Measured where each extra picture's time goes,
   with a new sampling profiler for Linux: on this card the GPU's work per picture is the bound at every resolution (at
   8x about 7 ms a picture, so 240 would need half of that), not the processor. The second renderer's thread does a tenth

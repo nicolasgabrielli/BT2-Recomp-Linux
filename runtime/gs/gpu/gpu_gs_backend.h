@@ -82,6 +82,8 @@ public:
     void keepState(unsigned slot);
     // The kept slots' memory given back (half of GS memory each, 264 MB at 8x), once no second renderer takes them.
     void dropKeptStates();
+    // With fewer samples per pixel than `primary` (16 beside 32 or 64), each of its samples is the primary's at the same
+    // place (sample_planes.h); with more, or another grid, it stops.
     void takeState(const GpuGsBackend& primary,unsigned slot);
     // The next quadwords of the local->host transfer the last TRXDIR started (zero past its end).
     void readFifo(std::span<std::uint8_t> out);

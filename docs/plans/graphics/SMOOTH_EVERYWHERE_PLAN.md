@@ -365,3 +365,27 @@ state taken only where the last picture wrote, the window's picture in fewer pas
 1 ms of 6.8 at 8x together), the glow's coverage, or in-between pictures drawn at fewer samples than the main ones (a
 change of picture quality, the user's to decide).
 
+## 2026-12-16: in-between pictures with fewer samples than the main ones (a trial)
+
+The user, asked whether to try it: "yes, try it". The in-between pictures drawn with 16 samples beside the main ones'
+32 ("8x"), so each costs about half the GPU time:
+- **The state taken across sample counts** (`GpuGsBackend::takeState`, `runtime/gs/gpu/sample_planes.h`): the 4 x 4
+  grid's places are the 8 x 8 grid's even places, all on the 32 samples' checkerboard; the second renderer takes the
+  single-rate and reference slices as they are and, for each of its samples, the main state's at the same place (18 of
+  34 slices, about half the copy). GPU unit test: slanted triangles drawn with 32 samples and taken equal the same
+  triangles drawn with 16 on the state from before them, sample for sample (the scanout four times both ways).
+- **`BT2_IN_BETWEEN_SAMPLES=16`** turns it on for the trial (checks and replays keep the main ones' samples).
+
+Measured fullscreen on the user's display (the CPU fight, VSync off, after the PC's restart; same conditions as the 105
+and 126 above):
+- Setting 240: 139 pictures a second on average (105 with the in-between pictures at 32): 150 from the fight's start to
+  its heavy stretch near flip 730, 120 there.
+- Setting 120: 120 held through the whole fight, the governor never lowering it (115 a second on average over the run's
+  seconds, its first and last partial).
+
+The picture: the 4 x scanout of 16 samples is one sample per pixel (2,560 x 1,792), which the window enlarges across to
+3,440 (FSR 1, or Lanczos-2) and so does not smooth: the ink outline's near-vertical edges show steps of a quarter of a
+game pixel; 8x's scanout (5,120 x 1,792) is made smaller both ways. Stage textures look alike. Frames for the user in
+`work/frames/fewer/` (the in-between picture of the frames started at flips 500, 700 and 900 at 32 and at 16, fitted to
+3,440 x 1,440 as the window does, and crops side by side). Waiting for the user's verdict before it becomes a setting.
+
