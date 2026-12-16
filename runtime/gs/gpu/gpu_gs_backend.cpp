@@ -55,7 +55,7 @@ struct GpuGsBackend::State {
     bool high_resolution=false,timestamps=false;unsigned scanouts=0;
     bool second=false;unsigned vsyncs=0; // initShared's renderer, which never ends a frame: its pictures (vsync) count instead.
     unsigned samples=1; // Super-sampling now (init, setSuperSampling): which part of GS memory a state copy moves.
-    std::atomic<unsigned> scanout_scale{2}; // setScanoutScale.
+    std::atomic<unsigned> scanout_scale{2},scanout_down{2}; // setScanoutScale.
     Vulkan::ImageHandle picture; // The last scanout.
     std::array<Vulkan::ImageHandle,GpuGsBackend::held_slots> held; // holdPicture.
     int shown_slot=-1; // showHeld: the held picture the window shows (-1: the last scanout).
@@ -142,7 +142,10 @@ VkDeviceSize deviceLocalBudget(Vulkan::Device& device) {
 }
 // The share in use of the largest device-local heap, the card's video memory. Not the most used of them: the small one
 // the processor writes through (256 MB, about 140 of it in the budget) fills at 8x and spills to other memory without
-// harm, and counted so it turned 60 fps fights off with 6.6 of 16 GB in use (2026-12-15).
+// harm, and counted so it turned 60 fps fights off with 6.6 of 16 GB in use (2026-12-15). Freed memory blocks Granite keeps
+// for an allocation of the same size (granite_recycled_memory.patch; released when one would exceed the budget) are not
+// in use: counted, they filled the 16 GB within seconds at 8x and 120 pictures a second, and the fight fell to 30 for 8
+// seconds while 14 GB sat unused (2026-12-15).
 double deviceLocalUse(Vulkan::Device& device) {
     Vulkan::HeapBudget heaps[VK_MAX_MEMORY_HEAPS]={};
     device.get_memory_budget(heaps);
@@ -152,7 +155,8 @@ double deviceLocalUse(Vulkan::Device& device) {
         if((properties.memoryHeaps[h].flags&VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)
            && (largest==VK_MAX_MEMORY_HEAPS || properties.memoryHeaps[h].size>properties.memoryHeaps[largest].size))largest=h;
     if(largest==VK_MAX_MEMORY_HEAPS || !heaps[largest].budget_size)return 0;
-    return double(heaps[largest].device_usage)/double(heaps[largest].budget_size);
+    const VkDeviceSize used=heaps[largest].device_usage>heaps[largest].recycled_usage?heaps[largest].device_usage-heaps[largest].recycled_usage:0;
+    return double(used)/double(heaps[largest].budget_size);
 }
 // The samples paraLLEl-GS draws for `asked`: no more than the device can (64 needs subgroups of 64 lanes: AMD's) and GS
 // memory holds (64 only when the renderer was made at 64, init). Said in the log when fewer.
@@ -267,7 +271,8 @@ void GpuGsBackend::initShared(GpuGsBackend& primary,unsigned super_sampling,bool
     // With 120 or 240 pictures a second (`graphics_queue`) it stays on the graphics queue: its scanouts there wait for its
     // work on the compute queue, and with several pictures a frame the window's copies queued behind such a wait for
     // 7 ms each (a picture every 8.3 ms: the window fell behind and caught up in bursts); on one queue they waited under
-    // 2 ms and every picture went out on time (the developer's RX 9070 XT, 2026-12-05).
+    // 2 ms and every picture went out on time (the developer's RX 9070 XT, 2026-12-05). The probe asks for it below 8x
+    // only (graphics_queue_for in probe/entry_probe.cpp).
     options.compute_queue=!graphics_queue && !std::getenv("BT2_IN_BETWEEN_GRAPHICS_QUEUE") && !nativePassEnabled("fighters");
     if(options.compute_queue)state->queue=Vulkan::CommandBuffer::Type::AsyncCompute;
     if(!state->gs.init(state->device.get(),options))throw std::runtime_error("GPU GS: paraLLEl-GS initialization failed (second renderer)");
@@ -290,7 +295,7 @@ void GpuGsBackend::initShared(GpuGsBackend& primary,unsigned super_sampling,bool
 }
 
 void GpuGsBackend::showPictureOf(const GpuGsBackend* source) {state_->shown_from=source==this?nullptr:source;state_->shown_slot=-1;}
-void GpuGsBackend::setScanoutScale(unsigned most) {state_->scanout_scale=most;}
+void GpuGsBackend::setScanoutScale(unsigned most,unsigned down) {state_->scanout_scale=most;state_->scanout_down=down?down:most;}
 unsigned GpuGsBackend::setSuperSampling(unsigned super_sampling) {
     checkSuperSampling(super_sampling);
     const unsigned drawn=drawnSamples(state_->gs,super_sampling);
@@ -410,6 +415,7 @@ void GpuGsBackend::keepState(unsigned slot) {
 void GpuGsBackend::takeState(const GpuGsBackend& primary,unsigned slot) {
     auto& s=*state_;
     s.gs.flush(); // This renderer's work so far goes first.
+    if(s.native)s.native->newFrame();
     auto& p=*primary.state_;
     {
         std::lock_guard guard(p.kept_lock);
@@ -472,12 +478,20 @@ void reportSampled(Vulkan::Device& device,const Vulkan::Buffer& vram,std::uint32
 void GpuGsBackend::endFrame() {
     if(state_->dumpingGif())state_->dumpRecord('F',std::uint32_t(state_->scanouts));
     state_->gs.flush();++state_->scanouts;
+    if(state_->native)state_->native->newFrame();
     if(!state_->second && state_->samples>1)reportSampled(*state_->device,state_->gs.get_vram_buffer(),state_->gs.get_vram_size(),state_->scanouts);
     if(state_->pass_times.is_open())state_->gs.set_timestamp_frame(state_->scanouts);
+    if(!state_->second)passLogFlip(state_->scanouts);
     if(state_->memory_hashes.is_open()) {
         std::uint64_t hash=0xCBF29CE484222325ull; // FNV-1a over the words.
-        for(const std::uint32_t word:readVram())hash=(hash^word)*0x100000001B3ull;
+        const auto words=readVram();
+        for(const std::uint32_t word:words)hash=(hash^word)*0x100000001B3ull;
         state_->memory_hashes<<state_->scanouts<<' '<<std::hex<<hash<<std::dec<<'\n';
+        // BT2_GS_MEMORY_DUMP=<flip>[,<flip>...]: with the hashes, GS memory after those flips (<hashes file>-<flip>.gsmem).
+        static const std::string dump_flips=std::getenv("BT2_GS_MEMORY_DUMP")?","+std::string(std::getenv("BT2_GS_MEMORY_DUMP"))+",":"";
+        if(!dump_flips.empty() && dump_flips.find(","+std::to_string(state_->scanouts)+",")!=std::string::npos)
+            std::ofstream(std::string(std::getenv("BT2_GS_MEMORY_HASHES"))+"-"+std::to_string(state_->scanouts)+".gsmem",std::ios::binary)
+                .write(reinterpret_cast<const char*>(words.data()),std::streamsize(words.size_bytes()));
     }
     if(state_->pack) {
         copyDrawnPalettes();
@@ -618,6 +632,7 @@ std::pair<unsigned,unsigned> GpuGsBackend::vsync(unsigned field) {
     info.dst_access=VK_ACCESS_2_TRANSFER_READ_BIT;
     info.force_progressive=true;info.anti_blur=true;info.high_resolution_scanout=state_->high_resolution;
     info.quad_resolution_scanout=state_->scanout_scale>=4;info.octo_resolution_scanout=state_->scanout_scale>=8;
+    info.wide_scanout=state_->scanout_down<state_->scanout_scale;
     const auto result=state_->gs.vsync(info);
     ++state_->vsyncs;
     state_->picture=result.image;

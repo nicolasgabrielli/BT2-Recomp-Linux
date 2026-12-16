@@ -78,5 +78,7 @@ bool dofWeight(const NativeRenderPass& pass,NativeContext& context) {
         cmd.push_constants(&push,0,sizeof push);
         cmd.dispatch((width+7)/8,(height+7)/8,1);
     });
+    // At strength 0 the frame's alpha is 0 over the whole frame (blends_left_out.cpp).
+    if(strength==0 && x0==0 && y0==0 && width==frame.FBW*64u && height*4>=width*3)context.zero_alpha.push_back(frame.FBP);
     return true;
 }

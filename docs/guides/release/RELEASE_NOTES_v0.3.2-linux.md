@@ -27,8 +27,9 @@ v0.3 is installed: unpack `BT2-Recomp-v0.3.2-linux-x64.tar.gz` and run `./instal
   loading pictures are shown at 4:3. "4:3" shows the menus at the game's own shape with bars at the sides, "4:3, blurred
   sides" fills those bars with the picture itself, blurred and darkened, and "Stretched" widens everything.
 - **Fights at 120 and 240 never slow the game:** the pictures between frames go only into the graphics card's idle
-  time, and a fight the card cannot keep up with lowers its frame rate a step (said in `user/last-run.log`); at 8x on an
-  ultrawide screen that is 60, and 30 with "8x, smoother edges".
+  time, and a fight the card cannot keep up with lowers its frame rate a step and raises it again when it can (said in
+  `user/last-run.log`). At 8x on an RX 9070 XT at 3440 x 1440 the setting 120 gives 120 in a fight's calmer moments and
+  90 or 60 in its heavier ones (80 to 95 on average over the test fight); "8x, smoother edges" stays at 60 at most.
 - **Settings as tabs**, like the Tenkaichi 3 port's: Video, Effects, Audio, Controls, UI and Misc; L1 and R1 (Q and E,
   Page Up and Page Down) move between them, in the launcher and over the game. "Skip the intro" (Misc) starts at the
   main menu with your save loaded.
@@ -39,14 +40,15 @@ v0.3 is installed: unpack `BT2-Recomp-v0.3.2-linux-x64.tar.gz` and run `./instal
   without the steps and dashes of the game's whole-pixel outline. "Outline" (Effects): Fine, Thick, As the game,
   Original (the game's own look) or Off.
 - **The game's effects as settings**, as in the Tenkaichi 3 port (Effects): Distance blur (Original, Light, Off), Glare
-  (the bloom over bright parts) and Depth tint (the haze by distance). They apply at once.
+  (the bloom over bright parts) and Depth tint (the haze by distance). They apply at once. With Distance blur off its
+  blends are not drawn at all, which makes every picture lighter for the graphics card.
 - **The in-game menu over the running game:** Escape (or the PS button) opens the menu over the game, which stays
   visible and moving behind it, so a change of the picture or the effects shows at once. The game goes on without your
   input: in a fight, pause it first with Start.
 - **Resolution** names what it draws: 1x (640 x 448), 2x (1280 x 896), 4x (2560 x 1792) or, new, 8x (5120 x 3584) for
   ultrawide and 4K screens, each also with smoother edges. 4x needs fullscreen or a window taller than 896 pixels. 8x
   works on AMD graphics cards (others draw 4x) and draws 32 samples a pixel in a checkerboard: fights at 60 pictures a
-  second on an RX 9070 XT at 3440 x 1440. "8x, smoother edges" draws 64, about 2.5 times the work: fights at 30.
+  second and more on an RX 9070 XT at 3440 x 1440. "8x, smoother edges" draws 64, about 2.5 times the work: fights at 30.
 - **Upscaling** (Video): how the picture is fitted to a screen of another size. "FSR 1" (AMD FidelityFX Super
   Resolution, the default), which rebuilds and sharpens the edges where the picture is enlarged, as 4x is across a 21:9
   screen, or "Sharp" (a Lanczos filter, as before). It applies at once and costs a fraction of a millisecond.

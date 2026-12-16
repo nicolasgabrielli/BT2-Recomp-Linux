@@ -219,3 +219,56 @@ frame's flip, and about 7 ms to draw. The flip's own picture follows a field lat
 extrapolation, as the Tenkaichi 3 port's interpolation also costs half a frame (+17 ms at 60).
 Checked: 60 fps check mode exact at 32, 16 and 64 samples (flips 699/700 and 1,899/1,900, scanout at eight times); the
 renderer's patch series applies cleanly (`fetch_parallel_gs.py --check`) and its shader headers match their sources.
+
+## 2026-12-15 (night): toward 120 pictures a second at 8x
+
+The user: "keep optimizing until it reaches 120 fps" (8x, the settings: battles 120, frame limit 120, VSync off; the
+effects Distance blur, Glare and Depth tint off). 120 at 30 game frames a second is four pictures a frame: the main one and
+three in-between, each about 7 ms of GPU at 32 samples, plus the window's 0.87 ms a picture, the scanout and the state
+copies: about 35 ms of GPU work for each 33.4 ms frame. With the cap of one in-between picture lifted, the first run
+reached 120 only for a few seconds and fell to 30 for 8 seconds at a time with "the video memory is nearly full".
+
+Found and done:
+1. **A frame's passes, one by one** (`BT2_PASS_LOG`, beside `BT2_GPU_PASS_TIMES`: each render pass with its buffer,
+   blends, textures and the native pass that took it). With the user's effects, about 7.1 ms of GPU a picture at 32
+   samples; among them the depth of field's two blends back (0.39 and 0.40 ms), drawn though their weights are 0.
+2. **The native pass `distance-blur-off`** (`runtime/gs/gpu/native/blends_left_out.cpp`): with "Distance blur: Off" the
+   blends back ((Cs - Cd) x A + Cd writing colour only) are left out where A, the frame's alpha or that of a copy made
+   from it, is known to be 0: set by `dof-weight` at strength 0, followed through the frame's render passes
+   (`followAlpha`), dropped by any other write of a buffer's alpha. GS memory equal with and without it after each of
+   1,500 flips of the CPU fight at 1x and at 32 samples; a GPU unit test (the blend left out after the weights, drawn
+   without them). 6.85 to 6.49 ms a frame on average at 32 samples. Tried and dropped: leaving out the byte of depth the
+   game writes for the weights and the tint (0.48 ms): it changed the frame at 1x in 2 of those flips.
+3. **The scanout four times down** (`tools/graphics/gpu/parallel_gs_wide_scanout.patch`): with 32 samples at eight times
+   on a screen at most four times the game's height, the scanout is eight times across and four down, each pixel the one
+   sample of its column in a pair of grid rows (5,120 x 1,792): half the scanout and of the window's Lanczos-2 reads.
+   At 3,440 x 1,440 the pictures differ from eight times both ways by 0.4 to 0.6 of 255 levels on average; a GPU unit
+   test checks each pixel against the eight-times picture's sample. `BT2_SCANOUT_SCALE=8x4` for runs without a window.
+4. **The governor's video memory** (`tools/graphics/gpu/granite_recycled_memory.patch`, `deviceLocalUse`): Granite keeps
+   freed memory blocks for a later allocation of the same size, and the governor counted them as in use: 14 GB sat unused
+   while the fight stayed at 30. It now counts the memory in use (the heap's usage less those blocks).
+5. **At 8x the second renderer stays on the compute queue** with several pictures a frame (`graphics_queue_for` in
+   `probe/entry_probe.cpp`; below 8x it stays on the graphics queue, as tuned at 4x and 240): over the fight's first
+   25 seconds 112 pictures a second against 96, the window's copies waiting 2.9 ms (median) behind other GPU work
+   against 8.2.
+6. **32 samples ("8x") take as many in-between pictures as the setting asks**; 64 ("8x, smoother edges") one at most.
+
+Results, fullscreen on the user's display with their settings, the scripted CPU fight (2,400 flips, 80 seconds): the
+game at 59.94 fields a second throughout; 120 pictures a second in the calmer stretches, 90 or 60 in the heavier ones
+(the governor steps down and back up; never to 30), 80 a second on average over the whole fight and 96 to 107 over its
+first 38 seconds in other runs. In the heavier stretches the memory in use rises by up to 8 GB within seconds: at four
+pictures a frame the textures the renderer makes from the frame's own buffers for every picture (33 layers each, up to
+725 images alive), which the governor then counts as "nearly full". Latency: at 120 the flip's own picture is shown
+later than at 60 (median +40.8 ms after the flip, 90th percentile 56, against +13.6 at 60): three in-between pictures go
+before it, and with the GPU at its limit the window's queue holds two or three pictures. At 60 (battles 60) nothing
+changes from the evening's +13.6 ms.
+
+Not reachable with this renderer on this card: an even 120 through a whole fight at 8x. What is left, ranked: the
+textures made again for every in-between picture (keep the renderer's texture cache across `takeState` for pages that
+did not change, and recycle textures of any size), the glare's reduction chain still drawn with "Glare: Off" (about 0.6
+ms a picture: dead once its sum is left out, but its buffers are shared with the depth of field's and its last one is
+read by the next frame's), the glow pass's registers (32 colours, 32 depths and 32 sums a pixel), the window's copy of
+each picture before Lanczos-2.
+
+Checked: 60 fps check mode exact at 32 samples with the scanout four times down and at 16 (flips 699/700 and
+1,899/1,900); GPU unit tests; GS memory hashes as above; the patch series applies cleanly and its shader headers match.

@@ -14,6 +14,8 @@ namespace Vulkan {class Device;}
 
 // Whether the pass `name` runs (the settings above).
 bool nativePassEnabled(std::string_view name);
+// BT2_PASS_LOG: a flip between the render passes logged (native_passes.cpp).
+void passLogFlip(unsigned flip);
 
 class NativePasses {
 public:
@@ -25,6 +27,9 @@ public:
     // registers, transfers and palettes) and draws nothing. For a second renderer's frames that only keep it in step
     // (InBetweenFrames' replays): the next picture takes the main renderer's GS memory anyway.
     void skipDrawing(bool skip);
+    // A flip, or GS memory taken from another renderer: what the passes followed through the frame's render passes so
+    // far (NativeContext::zero_alpha) no longer holds.
+    void newFrame();
 private:
     struct State;
     std::unique_ptr<State> state_;

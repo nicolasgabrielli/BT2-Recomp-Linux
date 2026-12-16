@@ -1,0 +1,40 @@
+BT2 Recomp patch: HeapBudget::recycled_usage, the freed memory blocks Granite keeps for a later allocation of the same
+size (released only when an allocation would exceed the budget), so a caller can tell the memory in use from the heap's
+usage. Counted as in use, they filled the 16 GB within seconds at 8x and 120 pictures a second and the battle frame
+rate's governor turned the in-between pictures off with 14 GB unused (runtime/gs/gpu/gpu_gs_backend.cpp, deviceLocalUse;
+docs/plans/graphics/SMOOTH_EVERYWHERE_PLAN.md, 2026-12-15).
+
+--- a/Granite/vulkan/memory_allocator.hpp
++++ b/Granite/vulkan/memory_allocator.hpp
+@@ -245,6 +245,9 @@
+ 	VkDeviceSize max_size;
+ 	VkDeviceSize budget_size;
+ 	VkDeviceSize tracked_usage;
++	// BT2 Recomp patch: of tracked_usage, freed blocks kept to be used again by an allocation of the same size (released
++	// when an allocation would exceed the budget), so device_usage minus this is what is in use.
++	VkDeviceSize recycled_usage;
+ 	VkDeviceSize device_usage;
+ };
+ 
+--- a/Granite/vulkan/memory_allocator.cpp
++++ b/Granite/vulkan/memory_allocator.cpp
+@@ -552,6 +552,9 @@
+ 			heap.budget_size = budget_props.heapBudget[i];
+ 			heap.device_usage = budget_props.heapUsage[i];
+ 			heap.tracked_usage = heaps[i].size;
++			heap.recycled_usage = 0;
++			for (auto &block : heaps[i].blocks)
++				heap.recycled_usage += block.size;
+ 		}
+ 	}
+ 	else
+@@ -564,6 +567,9 @@
+ 			heap.budget_size = heap.max_size - (heap.max_size / 4);
+ 			heap.tracked_usage = heaps[i].size;
+ 			heap.device_usage = heaps[i].size;
++			heap.recycled_usage = 0;
++			for (auto &block : heaps[i].blocks)
++				heap.recycled_usage += block.size;
+ 		}
+ 	}
+ }

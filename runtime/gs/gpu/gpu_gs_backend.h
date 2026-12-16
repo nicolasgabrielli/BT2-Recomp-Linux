@@ -37,8 +37,10 @@ public:
     void showPictureOf(const GpuGsBackend* source);
     // The most the scanout magnifies the game's picture, 2, 4 or 8: with 16 samples four times is one sample per pixel
     // (tools/graphics/gpu/parallel_gs_quad_scanout.patch), with 64 eight times (parallel_gs_64_samples.patch); fewer
-    // samples stop at twice. From the next scanout, any thread.
-    void setScanoutScale(unsigned most);
+    // samples stop at twice. `down`: with 32 samples at eight times, four times down instead (each pixel one sample:
+    // parallel_gs_wide_scanout.patch), for a screen under four times the game's height; 0 for `most`. From the next
+    // scanout, any thread.
+    void setScanoutScale(unsigned most,unsigned down=0);
     // The samples per pixel while the game runs (the in-game menu's "Resolution"), on the thread that makes this
     // renderer's calls. GS memory is made for 16 samples at the start (paraLLEl-GS's dynamic super-sampling, about
     // 144 MB), or 64 when started at 64 (about 530 MB); up to that any number fits, more is drawn as that many (said in

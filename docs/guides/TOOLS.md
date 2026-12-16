@@ -487,11 +487,14 @@ runs it.
 
 - **`BT2_GPU_GS_SNAPSHOT=<flip>:<path>`** saves the picture of that flip as a PPM file. Separate several with `;`. The
   path must end in `.ppm`, since the file is a PPM whatever its name.
-- **`BT2_SCANOUT_SCALE=<4|8>`** makes a run without a window scan out at four times the game's resolution with 16x
-  super-sampling, or eight times with 64x (a window chooses by its size: four times above 896 lines, eight times above
-  2,560 columns or 1,792 lines), for pictures of the sharpest output.
+- **`BT2_SCANOUT_SCALE=<4|8|8x4>`** makes a run without a window scan out at four times the game's resolution with 16x
+  super-sampling, or eight times with 32x or 64x (a window chooses by its size: four times above 896 lines, eight times
+  above 2,560 columns or 1,792 lines), for pictures of the sharpest output. `8x4`: with 32 samples eight times across and
+  four times down, one sample per pixel (`parallel_gs_wide_scanout.patch`; a window takes it at eight times when it
+  shows the picture at most 1,792 lines tall, as on a 3,440 × 1,440 screen).
 - **`BT2_GS_MEMORY_HASHES=<file>`** writes, after each flip, a hash of GS memory. Two runs with and without a native
-  pass must give the same file at 1x.
+  pass must give the same file at 1x. With **`BT2_GS_MEMORY_DUMP=<flip>[,<flip>...]`** GS memory after those flips is
+  also written whole, as `<file>-<flip>.gsmem`, to find where two runs differ.
 
 ### Image settings for test runs
 
@@ -536,6 +539,8 @@ Each of these is also a player setting in the launcher.
   - `ink-band`: the outline's band put into the frame's alpha in place of the game's three copies of the edge buffer:
     per sample from the thin edges, its sides smoothed (`fine`, with super-sampling), or only the clear (`off`).
   - `glare-off`, `depth-tint-off`: the glare's sum and the tint by depth left out (the render pass skipped).
+  - `distance-blur-off`: with "Distance blur" Off, the depth of field's blends back of its blurred copies left out where
+    their weight (the frame's alpha, or a copy's made from it) is known to be 0 after `dof-weight`: GS memory as drawn.
   - `alpha-to-depth`: the frame's alpha (the material ids) copied into the depth buffer's top byte per sample, the
     depth's samples kept (the renderer lost them there, which drew light blocks along the fighters' outline). Always on.
   - `glow`: glows such as a super attack's (blended, textured, depth-tested triangles that don't write depth), shaded
@@ -654,7 +659,9 @@ Variants and checks:
   flip.
 - **`BT2_SIXTY_FPS_DISPLAY=<n>`** scans the in-between pictures out with the display registers of n flips back
   (default 1, checked).
-- **`BT2_IN_BETWEEN_GRAPHICS_QUEUE=1`** puts the second renderer back on the graphics queue, for comparisons.
+- **`BT2_IN_BETWEEN_GRAPHICS_QUEUE=1`** puts the second renderer back on the graphics queue, for comparisons. Without
+  it the second renderer works on the compute queue beside the main one, except with several pictures a frame below 8x
+  (the graphics queue then, as the window's copies waited behind the compute queue's work at 4x and 240).
 - **`BT2_IN_BETWEEN_GIF_DUMP=<first flip>:<flips>:<file>`** records the in-between pictures' GS data in the same form
   as `BT2_GIF_DUMP`, so `gif_dump_draws.py` can list them. With a main dump of the same flips, the draws can be compared
   one by one (the newer frame at the same flip, the older one a flip before).
@@ -750,6 +757,11 @@ and the [performance findings](../reference/PERFORMANCE_FINDINGS.md) for what wa
   runs to its start and its end, scale each run's numbers so they add up to its shading total, and subtract.
 - **`BT2_GPU_PASS_TIMES=<file>`** (turns timestamps on) writes one line per render pass and per native pass: the flip,
   its GPU milliseconds and its kind, so costly passes can be found and recorded with `BT2_GIF_DUMP`.
+- **`BT2_PASS_LOG=<file>`** writes each render pass the main renderer is about to draw, in the same order, with the flips
+  between them: its frame buffer (page, format, width), primitives, area in screens, sampling rates, the native pass that
+  took it, and its primitives' kinds (sprite or triangle, blend `abe` and A B C D, FBMSK, depth test and write, texture
+  block and format). Beside `BT2_GPU_PASS_TIMES` each pass's time has its description (passes left out by a native pass
+  have no time).
 
 ### Where the processor's time goes
 

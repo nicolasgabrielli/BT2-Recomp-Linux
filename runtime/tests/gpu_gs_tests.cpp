@@ -328,6 +328,83 @@ void nativeGlareOff(GpuGsBackend& gpu) {
     require((pixel(n,8,8)&0xFFFFFFu)==0x404040u && (pixel(n,60,40)&0xFFFFFFu)==0x404040u,"the frame without the glare");
 }
 
+// Native pass "distance-blur-off" (gs/gpu/native/blends_left_out.cpp): with "Distance blur: Off" the depth of field's
+// weight pass writes alpha 0 over the frame (page 0, 64 x 48: grey 0x40), and the blend back of a blurred copy (page 4,
+// grey 0x20) by the frame's alpha, (Cs - Cd) x Ad + Cd writing colour only, is left out: GS memory as the renderer leaves
+// it drawing the blend. Without the weight pass before it (the frame's alpha 0x80) the blend is drawn.
+void nativeDistanceBlurOff(GpuGsBackend& gpu) {
+    auto require=[](bool ok,const char* what){if(!ok)throw std::runtime_error(std::string("Native distance blur off: ")+what);};
+    auto& effects=effectSettings();
+    const std::uint32_t kept=effects.dof_strength;
+    effects.dof_strength=0;
+    const std::uint64_t frame=1ull<<16,buffer=4|(1ull<<16),palette=8|(1ull<<16);
+    const std::uint64_t weights=frame|(0x00FFFFFFull<<32),colour_only=frame|(0xFF000000ull<<32);
+    // The depth buffer's top byte (page 32) as T8H through the palette at page 8 (block 256), loaded now; DECAL.
+    const std::uint64_t depth_byte=1024|(1ull<<14)|(0x1Bull<<20)|(6ull<<26)|(6ull<<30)|(1ull<<34)|(1ull<<35)|(256ull<<37)|(1ull<<61);
+    const std::uint64_t copy=128|(1ull<<14)|(5ull<<26)|(5ull<<30); // The blurred copy: page 4, PSMCT32, 32 x 32, MODULATE.
+    const std::uint64_t by_frame_alpha=(1u<<2)|(1u<<4)|(1u<<6);   // (Cs - Cd) x Ad + Cd.
+    const auto scene=[&](bool weight_pass) {
+        std::vector<std::pair<std::uint64_t,std::uint64_t>> r{{0x1A,1},{0x4E,0x0000000101000020ULL},{0x18,0x100|(0x100ull<<32)},
+            {0x40,0x002F0000003F0000ULL},{0x47,0x30000},
+            {0x4C,frame},{0x00,6},{0x01,0x80404040},{0x05,at(0,0)},{0x05,at(64,48)},
+            {0x4C,buffer},{0x01,0x80202020},{0x05,at(0,0)},{0x05,at(32,32)},
+            {0x4C,palette},{0x01,0x60FFFFFF},{0x05,at(0,0)},{0x05,at(16,16)}};
+        if(weight_pass)r.insert(r.end(),{{0x06,depth_byte},{0x4C,weights},{0x00,0x116},{0x01,0x80808080},
+            {0x03,texel(0,0)},{0x05,at(0,0)},{0x03,texel(64,48)},{0x05,at(64,48)}});
+        r.insert(r.end(),{{0x06,copy},{0x42,by_frame_alpha},{0x4C,colour_only},{0x00,0x156},{0x01,0x80808080},
+            {0x03,texel(0,0)},{0x05,at(0,0)},{0x03,texel(32,32)},{0x05,at(64,48)},
+            {0x00,6},{0x4C,buffer},{0x01,0},{0x05,at(40,40)},{0x05,at(41,41)}}); // Another kind of draw ends the pass.
+        return packet(std::span<const std::pair<std::uint64_t,std::uint64_t>>(r));
+    };
+    for(const bool weight_pass:{true,false}) {
+        setPasses("dof-weight");GpuGsBackend drawn;drawn.initShared(gpu);
+        setPasses("dof-weight,distance-blur-off");GpuGsBackend left_out;left_out.initShared(gpu);
+        setPasses("");
+        const auto draw=scene(weight_pass);
+        for(auto* r:{&drawn,&left_out})r->transfer(draw);
+        const auto d=drawn.readVram(),l=left_out.readVram();
+        require(std::equal(d.begin(),d.end(),l.begin()),weight_pass?"the same GS memory with the blend left out":"the same GS memory with the blend drawn");
+        if(weight_pass) {
+            require(left_out.nativePassSummary()=="Native passes: dof-weight 1, distance-blur-off 1","the blend left out after the weights");
+            require(pixel(l,8,8)==0x00404040u && pixel(l,60,40)==0x00404040u,"the frame's colour kept, its alpha 0");
+        } else {
+            require(left_out.nativePassSummary().empty(),"the blend drawn without the weights before it");
+            require((pixel(l,8,8)&0xFFFFFFu)==0x202020u,"the copy blended in by the frame's alpha");
+        }
+    }
+    effects.dof_strength=kept;
+}
+
+// With 32 samples (the 8 x 8 checkerboard) at eight times across, four times down (setScanoutScale(8, 4),
+// parallel_gs_wide_scanout.patch) each pixel is the one sample of its column in its pair of grid rows: the pixel the eight
+// times scanout shows at that column, on the row of the pair holding the sample.
+void wideScanout(GpuGsBackend& checker) {
+    auto require=[](bool ok,const char* what){if(!ok)throw std::runtime_error(std::string("Wide scanout: ")+what);};
+    // Grey, a slanted red triangle and a green one (edges through the samples), on the 64 x 32 frame at page 0.
+    checker.transfer(packet({{0x4C,1ull<<16},{0x4E,0x0000000101000020ULL},{0x18,0},{0x40,0x001F0000003F0000ULL},{0x47,0x30000},
+        {0x00,6},{0x01,0x80404040},{0x05,at(-16,-16)},{0x05,at(48,16)},
+        {0x00,3},{0x01,0x800000F0},{0x05,at(-14.3,-15.1)},{0x05,at(30.7,-12.2)},{0x05,at(-6.1,13.9)},
+        {0x01,0x8000E000},{0x05,at(20.2,-1.3)},{0x05,at(46.9,3.4)},{0x05,at(10.5,15.6)}}));
+    const auto picture=[&](unsigned down) {
+        checker.setScanoutScale(8,down);
+        checker.privileged(0,1u|(1u<<5)|(0xFFu<<8));checker.privileged(1,(32u<<3)|(2u<<13));checker.privileged(2,0);
+        checker.privileged(7,1u<<9);checker.privileged(8,636u|(25u<<12)|(3u<<23)|(255ull<<32)|(31ull<<44));
+        checker.submit();
+        return checker.scanout(0);
+    };
+    const auto full=picture(8),wide=picture(4);
+    require(full.width && full.height,"a picture eight times both ways");
+    require(wide.width==full.width && wide.height*2==full.height,"four times down");
+    bool both=false;
+    for(unsigned y=0;y<wide.height;++y)for(unsigned x=0;x<wide.width;++x) {
+        const auto w=wide.bgra[std::size_t(y)*wide.width+x],f=full.bgra[std::size_t(2*y+(x&1))*full.width+x];
+        if(w!=f)throw std::runtime_error("Wide scanout: pixel "+std::to_string(x)+", "+std::to_string(y)+" is not its column's sample");
+        both=both || w!=wide.bgra[0];
+    }
+    require(both,"a picture with the drawing");
+    checker.setScanoutScale(2);
+}
+
 // Native pass "ink-band" (gs/gpu/native/ink_band.cpp): the ink outline's band put into the frame's alpha. A 16-bit edge
 // buffer (page 12) holds an edge at x 8..23, y 8..23; then the band's render pass as BT2 draws it: the frame's alpha
 // cleared, then the edge buffer copied into it 0, 1 and 2 pixels down where it is not zero (alpha test, TEXA's 0x30).
@@ -729,6 +806,7 @@ int main(int argc,char** argv) try {
     nativeInkEdges(gpu);
     nativeDepthShuffle(gpu);
     nativeGlareOff(gpu);
+    nativeDistanceBlurOff(gpu);
     nativeInkBand(gpu);
     nativeAlphaToDepth(gpu);
     nativeGlow(gpu);
@@ -758,15 +836,16 @@ int main(int argc,char** argv) try {
         if(checker.superSampling()==32) {
             nativeGlow(checker,32);nativeGlow(checker,32,true);
             nativeUnderwater(checker,32);
+            wideScanout(checker);
             if(checker.setSuperSampling(16)!=16 || checker.setSuperSampling(32)!=32)throw std::runtime_error("8x (32): down and up again");
             checkerboard=true;
         }
         else if(checker.superSampling()!=16)throw std::runtime_error("8x (32) asked on a card without it: 16 drawn");
     }
     hdTexturePackLoading(gpu); // Last: the pack stays on the renderer.
-    std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows and FSR 1 enlarges an edge without ringing; the bars beside a narrower picture are filled with it, blurred; 2D art is upscaled with its diagonals smoothed and 3D is not; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the glare is left out and the ink band cleared or drawn fine; the ids copied into the depth keep its samples; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; "
+    std::cout<<"GPU GS draws the sprite and the strip as expected; the window's filter makes a picture smaller without skipping rows and FSR 1 enlarges an edge without ringing; the bars beside a narrower picture are filled with it, blurred; 2D art is upscaled with its diagonals smoothed and 3D is not; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the glare is left out, and the distance blur's blend back after weights of 0, and the ink band cleared or drawn fine; the ids copied into the depth keep its samples; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; "
              <<(eight?"at 8x the glow and underwater passes too, and 8x and 4x change places; ":"8x not drawn by this card (4x in its place); ")
-             <<(checkerboard?"with 32 samples on the 8 x 8 checkerboard as well; ":"")
+             <<(checkerboard?"with 32 samples on the 8 x 8 checkerboard as well, and its scanout four times down shows each column's sample; ":"")
              <<"HD textures load on their thread\n";
     return 0;
 } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

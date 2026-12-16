@@ -43,7 +43,7 @@ public:
     // The window shows `source`'s pictures (null: this renderer's).
     // Which picture the window presenter shows; only the presenter reads it, so the GS thread is not waited for.
     void showPictureOf(const GpuGsMirror* source) {gpu_.showPictureOf(source?&source->gpu_:nullptr);}
-    void setScanoutScale(unsigned most) {gpu_.setScanoutScale(most);} // gpu_gs_backend.h
+    void setScanoutScale(unsigned most,unsigned down=0) {gpu_.setScanoutScale(most,down);} // gpu_gs_backend.h
     unsigned setSuperSampling(unsigned samples) {const auto hold=use();return gpu_.setSuperSampling(samples);} // gpu_gs_backend.h
     unsigned superSampling() const {return gpu_.superSampling();} // The samples per pixel drawn.
     void holdPicture(unsigned slot) {const auto hold=use();gpu_.holdPicture(slot);} // gpu_gs_backend.h

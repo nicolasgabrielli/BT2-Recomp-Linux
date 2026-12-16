@@ -4,6 +4,15 @@ Updated: 2026-12-15. Finished work: [December history](2026-12.md).
 
 ## State
 
+Open (2026-12-15, night, the user: "keep optimizing until it reaches 120 fps"): at 8x (32 samples) the battle frame rate
+now follows the setting: 120 in a fight's calm stretches, 90 or 60 in heavy ones, 80 a second on average over the
+scripted fight on the user's display, never 30 (`distance-blur-off`, the scanout four times down, the compute queue at
+8x, the governor's memory without Granite's kept blocks; [smooth motion plan](../plans/graphics/SMOOTH_EVERYWHERE_PLAN.md),
+2026-12-15, night). At 120 the flip's own picture is shown +40.8 ms after the flip (+13.6 at 60). Not yet seen by the
+user. Next, ranked: the textures made again for every in-between picture (up to 8 GB in use in heavy stretches; the
+texture cache kept across `takeState` for unchanged pages, textures of any size recycled), the glare's reduction chain
+with "Glare: Off" (about 0.6 ms a picture), the glow pass's registers, the window's copy before Lanczos-2.
+
 Open (2026-12-15, evening, the user: "keep optimizing until 8x reaches 60 fps with exceptional latency"): "8x" is now 32
 samples in a checkerboard on the 8 x 8 grid (`parallel_gs_32_samples.patch`, the native passes through
 `shaders/sample_grid.h`): 7.3 against 18.3 ms a fight frame, pictures at 3,440 x 1,440 within a level of 64 samples on

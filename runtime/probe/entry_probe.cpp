@@ -689,6 +689,12 @@ int main(int argc, char** argv) {
                 runtime.take_vif1_transfer = nullptr;runtime.gs_sink.on_input = nullptr; // field_picture checks in_between.
                 in_between_started = false;in_between.reset();
             };
+            // The second renderer's queue (GpuGsBackend::initShared): beside the main one on the compute queue, or after it on
+            // the graphics queue with several pictures a frame below 8x, where the window's copies waited behind the compute
+            // queue's work (4x at 240, 2026-12-05). At 8x (32 or 64 samples) the GPU is the limit and the two renderers'
+            // work side by side gave 112 pictures a second against 96 at the setting 120, the window's copies waiting 2.9 ms
+            // against 8.2 (2026-12-15).
+            static const auto graphics_queue_for = [](unsigned pictures) {return pictures > 1 && gpu_mirror.superSampling() < 32;};
             // Switched on at the start (BT2_SIXTY_FPS) or from the in-game menu while the game runs (player_session.h): the
             // second renderer starts from the main one's state at the next fight frame.
             static std::function<void(std::string_view)> start_sixty_fps;
@@ -699,7 +705,7 @@ int main(int argc, char** argv) {
                 const unsigned pictures = by_game_thread ? 1 : sixty_fps::pictures;
                 in_between = std::make_unique<InBetweenFrames>(gpu_mirror, runtime.vif1, super_sampling,
                                                                std::getenv("BT2_HD_TEXTURES") != nullptr || std::getenv("BT2_TEXTURE_OVERRIDES") != nullptr,
-                                                               sixty == "replay", pictures > 1);
+                                                               sixty == "replay", graphics_queue_for(pictures));
                 in_between->scan_replay = sixty == "check"; // "In-between" pictures drawn all the way to the newer frame.
                 if (const char* view = std::getenv("BT2_ONLINE_VIEW")) in_between->hideView(3 - unsigned(std::atoi(view))); // As the main renderer (below).
                 runtime.take_vif1_transfer = [](std::vector<std::uint32_t>& words, const std::vector<std::pair<std::size_t, std::size_t>>& hud) { return in_between->takeVif1Transfer(words, hud); };
@@ -770,9 +776,11 @@ int main(int argc, char** argv) {
                     const auto late = step < 0.5 ? std::chrono::duration_cast<Duration>(std::chrono::duration<double>(frame * step / 2)) : Duration::max();
                     if (gpu_mirror.presentPictureOf(self->renderer(), after, late)) {++self->shown;++sixty_fps::direct_shown;}
                 };
-                // At 8x (32 or 64 samples) a picture costs 7 to 18 ms of GPU: one a frame (60) at most, as two more never fit
-                // beside the main picture (2026-12-06, 2026-12-15).
-                in_between->pictures = gpu_mirror.superSampling() >= 32 ? std::min(pictures, 1u) : pictures;
+                // With 64 samples ("8x, smoother edges") a picture costs about 18 ms of GPU: one a frame (60) at most, as two
+                // more never fit beside the main picture (2026-12-06). With 32 ("8x") as many as the setting asks: about 6 ms
+                // each, 120 holds in a fight's lighter stretches and the governor below steps down in its heavier ones
+                // (2026-12-15).
+                in_between->pictures = gpu_mirror.superSampling() >= 64 ? std::min(pictures, 1u) : pictures;
                 in_between->hud_stretch = hud_stretch;
                 sixty_fps::gpu_behind = 0;sixty_fps::gpu_counted = 0;sixty_fps::gpu_clean = 0;
                 std::cerr << "60 fps battles: in-between pictures on, " << in_between->pictures << " a frame" << (in_between->replay_only ? " (replay check)" : "") << std::endl;
@@ -842,12 +850,12 @@ int main(int argc, char** argv) {
                     const bool smooth = fitting > 0;
                     if (smooth) sixty_fps::pictures = fitting;
                     // Between 60 and 120 or 240 the second renderer changes queue: it is made again.
-                    if (smooth && in_between && in_between->graphics_queue != (sixty_fps::pictures > 1) && !in_between->replay_only
+                    if (smooth && in_between && in_between->graphics_queue != graphics_queue_for(sixty_fps::pictures) && !in_between->replay_only
                         && !in_between->scan_replay && !delay_fights && !std::getenv("BT2_PICTURE_AT_DEADLINE")) stop_sixty_fps();
                     if (smooth && !in_between) start_sixty_fps("1");
                     else if (!smooth && in_between) stop_sixty_fps();
                     else if (in_between && !in_between->replay_only && !in_between->scan_replay && !delay_fights && !std::getenv("BT2_PICTURE_AT_DEADLINE"))
-                        in_between->pictures = gpu_mirror.superSampling() >= 32 ? std::min(sixty_fps::pictures, 1u) : sixty_fps::pictures; // From the next frame (8x: from one, as at the start).
+                        in_between->pictures = gpu_mirror.superSampling() >= 64 ? std::min(sixty_fps::pictures, 1u) : sixty_fps::pictures; // From the next frame (64 samples: from one, as at the start).
                     sixty_fps::gpu_behind = 0;sixty_fps::gpu_counted = 0;sixty_fps::gpu_clean = 0;sixty_fps::gpu_rest = 256;sixty_fps::restart_at = 0;
                 } catch (const std::exception& e) {std::cerr << "Battle frame rate: " << e.what() << std::endl;}
                 std::cerr << "Picture settings at flip " << runtime.gs_display_flips << ": " << gpu_mirror.superSampling() << " samples per pixel, aspect "
@@ -1012,14 +1020,14 @@ int main(int argc, char** argv) {
                             sixty_fps::restart_at = flip + sixty_fps::gpu_rest;
                             sixty_fps::gpu_rest *= 2;
                         } else {
-                            // A third try that failed, or the first at 8x: starting the pictures again costs a hitch each time, and
-                            // at 8x, with the stage super-sampled, the second renderer's memory filled the card's 16 GB on every try
-                            // (2026-12-15), so they stay off until a picture setting changes.
+                            // A third try that failed, or the first with 64 samples: starting the pictures again costs a hitch each
+                            // time, and with 64 and the stage super-sampled the second renderer's memory filled the card's 16 GB on
+                            // every try (2026-12-15), so they stay off until a picture setting changes.
                             std::cerr << "Battle frame rate at 30 fps from flip " << flip << " until a picture setting changes: " << why << std::endl;
                             stop_sixty_fps();
                         }
-                    } else if (sixty_fps::gpu_clean >= 256 && in_between->pictures < (gpu_mirror.superSampling() >= 32 ? std::min(sixty_fps::pictures, 1u) : sixty_fps::pictures)
-                               && memory < 0.8) { // At 8x two a frame never fit (about 12 ms of GPU each): no more than one.
+                    } else if (sixty_fps::gpu_clean >= 256 && in_between->pictures < (gpu_mirror.superSampling() >= 64 ? std::min(sixty_fps::pictures, 1u) : sixty_fps::pictures)
+                               && memory < 0.8) { // With 64 samples two a frame never fit (about 18 ms of GPU each): no more than one.
                         sixty_fps::gpu_clean = 0;
                         const unsigned from = in_between->pictures;
                         in_between->pictures = from + 1;
@@ -1071,22 +1079,26 @@ int main(int argc, char** argv) {
                     if (in_between && in_between_ready) if (const auto shot = shots.find(in_between_flip); shot != shots.end()) writePpm(shot->second, in_between->renderer().readback());
                 }
                 // The scanout's resolution follows the window: with 16 samples, four times the game's once the
-                // picture is shown taller than twice it; with 64, eight times once it is shown wider or taller than four
-                // times it (an ultrawide or 4K screen). BT2_SCANOUT_SCALE=4 or 8 sets it also without a window, for
-                // pictures. Set at every flip, for both renderers alike (the in-between pictures are scanned out on their
-                // own thread).
-                static const unsigned scale_always = [] {
+                // picture is shown taller than twice it; with 32 or 64, eight times once it is shown wider or taller than
+                // four times it (an ultrawide or 4K screen), and with 32 four times down while it is shown at most four
+                // times as tall (the 3,440 x 1,440 screen: half the picture, one sample per pixel, for the window to make
+                // smaller; 2026-12-15). BT2_SCANOUT_SCALE=4, 8 or 8x4 sets it also without a window, for pictures. Set at
+                // every flip, for both renderers alike (the in-between pictures are scanned out on their own thread).
+                static const std::pair<unsigned, unsigned> scale_always = [] {
                     const char* scale = std::getenv("BT2_SCANOUT_SCALE");
-                    if (!scale) return 0u;
-                    if (std::string_view(scale) != "4" && std::string_view(scale) != "8") throw std::runtime_error("BT2_SCANOUT_SCALE: 4 or 8");
-                    return unsigned(std::stoul(scale));
+                    if (!scale) return std::pair{0u, 0u};
+                    const std::string_view text(scale);
+                    if (text == "8x4") return std::pair{8u, 4u};
+                    if (text != "4" && text != "8") throw std::runtime_error("BT2_SCANOUT_SCALE: 4, 8 or 8x4");
+                    return std::pair{unsigned(std::stoul(scale)), unsigned(std::stoul(scale))};
                 }();
-                if ((viewer_mode && viewer.gpuPresented()) || scale_always) {
-                    const unsigned scale = scale_always ? scale_always
+                if ((viewer_mode && viewer.gpuPresented()) || scale_always.first) {
+                    const unsigned scale = scale_always.first ? scale_always.first
                                          : (viewer.fittedWidth() > 4 * 640 || viewer.fittedHeight() > 4 * 448) ? 8u
                                          : viewer.fittedHeight() > 2 * 448 ? 4u : 2u;
-                    gpu_mirror.setScanoutScale(scale);
-                    if (in_between) in_between->renderer().setScanoutScale(scale);
+                    const unsigned down = scale_always.first ? scale_always.second : scale == 8 && viewer.fittedHeight() <= 4 * 448 ? 4u : scale;
+                    gpu_mirror.setScanoutScale(scale, down);
+                    if (in_between) in_between->renderer().setScanoutScale(scale, down);
                 }
                 const auto snapshot = snapshots.find(flip);
                 // In fast forward a picture is read back and shown only once per field period of the clock.
@@ -1229,7 +1241,7 @@ int main(int argc, char** argv) {
                         std::cerr << std::dec << "Viewer stats at flip " << flip << ": " << 120 / wall << " flips/s, " << (runtime.vblank_deliveries - window_fields) / wall
                             << " fields/s; per flip " << wall / 120 * 1000 << " ms (slowest " << slowest_s * 1000 << " ms, " << late << " over 20.9 ms), work " << (wall - ((pacer ? pacer->waited_seconds : 0) - waited_at_window)) / 120 * 1000 << " ms, of it scanout " << scanout_s / 120 * 1000 << " ms, show " << present_s / 120 * 1000
                             << " ms, VIF1 " << (frame_profile.vif1 - frame_profile.vu1) / 120 * 1000 << " ms, VU1 with its GS packets " << frame_profile.vu1 / 120 * 1000 << " ms, GS packets (all) " << frame_profile.gs / 120 * 1000 << " ms, the GS threads' work " << frame_profile.renderer / 120 * 1000 << " ms, waited for them " << frame_profile.gs_wait / 120 * 1000
-                            << " ms, GPU flush " << frame_profile.flush / 120 * 1000 << " ms" << std::endl;
+                            << " ms, GPU flush " << frame_profile.flush / 120 * 1000 << " ms, video memory in use " << int(gpu_mirror.videoMemoryUse() * 100) << "% of the budget" << std::endl;
                         window_start = t2;scanout_s = present_s = slowest_s = 0;late = 0;waited_at_window = pacer ? pacer->waited_seconds : 0;(void)waited_before;window_fields = runtime.vblank_deliveries;frame_profile = {};frame_profile.enabled = true;
                     }
                 }

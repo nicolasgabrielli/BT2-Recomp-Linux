@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <span>
+#include <vector>
 
 using NativeRenderPass=ParallelGS::GSInterface::NativeRenderPass;
 
@@ -25,6 +26,9 @@ struct NativeContext {
     Vulkan::Device& device;
     Vulkan::BufferHandle scratch_buffer;
     const Vulkan::Buffer& scratch(VkDeviceSize bytes);
+    // Buffers (FBP, in pages) whose alpha is known to be 0 where the game reads it, from one frame's render passes so far
+    // (followAlpha, blends_left_out.cpp); emptied at each flip and state taken.
+    std::vector<std::uint32_t> zero_alpha;
 };
 
 struct NativePass {
@@ -34,6 +38,7 @@ struct NativePass {
     bool (*wanted)();
     bool (*draws)(const ParallelGS::RegisterState& registers);
     bool (*run)(const NativeRenderPass& pass,NativeContext& context);
+    bool leaves_out=false; // Its run records nothing: the render pass is left out (GS memory as before it).
 };
 
 // GSInterface::record_native_work for a pass named `name`: with BT2_GPU_TIMESTAMPS also timed on the GPU under that name
@@ -68,3 +73,7 @@ bool depthShuffleDraw(const ParallelGS::RegisterState& registers); // depth_shuf
 bool depthShuffle(const NativeRenderPass& pass,NativeContext& context);
 bool underwaterDraw(const ParallelGS::RegisterState& registers); // underwater.cpp
 bool underwater(const NativeRenderPass& pass,NativeContext& context);
+bool dofBlendDraw(const ParallelGS::RegisterState& registers); // blends_left_out.cpp
+bool distanceBlurOff(const NativeRenderPass& pass,NativeContext& context);
+// Follows which buffers hold alpha 0 (NativeContext::zero_alpha) through a render pass drawn as the GS would.
+void followAlpha(const NativeRenderPass& pass,NativeContext& context);
