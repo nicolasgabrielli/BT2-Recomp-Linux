@@ -11,6 +11,8 @@ is (`toSampled`). Granite's heap at 240: 8x lighter 2.63 to 2.2 GB, full 8x 3.13
 the host's memory about 560 MB less at 8x; speed unchanged. What remains at 8x: the super-samples (GS memory, kept
 states, 33-layer textures) and 250 to 400 MB free inside Granite's 64 MiB arenas, left by scratch buffers of 8 to 64 MB
 made about a thousand times a second and by textures (smooth motion plan, "less video memory, part two": what was tried).
+The package built on `f29993f` (39 of 39 tests, battle run `aeff76be1011da3b`, the signature valid) and installed (the
+installed programs equal the package's; not published).
 
 Open (2026-12-16, night, the user: "it should not use so much video memory"): kept states as the second renderer holds
 GS memory (`keepState(slot, taker_samples)`), its GS memory for its own samples, Granite's kept freed blocks bounded to
