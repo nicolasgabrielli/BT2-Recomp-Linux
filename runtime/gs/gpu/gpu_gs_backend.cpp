@@ -665,12 +665,13 @@ std::pair<unsigned,unsigned> GpuGsBackend::vsync(unsigned field) {
     return {result.image->get_width(),result.image->get_height()};
 }
 
-DisplayFrame GpuGsBackend::readback() {
+DisplayFrame GpuGsBackend::readback(int held) {
     DisplayFrame frame;
-    if(!state_->picture)return frame;
+    const auto& picture=held>=0?state_->held.at(unsigned(held)):state_->picture;
+    if(!picture)return frame;
     submit(); // Between flips (the in-game menu opens there); the next frame context below waits for it.
     auto& device=*state_->device;
-    const auto& image=*state_->picture;
+    const auto& image=*picture;
     frame.width=image.get_width();frame.height=image.get_height();
     Vulkan::BufferCreateInfo buffer_info{};
     buffer_info.domain=Vulkan::BufferDomain::CachedHost;
@@ -769,8 +770,12 @@ WindowPresenter& GpuGsBackend::windowPresenter(std::function<void(const std::fun
 
 void GpuGsBackend::closeWindowPresenter() {state_->presenter.reset();}
 
-bool GpuGsBackend::presentPictureOf(const GpuGsBackend& source,std::chrono::steady_clock::duration after,std::chrono::steady_clock::duration late) {
-    return state_->presenter && source.state_->picture && state_->presenter->showPicture(source.state_->picture,after,late);
+bool GpuGsBackend::presentPictureOf(const GpuGsBackend& source,std::chrono::steady_clock::duration after,std::chrono::steady_clock::duration late,std::uint64_t tag) {
+    return state_->presenter && source.state_->picture && state_->presenter->showPicture(source.state_->picture,after,late,tag);
+}
+bool GpuGsBackend::presentPictureAt(const GpuGsBackend& source,std::chrono::steady_clock::time_point at,std::chrono::steady_clock::duration late,bool main,std::uint64_t tag,int held) {
+    const auto& picture=held>=0?source.state_->held.at(unsigned(held)):source.state_->picture;
+    return state_->presenter && picture && state_->presenter->showPictureAt(picture,at,late,main,tag);
 }
 unsigned GpuGsBackend::picturesDroppedLate() const {return state_ && state_->presenter?state_->presenter->droppedLate():0;}
 double GpuGsBackend::videoMemoryUse() const {return state_?deviceLocalUse(*state_->device):0;}

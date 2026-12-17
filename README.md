@@ -102,7 +102,7 @@ All of these are optional. Turn them on in the launcher, or in the in-game menu 
 | **Fast loading** | Shorter loading screens. On by default. |
 | **Beam struggles by buttons** | Press Square in a beam struggle instead of turning the stick. On by default. |
 | **Skip the intro** | Skips the logos, the opening film and the title screen, and goes straight to the main menu with your save loaded. If the memory card has no save yet, one is created. Off by default. |
-| **Display** | Sharp (integer) or smooth scaling, window size, fullscreen, **Variable refresh rate** for displays that support it, and **Low input lag**, which shows each picture as soon as it is drawn (on by default). Hold **Tab** to fast-forward. |
+| **Display** | Sharp (integer) or smooth scaling, window size, fullscreen, **Variable refresh rate** for displays that support it, and **Low input lag**, which shows each picture as soon as it is drawn and, in fights above 30 fps, draws the pictures from the game's commands a frame early (on by default; **Lowest input lag** draws each fight frame's own picture early too). Hold **Tab** to fast-forward. |
 | **Online battle** | Fight a player on another PC: one of you hosts and the other joins with the host's code ([setup guide](docs/guides/release/ONLINE_SETUP.md)). |
 
 ## System requirements

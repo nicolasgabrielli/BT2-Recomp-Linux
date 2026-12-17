@@ -67,7 +67,7 @@ void InBetweenFrames::run() {
     Job job;
     {std::lock_guard<std::mutex> hold(lock_);job=std::move(jobs_.front());jobs_.pop_front();}
     bool ready=false;std::exception_ptr failure;
-    try {ready=draw(std::move(job.frame),job);}
+    try {ready=job.predicted?drawPredicted(std::move(job.frame),job):draw(std::move(job.frame),job);}
     catch(...) {failure=std::current_exception();}
     {
         std::lock_guard<std::mutex> hold(lock_);
@@ -151,6 +151,13 @@ void InBetweenFrames::start(bool fight,const Vif1& vif1,const std::array<std::ui
     }
     recording_.used=0;recording_.handed=0;recording_.fight=false;recording_.streamed=false;
     recording_.start=std::make_unique<Vif1>(vif1);recording_.slot=next_slot;
+    if(predicting) {
+        // Drawn from its prediction (predict): the frame as the game sent it was only checked. The next frame is drawn
+        // from its prediction too, not as it comes.
+        {std::lock_guard<std::mutex> hold(lock_);free_.push_back(std::move(finished));}
+        previous_fight_=false;
+        return;
+    }
     skipped_last_=skip_next_ && fight && !replay_only && !resting_;
     skipped+=skipped_last_;
     previous_fight_=fight && !replay_only && !resting_ && !skip_next_; // The next frame is drawn as it comes (not while resting: keepPace).
@@ -171,6 +178,12 @@ InBetweenFrames::Event& InBetweenFrames::Frame::next(bool vif1) {
 }
 
 std::span<const std::uint32_t> InBetweenFrames::takeVif1Transfer(std::vector<std::uint32_t>& words,const std::vector<std::pair<std::size_t,std::size_t>>& hud) {
+    // The frame's first list: the GS input before it, for the frame two later's prediction (predict).
+    if(std::none_of(recording_.events.begin(),recording_.events.begin()+std::ptrdiff_t(recording_.used),[](const Event& e){return e.vif1;})) {
+        pre_list_[0]=std::move(pre_list_[1]);pre_list_[1].clear();
+        for(std::size_t n=0;n<recording_.used;++n)pre_list_[1].push_back(recording_.events[n].output);
+        pre_lists_seen_=std::min(pre_lists_seen_+1,2u);
+    }
     // The event's words are not written again until its frame is recycled (events lie in a deque: they stay put).
     auto& e=recording_.next(true);
     e.words.swap(words);e.hud=hud;
@@ -221,7 +234,7 @@ void InBetweenFrames::sendDirect(std::span<const std::uint8_t> data,const Event&
 // VIF1/VU1 as the frame started and drawn over the main renderer's GS state as it started. The VIF1 transfers
 // pair in order and each pair must pair code for code; no in-between picture across a camera cut
 // (vu/vif1_blend.h). Once a pair fails the rest runs as it is (that picture is not shown).
-void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool first,const Vif1* start,unsigned slot) {
+void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool first,const Vif1* start,unsigned slot,unsigned count) {
     using Clock=std::chrono::steady_clock;
     const auto since=[](Clock::time_point from){return std::chrono::duration<double>(Clock::now()-from).count();};
     const auto begin=Clock::now();
@@ -230,7 +243,7 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
         stream_=Stream{};
         for(std::size_t n=0;n<previous_.used;++n)if(previous_.events[n].vif1)stream_.older.push_back(&previous_.events[n]);
         stream_.vif1.emplace(*start);stream_.vif1->vu.hash_kicks=false; // The game's output alone is hashed.
-        stream_.count=std::clamp(pictures.load(),1u,7u);
+        stream_.count=std::clamp(count?count:pictures.load(),1u,7u);
         sink_.hud_stretch=hud_stretch.load();
         mirror_.takeState(primary_,slot);
         stream_.split.take+=since(begin);
@@ -329,6 +342,148 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
     previous_=std::move(finished);
     previous_.start.reset(); // Only the newer frame's start is used.
     return ready;
+}
+
+bool InBetweenFrames::predict(Predicted p) {
+    if(pre_lists_seen_<2)return false;
+    {
+        std::unique_lock<std::mutex> hold(lock_);
+        done_.wait(hold,[this]{return finished_+1>=started_ || failure_;});
+    }
+    Frame frame;
+    {
+        std::lock_guard<std::mutex> hold(lock_);
+        if(!free_.empty()) {frame=std::move(free_.back());free_.pop_back();}
+    }
+    frame.used=0;frame.handed=0;frame.fight=true;frame.streamed=false;
+    for(const auto& output:pre_list_[0]) {auto& e=frame.next(false);e.output=output;e.ends.push_back(output.size());}
+    auto& list=frame.next(true);
+    list.words=p.words;list.hud=p.hud;
+    frame.start=std::make_unique<Vif1>(*recording_.start);frame.slot=recording_.slot;
+    expected_pre_=pre_list_[0];expected_words_=std::move(p.words);expected_hud_=std::move(p.hud);
+    skipped_last_=skip_next_ && !replay_only && !resting_;skipped+=skipped_last_;skip_next_=false;
+    const unsigned count=resting_ || skipped_last_?0u:std::min(pictures.load(),7u);
+    {
+        std::lock_guard<std::mutex> hold(lock_);
+        job_timing_[started_%job_timing_.size()]=JobTiming{started_,p.anchor,count};
+        jobs_.push_back(Job{std::move(frame),p.privileged,p.crt_mode,p.shown_flip,started_,std::chrono::steady_clock::now(),true,p.anchor,p.tag,count});
+        ++started_;
+    }
+    ++predicted_frames;predicting=true;previous_fight_=false;
+    thread_.pushTask([this]{run();});
+    return true;
+}
+
+bool InBetweenFrames::matchesPrediction(std::span<const std::uint32_t> words,const hud_packets::Words& hud) const {
+    if(!std::equal(words.begin(),words.end(),expected_words_.begin(),expected_words_.end()) || hud!=expected_hud_)return false;
+    if(recording_.used!=expected_pre_.size())return false;
+    for(std::size_t n=0;n<recording_.used;++n)if(recording_.events[n].vif1 || recording_.events[n].output!=expected_pre_[n])return false;
+    return true;
+}
+
+std::chrono::steady_clock::time_point InBetweenFrames::predictedOwnAt(std::uint64_t job) {
+    const auto& j=job_timing_[job%job_timing_.size()];
+    std::lock_guard<std::mutex> hold(timing_lock_);
+    return early_timing_.pictureAt(j.anchor,j.count,j.count+1);
+}
+
+void InBetweenFrames::predictedOwnReady(std::uint64_t job,std::chrono::steady_clock::time_point ready) {
+    const auto& j=job_timing_[job%job_timing_.size()];
+    if(j.job!=job)return;
+    const auto step=std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(frame_seconds/double(j.count+1)));
+    std::lock_guard<std::mutex> hold(timing_lock_);
+    early_timing_.firstReady(j.anchor,ready-step*int(j.count));
+}
+
+bool InBetweenFrames::drawOwn(const Frame& frame,const Job& job) {
+    sink_.hud_stretch=hud_stretch.load();
+    mirror_.takeState(primary_,frame.slot);
+    Vif1 vif1(*frame.start);vif1.vu.hash_kicks=false;
+    const Vu1::Kick to_gs=[this](std::span<const std::uint8_t> data){send(data,GsCommandSink::Route::kick);};
+    for(std::size_t n=0;n<frame.used;++n) {
+        const auto& e=frame.events[n];
+        if(!e.vif1) {e.eachOutput([this](std::span<const std::uint8_t> data){send(data);});continue;}
+        vif1.run(e.words,[this,&e](std::span<const std::uint8_t> data){sendDirect(data,e,e.words);},to_gs);
+    }
+    mirror_.submit();
+    picture_=mirror_.vsync(job.privileged,job.crt_mode,job.field);
+    return picture_.first!=0;
+}
+
+// On the thread: a predicted frame's pictures (the top). The first in-between picture is drawn as a frame that came is
+// (drawEvents: its lists blended against the frame before's); then with own_pictures the frame's own picture, replayed as
+// it is, its scanout held; then the other in-between pictures while the GPU has room for them before their times, as
+// drawOthers places them. Each in-between picture is handed over for its time
+// (EarlyListTiming), left out by the presenter when it comes out more than half a step late; the own picture a step after
+// the last of them, never left out.
+bool InBetweenFrames::drawPredicted(Frame finished,const Job& job) {
+    using Clock=std::chrono::steady_clock;
+    const auto span=[](double seconds){return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(seconds));};
+    const unsigned count=job.count;
+    const auto step=span(frame_seconds/double(count+1));
+    const auto at=[&](unsigned k){std::lock_guard<std::mutex> hold(timing_lock_);return early_timing_.pictureAt(job.anchor,count,k);};
+    bool own=false;Clock::time_point own_ready{};
+    const auto drawOwnHere=[&] {
+        if(!own_pictures.load() || own)return;
+        const auto from=Clock::now();
+        if(!drawOwn(finished,job))return;
+        mirror_.markGpuPoint();
+        mirror_.holdPicture(ownSlot(job.id));
+        own=true;own_ready=Clock::now();
+        const double took=std::chrono::duration<double>(own_ready-from).count();
+        other_seconds_=other_seconds_==0?took:0.8*other_seconds_+0.2*took;
+    };
+    bool paired=false;
+    if(count && previous_.fight) {
+        const auto begin=Clock::now();
+        const double begin_processor=threadProcessorSeconds();
+        std::vector<const Event*> events;
+        for(std::size_t n=0;n<finished.used;++n)events.push_back(&finished.events[n]);
+        drawEvents(events,true,finished.start.get(),finished.slot,count);
+        paired=stream_.paired && !stream_.older.empty() && stream_.next==stream_.older.size();
+        if(paired) {picture_=mirror_.vsync(job.privileged,job.crt_mode,job.field);paired=picture_.first!=0;}
+        if(paired) {
+            const auto ready=Clock::now();
+            {std::lock_guard<std::mutex> hold(timing_lock_);early_timing_.firstReady(job.anchor,ready);}
+            first_picture_=picture_;markReady(job.id);mirror_.markGpuPoint();
+            ++drawn;due+=count;
+            const double took=std::chrono::duration<double>(ready-begin).count();
+            drawing_seconds+=took;slowest_seconds=std::max(slowest_seconds,took);
+            split.take+=stream_.split.take;split.blend+=stream_.split.blend;split.run+=stream_.split.run;split.finish+=stream_.split.finish;
+            split.processor+=threadProcessorSeconds()-begin_processor;
+            if(other_seconds_==0)other_seconds_=took;
+            if(on_predicted_picture && on_predicted_picture(job.id,at(1),step/2,false,job.tag,-1))++shown;
+            drawOwnHere();
+            const auto idle=[this]{return mirror_.gpuPassedPointBefore() && primary_.gpuPassedPoint();};
+            unsigned drawn_here=0;
+            for(unsigned k=2;k<=count;++k) {
+                // Drawn by its time, give or take half a step.
+                const auto latest=at(k)+step/2-span(other_seconds_);
+                bool gpu_idle=idle();
+                while(!gpu_idle && Clock::now()<latest) {std::this_thread::sleep_for(std::chrono::microseconds(500));gpu_idle=idle();}
+                if(!gpu_idle || Clock::now()>latest) {++others_left_out;if(!gpu_idle) {++others_gpu_busy;others_main_busy+=!primary_.gpuPassedPoint();}break;}
+                const auto from=Clock::now();
+                if(!drawAt(finished,job,float(double(k)/double(count+1))))break;
+                mirror_.markGpuPoint();
+                const double other=std::chrono::duration<double>(Clock::now()-from).count();
+                other_seconds_=0.8*other_seconds_+0.2*other;
+                ++others_drawn;++drawn;++drawn_here;drawing_seconds+=other;slowest_seconds=std::max(slowest_seconds,other);
+                if(on_predicted_picture && on_predicted_picture(job.id,at(k),step/2,false,job.tag,-1))++shown;
+            }
+            ++others_per_frame[std::min<std::size_t>(drawn_here,others_per_frame.size()-1)];
+        } else ++unpaired;
+    }
+    drawOwnHere();
+    if(own) {
+        // It is ready by its time when the frame's first picture is: with it, the first picture's time covers both.
+        {std::lock_guard<std::mutex> hold(timing_lock_);early_timing_.firstReady(job.anchor,own_ready-step*int(count));}
+        if(!paired) {markReady(job.id);first_picture_=picture_;}
+        if(on_predicted_picture)on_predicted_picture(job.id,at(count+1),Clock::duration::max(),true,job.tag,int(ownSlot(job.id)));
+    }
+    {std::lock_guard<std::mutex> hold(lock_);free_.push_back(std::move(previous_));}
+    previous_=std::move(finished);
+    previous_.start.reset();
+    return paired || own;
 }
 
 // On the thread, after the first in-between picture of a job: the others, as many as the GPU has room for, each drawn from

@@ -37,6 +37,14 @@ int main() {
     tag(ram,0x500,5,0,0x540);tag(ram,0x540,5,0,0x560);tag(ram,0x560,7,0,0);
     check(throws([&]{walkDmaSourceChain(ram,0x300,"TEST");}),"third call level rejected");
     tag(ram,0x600,6,1,0);check(walkDmaSourceChain(ram,0x600,"TEST").next_tadr==0x620,"RET without a caller ends");
+    // A list still being built: the tag at `end_at` ends it as the END the game writes there would (no data, two VIF NOPs),
+    // whatever it holds now.
+    tag(ram,0x700,1,1,0);tag(ram,0x720,3,2,0x800);tag(ram,0x730,1,3,0);
+    const std::uint64_t stale=0x1234567800000055ull;std::memcpy(ram.data()+0x738,&stale,8);
+    const auto building=walkDmaSourceChain(ram,0x700,"TEST",0x730);
+    std::uint64_t codes;std::memcpy(&codes,building.segments[2].tag_words,8);
+    check(building.segments.size()==3 && building.segments[2].tag==0x730 && building.segments[2].data.empty() && codes==0
+        && building.next_tadr==0x740,"a list ended at a tag still being written");
     check(throws([&]{walkDmaSourceChain(ram,0x108,"TEST");}),"unaligned TADR rejected");
     tag(ram,0x300,3,4,0xFF0);check(throws([&]{walkDmaSourceChain(ram,0x300,"TEST");}),"data outside RAM rejected");
     std::cout<<"DMA chain tests passed\n";

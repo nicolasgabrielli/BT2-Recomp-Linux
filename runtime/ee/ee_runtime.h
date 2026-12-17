@@ -36,6 +36,7 @@
 #include "services/sound_sampler.h"
 #include "stopped_dma_channels.h"
 #include "vu/vif1.h"
+#include "ee/vif1_list.h"
 #include <memory>
 struct EeExecutionOwner;
 
@@ -558,6 +559,9 @@ public:
     // Each VIF1 transfer's words before it runs, taken whole (60 fps recording): the hook may swap the vector for
     // a spare buffer and returns where the same words now lie; the transfer runs from there.
     std::function<std::span<const std::uint32_t>(std::vector<std::uint32_t>&,const std::vector<std::pair<std::size_t,std::size_t>>&)> take_vif1_transfer;
+    // Each display list sent from a DMA chain (frameVif1Start), before it runs and before take_vif1_transfer: the chain
+    // and the list read from it (ee/display_list_prediction.h checks its predictions here). Never changes guest state.
+    std::function<void(const DmaChain&,const Vif1List&)> on_vif1_list;
     bool vif1_running=false; // While a VIF1 transfer runs: what reaches the GS sink is VU1's and VIF1's output.
     std::function<void()> on_field_end; // At each VBLANK, before anything of the next field runs (state hash); never changes guest state.
     std::function<PadInput()> on_pad_input; // Live controller input, asked once per field; unset for scripted runs.
@@ -968,7 +972,7 @@ private:
     std::unordered_map<std::uint32_t, std::uint32_t> kernel_patch_words_;
     std::uint32_t kernel_patch_start_ = 0, kernel_patch_end_ = 0;
     std::vector<std::uint32_t> call_returns_;
-    std::vector<std::uint32_t> vif1_list_words_;std::vector<std::pair<std::size_t,std::uint32_t>> vif1_list_tags_; // frameVif1Start's working buffers.
+    Vif1List vif1_list_; // frameVif1Start's working buffers.
     unsigned checkpoints_ = 0, checkpoint_flips_ = 0, checkpoint_fields_ = 0, dispatch_depth_ = 0;
     unsigned flipless_fields_ = 0, flipless_flips_ = 0; // Fields delivered since the last display flip.
     unsigned field_flips_ = 0, field_writes_ = 0;       // Flip and display-write counts at the last VBLANK.

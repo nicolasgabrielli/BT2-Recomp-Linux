@@ -15,8 +15,11 @@ v0.3 is installed: unpack `BT2-Recomp-v0.3.2-linux-x64.tar.gz` and run `./instal
 - **Battle frame rate: 30, 60, 120 or 240.** Fights still run at 30 frames a second, as on the PS2; 60, 120 and 240
   draw pictures between them, so motion is smoother while the fight itself is unchanged. 120 and 240 need a display
   that fast and a strong PC: a picture that is not ready in time is left out, and the game never slows down for them.
-  The frame rate limit caps them (a 144 limit gives 120). The pictures between frames need the next frame, so a button
-  shows about 27 ms later than at 30 with Low input lag; for the quickest response keep 30.
+  The frame rate limit caps them (a 144 limit gives 120). With Low input lag the pictures between frames are drawn
+  from the game's commands as soon as it has built them, about 25 ms before it sends them: at 8x and 120 the first
+  picture of each fight frame comes about 40 ms sooner than without, and its own picture 35 to 45 ms sooner. "Lowest
+  input lag" (Video) shows each fight frame's own picture early too (about 60 ms sooner), for fewer pictures a second
+  at 8x.
 - **Aspect ratio "Screen":** exactly your screen's shape, ultrawide included (3440 x 1440, 2560 x 1080 and others),
   besides 4:3, 16:9, 16:10, 21:9 and 32:9.
 - **HUD in proportion** (on): at a wider shape the fight's gauges, portraits, timer, radar, combo counter, damage and

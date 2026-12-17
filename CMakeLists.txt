@@ -117,6 +117,7 @@ set(BT2_EE_RUNTIME_SOURCES
     runtime/services/cri_service.cpp
     runtime/ee/retained_ee_stack.cpp
     runtime/ee/dma_chain.cpp
+    runtime/ee/vif1_list.cpp
     runtime/ee/ps2_runtime_services.cpp
     runtime/ee/ps2_runtime_syscalls.cpp
     runtime/ee/vu0_macro.cpp)
@@ -335,6 +336,12 @@ add_test(NAME menu-layout COMMAND bt2-menu-layout-tests)
 add_executable(bt2-dma-chain-tests runtime/tests/dma_chain_tests.cpp runtime/ee/dma_chain.cpp)
 bt2_target_defaults(bt2-dma-chain-tests)
 add_test(NAME dma-chain COMMAND bt2-dma-chain-tests)
+add_executable(bt2-display-list-prediction-tests runtime/tests/display_list_prediction_tests.cpp)
+bt2_target_defaults(bt2-display-list-prediction-tests)
+add_test(NAME display-list-prediction COMMAND bt2-display-list-prediction-tests)
+add_executable(bt2-early-list-timing-tests runtime/tests/early_list_timing_tests.cpp)
+bt2_target_defaults(bt2-early-list-timing-tests)
+add_test(NAME early-list-timing COMMAND bt2-early-list-timing-tests)
 add_executable(bt2-vu1-tests runtime/tests/vu1_tests.cpp runtime/vu/vu1.cpp runtime/vu/vu1_handwritten_registry.cpp runtime/vu/vu1_skinned_vertex_programs.cpp runtime/vu/vu1_triangle_strip_program.cpp runtime/vu/vu1_triangle_clipper.cpp runtime/vu/vif1.cpp runtime/vu/vu1_native_none.cpp)
 bt2_target_defaults(bt2-vu1-tests)
 # Its main keeps many Vu1 objects (each over 100 KB with the decoded-pair table) as locals.

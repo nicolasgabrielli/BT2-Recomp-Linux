@@ -72,6 +72,18 @@ public:
         if(covered_)showOnGpu(&cover_,cover_.width,cover_.height);else showOnGpu(nullptr,width,height);
         pump();
     }
+    // The renderer's pictures (width x height) shown from other threads: their window, placement and status line as
+    // presentRenderer would give them, without presenting one (WindowPresenter::setLayout).
+    void refreshLayout(unsigned width,unsigned height) {
+        if(closed_ || !presenter_ || !window_)return;
+        const auto [client_width,client_height]=clientSize();
+        if((SDL_GetWindowFlags(window_)&SDL_WINDOW_MINIMIZED) || !width || !height)return;
+        const auto at=placement(int(client_width),int(client_height),width,height);
+        if(status_!=status_drawn_) {status_drawn_=status_;status_image_=drawStatus(status_);}
+        presenter_->setLayout(window_,at,client_width,client_height,at.width%int(width) || at.height%int(height),status_image_,
+            {at.x+6,at.y+4,int(status_image_.width),int(status_image_.height)});
+        pump();
+    }
     // Fast forward or fast loading (WindowPresenter::freeRun).
     void setFreeRun(bool free_run) {if(presenter_)presenter_->freeRun(free_run);}
     void setPresenter(WindowPresenter* presenter) {

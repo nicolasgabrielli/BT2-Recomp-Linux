@@ -123,7 +123,7 @@ void GpuWindowPresenter::show(void* window,const DisplayFrame* frame,Rect at,uns
         layout_.emplace();layout_->window=window;layout_->at=at;layout_->client_width=client_width;layout_->client_height=client_height;layout_->smooth=smooth;
         layout_->status=status;layout_->status_at=status_at; // The status line (frame rate, fast forward) on every picture.
         layout_->panel=panel_;request.panel=panel_;
-        request.main=true;
+        request.main=true;request.tag=next_tag_;next_tag_=0;
         if(next_at_) {request.present_at=*next_at_;next_at_.reset();}
         request.due=std::max(std::chrono::steady_clock::now(),request.present_at);request.free_run=free_run_;
         request.queued_us=std::chrono::duration_cast<std::chrono::microseconds>(request.due.time_since_epoch()).count();
@@ -132,12 +132,12 @@ void GpuWindowPresenter::show(void* window,const DisplayFrame* frame,Rect at,uns
     changed_.notify_all();
 }
 
-bool GpuWindowPresenter::showPicture(Vulkan::ImageHandle picture,std::chrono::steady_clock::duration after,std::chrono::steady_clock::duration late) {
+bool GpuWindowPresenter::showPicture(Vulkan::ImageHandle picture,std::chrono::steady_clock::duration after,std::chrono::steady_clock::duration late,std::uint64_t tag) {
     {
         std::lock_guard guard(lock_);
         if(!layout_ || failure_)return false;
         Request request=*layout_;
-        request.picture=std::move(picture);request.after_last=after;request.late=late;request.main=false;
+        request.picture=std::move(picture);request.after_last=after;request.late=late;request.main=false;request.tag=tag;
         request.due=std::chrono::steady_clock::now();
         request.queued_us=std::chrono::duration_cast<std::chrono::microseconds>(request.due.time_since_epoch()).count();
         // Up to seven in-between pictures of a frame may wait for their times (240 a second).
@@ -145,6 +145,26 @@ bool GpuWindowPresenter::showPicture(Vulkan::ImageHandle picture,std::chrono::st
     }
     changed_.notify_all();
     return true;
+}
+
+bool GpuWindowPresenter::showPictureAt(Vulkan::ImageHandle picture,std::chrono::steady_clock::time_point at,std::chrono::steady_clock::duration late,bool main,std::uint64_t tag) {
+    {
+        std::lock_guard guard(lock_);
+        if(!layout_ || failure_)return false;
+        Request request=*layout_;
+        request.picture=std::move(picture);request.at_time=at;request.late=main?std::chrono::steady_clock::duration::max():late;request.main=main;request.tag=tag;
+        request.due=std::chrono::steady_clock::now();
+        request.queued_us=std::chrono::duration_cast<std::chrono::microseconds>(request.due.time_since_epoch()).count();
+        if(pending_.size()==8) {if(!pending_.back().main)++replaced_in_between_;pending_.back()=std::move(request);}else pending_.push_back(std::move(request));
+    }
+    changed_.notify_all();
+    return true;
+}
+
+void GpuWindowPresenter::setLayout(void* window,Rect at,unsigned client_width,unsigned client_height,bool smooth,const DisplayFrame& status,Rect status_at) {
+    std::lock_guard guard(lock_);
+    layout_.emplace();layout_->window=window;layout_->at=at;layout_->client_width=client_width;layout_->client_height=client_height;layout_->smooth=smooth;
+    layout_->status=status;layout_->status_at=status_at;layout_->panel=panel_;
 }
 
 bool GpuWindowPresenter::showAgain(const DisplayFrame& status) {
@@ -184,6 +204,8 @@ void GpuWindowPresenter::run() {
             // An in-between picture that would go out later than its time allows is left out before anything is drawn.
             if(request.after_last && request.late!=std::chrono::steady_clock::duration::max()
                && std::chrono::steady_clock::now()>last_main_present_+*request.after_last+request.late) {++dropped_late_;continue;}
+            if(request.at_time && request.late!=std::chrono::steady_clock::duration::max()
+               && std::chrono::steady_clock::now()>*request.at_time+request.late) {++dropped_late_;continue;}
             bool presenting=false;Vulkan::Fence copied;
             const auto started=std::max(std::chrono::steady_clock::now(),request.due);
             std::chrono::steady_clock::time_point entered{},submitted{};
@@ -196,9 +218,10 @@ void GpuWindowPresenter::run() {
             // otherwise count its wait, and hold the pictures after it longer, and they would keep waiting.
             if(copied)copied->wait();
             const auto done=std::chrono::steady_clock::now();
+            if(request.main && request.at_time) {std::lock_guard guard(lock_);scheduled_done_tag_=request.tag;scheduled_done_=done;}
             // A free run's pictures (fast loading saturates the GPU: about 60 ms each) would hold the paced ones after
             // it for 120 pictures; they are presented when done.
-            const auto at=request.after_last?last_main_present_+*request.after_last:request.free_run?done:request.due+usualCompletion(done-started);
+            const auto at=request.at_time?*request.at_time:request.after_last?last_main_present_+*request.after_last:request.free_run?done:request.due+usualCompletion(done-started);
             {
                 // A wait's wake-up on Windows is late by up to the system's timer tick (about 0.9 ms measured, the
                 // in-between picture then 17.6 instead of 16.7 ms after the flip's): the last millisecond is waited
@@ -218,9 +241,10 @@ void GpuWindowPresenter::run() {
             // BT2_PRESENT_TIMES=<file>: each present (steady clock, microseconds) and whether it was a picture of the game's
             // own (1) or an in-between one (0), on any system (the latency log's presents need DXGI's statistics).
             static std::ofstream present_times=[] {const char* p=std::getenv("BT2_PRESENT_TIMES");return p?std::ofstream(p):std::ofstream();}();
-            // Also: when the presenter took it, when its copy was done, when it was due, and how many waited behind it.
+            // Also: when the presenter took it, when its copy was done, when it was due, how many waited behind it, when its
+            // present began and was submitted, and its tag (the display list it shows, by the field that sent it; 0: none).
             const auto us=[](std::chrono::steady_clock::time_point t){return std::chrono::duration_cast<std::chrono::microseconds>(t.time_since_epoch()).count();};
-            if(present_times.is_open())present_times<<us(last_present_)<<' '<<(request.main?1:0)<<' '<<us(taken)<<' '<<us(done)<<' '<<us(at)<<' '<<waiting<<' '<<us(entered)<<' '<<us(submitted)<<'\n';
+            if(present_times.is_open())present_times<<us(last_present_)<<' '<<(request.main?1:0)<<' '<<us(taken)<<' '<<us(done)<<' '<<us(at)<<' '<<waiting<<' '<<us(entered)<<' '<<us(submitted)<<' '<<request.tag<<'\n';
             if(!state_->wsi->end_frame())throw std::runtime_error("GPU presenter: presenting failed");
             logPresent(request.queued_us,done);
             std::lock_guard guard(lock_);last_shown_=std::move(request);

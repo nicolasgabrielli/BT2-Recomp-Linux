@@ -4,6 +4,8 @@
 #pragma once
 #include "host/display_frame.h"
 #include <chrono>
+#include <cstdint>
+#include <optional>
 
 class WindowPresenter {
 public:
@@ -35,4 +37,11 @@ public:
     // The last picture presented again with another status line (the game stands still and the line says why).
     // False when there is none or a newer picture is on its way.
     virtual bool showAgain(const DisplayFrame& /*status*/) {return false;}
+    // The window, placement and status line for pictures handed over from other threads, without presenting one.
+    virtual void setLayout(void* /*window*/,Rect /*at*/,unsigned /*client_width*/,unsigned /*client_height*/,bool /*smooth*/,
+                           const DisplayFrame& /*status*/,Rect /*status_at*/) {}
+    // A tag for the next picture shown (show), for the presenter's timing log.
+    virtual void tagNext(std::uint64_t /*tag*/) {}
+    // When the last main picture handed over for a time (showPictureAt) with tag `tag` was done on the GPU, once it was.
+    virtual std::optional<std::chrono::steady_clock::time_point> scheduledMainDone(std::uint64_t /*tag*/) {return std::nullopt;}
 };

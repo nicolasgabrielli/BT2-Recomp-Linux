@@ -68,6 +68,8 @@ identity.
   and the bit pointer), `ipu_vlc.*` (variable-length codes), `ipu_block.*` (macroblock decoding), `ipu_csc.*` (colour
   conversion).
 - `dma_chain.*`: walks the game's DMA source chains.
+- `vif1_list.*`: a VIF1 display list as the channel sends it from a chain (its words, tags and HUD blocks).
+- `display_list_prediction.h`: the rule that reads a fight frame's display list a frame before the game sends it.
 - `vu0_macro.cpp`: VU0 used from the main processor (VU0 data memory instructions, status flags, VPU_STAT).
 - `stopped_dma_channels.h`: DMA channels the port does not model. Their registers are kept, but starting one is
   refused unless something models it, as scratchpad DMA is.
@@ -178,6 +180,7 @@ services answer the game's requests directly ([native services plan](../plans/io
 
 - `frame_pacer.h`: holds the game at the PS2's speed.
 - `early_picture.h`: "Low input lag", which shows each picture as soon as it is drawn.
+- `early_list_timing.h`: when the pictures drawn from fight frames' display lists read a frame early go out.
 - `loading_skip.*`: "Fast loading", which runs silent loading waits at full speed.
 - `power_throttling.h`, `thread_priority.h`: keep the system from slowing the game's threads (on Linux the optional
   threads run at a lower priority; there is no power throttling to turn off).

@@ -57,7 +57,10 @@ public:
     // game's own was presented, left out when more than `late` behind that (GpuWindowPresenter::showPicture; the
     // window's layout as last shown). False without a window.
     bool presentPictureOf(const GpuGsBackend& source,std::chrono::steady_clock::duration after,
-                          std::chrono::steady_clock::duration late=std::chrono::steady_clock::duration::max());
+                          std::chrono::steady_clock::duration late=std::chrono::steady_clock::duration::max(),std::uint64_t tag=0);
+    // From `source`'s own thread: its last picture, or the one it holds in `held` (holdPicture), presented at `at`
+    // (GpuWindowPresenter::showPictureAt). False without a window.
+    bool presentPictureAt(const GpuGsBackend& source,std::chrono::steady_clock::time_point at,std::chrono::steady_clock::duration late,bool main,std::uint64_t tag,int held=-1);
     unsigned picturesDroppedLate() const; // The window's in-between pictures left out as late.
     std::chrono::steady_clock::time_point lastMainPresent() const; // The window's last main picture (GpuWindowPresenter::lastMainPresent).
     double videoMemoryUse() const; // The share of the video memory's budget in use (the largest device-local heap; 0 when unknown).
@@ -125,7 +128,7 @@ public:
     // Scans out the displayed circuits for one field and keeps the image: its size, {0, 0} when nothing
     // is displayed. readback() copies the kept image to the processor; the window presenter shows it.
     std::pair<unsigned,unsigned> vsync(unsigned field);
-    DisplayFrame readback();
+    DisplayFrame readback(int held=-1); // `held`: the picture held in that slot (holdPicture) instead of the last.
     // Shows pictures in a window on this device (host/window_presenter.h), on a thread of its own that runs
     // each of its frames through `around_frame` (gpu_window_presenter.h); made at the first call.
     WindowPresenter& windowPresenter(std::function<void(const std::function<void()>&)> around_frame);

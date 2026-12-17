@@ -18,4 +18,7 @@ struct DmaChain {
 
 // Walks the chain synchronously. CNT, NEXT, REF, REFS, REFE, END, CALL and RET (two return levels, as
 // the channel's address stack) are supported; tag IRQs throw (not reached). The channel name prefixes every error.
-DmaChain walkDmaSourceChain(std::span<const std::uint8_t> ram,std::uint32_t tadr,const char* channel);
+// `end_at`: the tag at that address ends the chain as the END tag the game writes there just before sending a list it is
+// still building (ee/display_list_prediction.h): no data, and its upper 64 bits zero (two VIF NOPs), whatever the
+// memory holds now.
+DmaChain walkDmaSourceChain(std::span<const std::uint8_t> ram,std::uint32_t tadr,const char* channel,std::uint32_t end_at=~0u);

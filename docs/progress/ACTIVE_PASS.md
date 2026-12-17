@@ -1,8 +1,21 @@
 # Resume handoff
 
-Updated: 2026-12-16. Finished work: [December history](2026-12.md).
+Updated: 2026-12-17. Finished work: [December history](2026-12.md).
 
 ## State
+
+Open (2026-12-17, the user: "work until it has a very low latency"): responsiveness step 7 built. Fight frames' display
+lists read at the end of the field that sent the list before (`ee/display_list_prediction.h`, `ee/vif1_list.*`), drawn by
+the second renderer (`InBetweenFrames::predict`), every picture handed over for its time (`host/early_list_timing.h`,
+`GpuWindowPresenter::showPictureAt`), checked at the kick; the own picture the main renderer's (scanned with the flip's
+registers) or, with the new setting "Lowest input lag", the second renderer's. Measured at 8x and 120 (list sent to its
+first picture, to its own; `tools/perf/list_latency.py`): 40.3 / 65.2 ms before, -5.7 to 5.7 / 18.8 to 30.4 by default
+(107 to 113 a second), -13.6 / 4.7 with Lowest input lag (87.5 a second). The own pictures equal the main renderer's of
+their flip and the check mode's, byte for byte, in both ways. Tried and left: the main renderer taking the second
+renderer's GS memory instead of drawing (GPU page faults after its passes were left out). Not yet in the installed
+package; not yet seen by the user in play. Next for lower latency: step 8 (run-ahead, a plan of its own); the default's
+own picture could come sooner if the main renderer's work at the list's field end did not share the GPU with the next
+predicted frame.
 
 Open (2026-12-16, late night, the user: "Adelante" on the further cuts): `parallel_gs_less_memory.patch` (the host's copy
 of GS memory at 4 MB, scratch buffers of 8 MiB, `GSRenderer::grow_vram`), the main renderer's GS memory for the starting
@@ -241,7 +254,9 @@ The pass was ended by the user while a session for fight frames 900 and 1500 (`g
 - **From the pass after the online match (2026-11-12):** their look at the under-water picture on Namek (`work/frames/underwater/cmp-fix.png`, before and after) and whether characters under water now look HD; fighters' sharpness online; leaving an online battle (the other side's game should end within seconds, the launcher saying why); for "press O to recover": which fighters, attack and side when it was missing.
 - **Open reports, documented only:** the destroyed Namek still flickers at 60 fps after the lava fix: what, when, with 60 fps only? ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Still present for the user"); Frieza over the ocean with HD: a doubled outline, broken lines, blocky water, the user suspects the HD streaming ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md), picture in `work/frames/hd-textures/`); characters under water not in HD (same plan); a texture glitch in the first HD fight.
 - **In play, with the release package:** online on two PCs (lock-on from "FIGHT!", the connect screen, pausing; guide `docs/guides/release/ONLINE_SETUP.md`); Low input lag (60 fps fights or quicker 30 fps ones); on the RX 9070 XT the HD faces and the fade; Variable refresh rate, beam struggles by buttons, the second controller; distant fighters' sharpness (a PCSX2 picture of the expected look).
-- **Their decisions:** responsiveness step 7; a matchmaking server, rollback, publishing.
+- **Their decisions:** responsiveness step 8 (run-ahead); a matchmaking server, rollback, publishing.
+- **Lists read early (2026-12-17):** how fights at 120 feel with it; whether to try "Lowest input lag" (Video) and whether its
+  88 pictures a second at 8x are worth its 5 ms.
 
 ## How the user runs things
 

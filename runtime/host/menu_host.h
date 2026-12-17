@@ -280,7 +280,7 @@ inline MenuScreen video(MenuHost& host,Settings& s,std::function<void()> changed
         unsigned at=0;while(at<count && battle_frame_rates[at]!=s.battle_fps)++at;
         s.battle_fps=battle_frame_rates[(at%count+count+(direction>0?1u:count-1u))%count];changed();
     };
-    battle.note="Fights run at 30 frames a second, as on the PS2; 60, 120 and 240 draw pictures between them, the fight itself unchanged. 120 and 240 need a display that fast and a strong PC: pictures not ready in time are left out. At most the frame rate limit. Above 30 the picture comes about 27 ms later after a button (the pictures between need the next frame); 30 with Low input lag is the quickest. Applies at once.";
+    battle.note="Fights run at 30 frames a second, as on the PS2; 60, 120 and 240 draw pictures between them, the fight itself unchanged. 120 and 240 need a display that fast and a strong PC: pictures not ready in time are left out. At most the frame rate limit. The pictures between need the next frame: with Low input lag it is read as soon as the game has built it, about 25 ms before the game sends it. Applies at once.";
     screen.entries.push_back(battle);
     screen.entries.push_back(toggle("Lighter in-between pictures",s.lighter_in_between,changed,
         "With 8x and a battle frame rate above 60: the pictures between the fight's frames drawn at 4x, the frames themselves "
@@ -305,7 +305,9 @@ inline MenuScreen video(MenuHost& host,Settings& s,std::function<void()> changed
     screen.entries.push_back(cycle("Upscaling",s.upscaling,std::size(upscaling_labels),[](unsigned n){return std::string(upscaling_labels[n]);},changed,
         "How the picture is fitted to a screen of another size. Sharp: a Lanczos filter. FSR 1: AMD FidelityFX Super Resolution, edges rebuilt and sharpened where the picture is enlarged (4x on a 21:9 or 4K screen); made smaller, as Sharp. Applies at once."));
     screen.entries.push_back(toggle("Variable refresh rate",s.variable_refresh,changed,"For FreeSync, G-Sync or VRR displays: each picture shown the moment it is ready. Leave off on other displays (they would tear). Applies at once."));
-    screen.entries.push_back(toggle("Low input lag",s.low_input_lag,changed,"Each picture shown as soon as the game has drawn it, a frame sooner after a button. From the next start."));
+    screen.entries.push_back(toggle("Low input lag",s.low_input_lag,changed,"Each picture shown as soon as the game has drawn it, a frame sooner after a button; in fights above 30 fps drawn from the game's commands read a frame early. From the next start."));
+    screen.entries.push_back(toggle("Lowest input lag",s.lowest_input_lag,changed,"With Low input lag in fights above 30 fps: each fight frame's own picture drawn early too, about 25 ms sooner after a button, but the graphics card draws it twice (fewer pictures a second at 8x). Applies at once."));
+    screen.entries.back().available=[&s]{return s.low_input_lag;};
     const unsigned largest=std::min(host.window().largestScale(),Settings::max_window_scale);
     if(s.window_scale>largest)s.window_scale=largest;
     // Integer scaling and the window's size apply to a window; the whole screen is always filled.

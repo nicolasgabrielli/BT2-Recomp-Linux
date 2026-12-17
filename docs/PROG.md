@@ -71,6 +71,13 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-17: fights drawn from their display lists a frame early.** With Low input lag in fights above 30 fps, each
+  fight frame's display list is read as soon as the game has built it, about 25 ms before it sends it, and its pictures
+  between frames are drawn from it; each list is checked when the game sends it. At 8x and 120 (the scripted fight), the
+  first picture showing a frame comes 6 ms before to 6 ms after the game sends its list (40 ms after before) and the frame's
+  own picture 19 to 30 ms after (65 before), at 107 to 113 pictures a second (117 before). A new setting, "Lowest input
+  lag" (off by default), draws the frame's own picture early too: -14 and 5 ms, at 88 pictures a second at 8x. The pictures
+  equal the original renderer's, byte for byte ([responsiveness plan](plans/ee/RESPONSIVENESS_PLAN.md), step 7).
 - **2026-12-16 (late night): less video memory, part two.** The renderer's buffers in the computer's memory are made at the
   size they use, its scratch buffers a quarter as large, the window enlarges the picture without copying it first, and the
   game's GS memory matches the starting resolution, growing when it is raised while playing (8x chosen while playing now

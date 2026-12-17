@@ -41,7 +41,7 @@ The pad is read at a field's deadline and the flipped picture is handed over at 
 4. **Faster loading (the user's choice of default).** Automatic fast forward through loading stretches: fields where a disc or file request is pending or the game waits in a load idle point, its audio is silent and no input is held, run without waiting for their deadlines (the existing fast forward, which keeps the game's state per field). Saves the boot's 2 s and most of each load's silent part; the loading screens' animations pass faster.
 5. **Native code where it pays:** only where step 3's profiles show recompiled game code doing the work of a hitch (for example a decompression or a large copy as a native function).
 6. **Each picture shown when the game has drawn it ("Low input lag"; done 2026-11-11, below).** The game draws the next picture right after a flip and displays it at the following flip; it goes out when drawn instead, and the field's deadline is waited for at its end (the BT3 decompilation port's "Low input lag" moves its waits the same way).
-7. **A frame's lists drawn when the game has built them (next).** The game builds a frame's display lists in one game frame and kicks them to the GS after the next flip; the picture could be drawn from the finished lists a frame sooner (about 30 ms), as the in-between renderer already replays lists. First check that a list never changes between its last write and its kick.
+7. **A frame's lists drawn when the game has built them (done 2026-12-17, below).** The game builds a frame's display lists in one game frame and kicks them to the GS after the next flip; the picture could be drawn from the finished lists a frame sooner (about 30 ms), as the in-between renderer already replays lists. First check that a list never changes between its last write and its kick.
 8. **Run-ahead (a plan of its own when it starts).** Save states of the whole game (guest memory, every guest thread's stack, every native service) at a frame boundary, the next frame run with the current input and its picture shown, then the state put back: a game frame (33 ms) less per frame run ahead, the game's own start-up frames included. The BT3 recompilation's rollback (guest threads on stacks of its own, saved with the memory and the kernel records) and the BT3 decompilation port's write-tracked save (0.08 ms) show the way; online rollback would use the same saves.
 
 ## Results
@@ -107,6 +107,66 @@ So at the end of the field in which a fight frame was sent, the next frame's lis
 - **Checked at the kick:** the kicked words equal to the predicted ones; otherwise the pictures from that frame on come from the kick as now and the prediction rests until the pattern holds again. The game's state, its GS memory and the main renderer are untouched.
 - **Cost:** the second renderer draws a picture more a frame (about 6 to 11 ms of GPU time at 16x); without 60 fps it starts to draw at all.
 - **Open:** a wrong prediction would show a wrong picture for one frame before the check catches it (not seen in the runs above, where the prediction only failed with the pattern already broken).
+
+**Step 7, built (2026-12-17; the user: "work until it has a very low latency").** In fights with in-between pictures
+(60, 120, 240 fps) and Low input lag, each fight frame is drawn from its list read at the end of the field that sent the
+list before it.
+
+- **Reading** (`ee/display_list_prediction.h`, `ee/vif1_list.*`, `walkDmaSourceChain`'s `end_at`): the rule checks the
+  pattern on every list sent (two alternating starts, each list ending at the tag the write pointer named two field ends
+  before) and predicts only while it holds. Measured first with a temporary log over a whole fight (2,395 lists): the
+  chain, the HUD blocks and VIF1/VU1 at the kick equal the prediction at every list; the words equal it except the last
+  tag's upper 64 bits, which the game writes as two VIF NOPs with the END, so the prediction writes them so too. One GS
+  transfer comes between the prediction and the list, every frame: a 240-byte packet after the flip that alternates between
+  two contents with the buffers, predicted as the one two frames back. The list is read on average 25 ms before the game
+  sends it.
+- **Drawing** (`gs/gpu/in_between_frames.*`, `predict`): the predicted frame starts from the state the last flip kept (the
+  main renderer's GS memory, VIF1/VU1), and the second renderer draws its in-between pictures as for a frame that came.
+  Each picture is handed over for its time (`host/early_list_timing.h`): a frame's anchor is the deadline of the field in
+  which its list was read, its first picture goes out when 99% of the last 120 frames' were ready plus a millisecond, the
+  others a step apart. The flip that would show the frame presents nothing.
+- **The frame's own picture:** by default the main renderer's, scanned out at the end of the field that sends the list
+  with the display registers the flip before it had (the game writes the next ones right after its flip), handed over for
+  its time. With the new setting **"Lowest input lag"** (off by default; Video, under Low input lag; at once) the second
+  renderer draws it from the prediction too, right after the first in-between picture, at the cost of a picture more a
+  frame on the GPU.
+- **Checked when the game sends the list** (`matchesPrediction`, VIF1/VU1 compared): a frame that does not match ends the
+  predictions, its pictures not yet shown are left out, and the main renderer's pictures are shown again from its flip;
+  the predictions resume once the pattern holds again. Only the fight's first predicted frame failed in every run (the
+  intro's last list), 1 in 1,193.
+- **Event order, measured with a temporary trace:** in a fight frame's field the flip comes first and the list follows;
+  the main renderer shows a list at the flip after next (the in-between pictures' check: the frame started at a flip
+  equals the next flip's main picture).
+
+Measured fullscreen at 3,440 x 1,440, the scripted CPU fight (1,200 flips), 8x (32 samples), battles 120, frame limit 120,
+VSync off, FSR, glare off (the user's settings), the time from a list sent to its pictures by `tools/perf/list_latency.py`
+(`BT2_LATENCY_LOG`'s lists and `BT2_PRESENT_TIMES`' tags), the middle 900 lists:
+
+| | List sent to the first picture showing it (median) | to its own picture | Pictures a second |
+| --- | --- | --- | --- |
+| Before (`BT2_EARLY_LISTS=0`) | 40.3 ms | 65.2 ms | 116.8 |
+| Lists read early (the default with Low input lag) | -5.7 to 5.7 ms | 18.8 to 30.4 ms | 107 to 113 |
+| With "Lowest input lag" | -13.6 ms | 4.7 ms | 87.5 |
+
+A negative time is a picture out before the game sent the list it shows. The default's two runs differ by about 11 ms:
+the main renderer's own picture shares the GPU with the second renderer's next frame, which starts at the same field's
+end, and the learned times follow which comes first. The gaps between presents are evener than before (99th percentile
+13.7 to 15.2 ms against 19.0). "Lowest input lag" costs a picture more a frame at 8x (the governor settles at 90).
+
+Checked: the own pictures equal the main renderer's of the flip that shows them, byte for byte, at flips 600 to 602
+(`BT2_EARLY_LIST_SNAPSHOT` beside `BT2_GPU_GS_SNAPSHOT`), equal the in-between pictures' check mode (`BT2_SIXTY_FPS=check`)
+of the same frames, and differ from the flip before's; in both ways of drawing the own picture, and again after the
+predictions were stopped and resumed mid-fight (a setting changed at flips 800 and 860). Unit tests of the rule, the
+timing and the chain's end.
+
+Tried and left: the main renderer taking the second renderer's GS memory after it drew the own picture, instead of
+drawing the list (its render passes left out as a replay's are, then `takeState` the other way round), to give "Lowest
+input lag" without the extra picture: 101 pictures a second, but a GPU page fault (device lost) each time the main
+renderer scanned out again after such frames (a snapshot, or the predictions stopped), not found in paraLLEl-GS's path for
+render passes taken by the hook; without leaving out the passes there was no fault. Not kept.
+
+Left: the default's own picture comes from the main renderer, which draws the list only when the game sends it; and the
+game's own delay (the motion starts a frame after the press) is what step 8 would take out.
 
 ## Verification
 

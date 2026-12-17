@@ -53,7 +53,20 @@ public:
     // own (show) was presented; left out when it would go out more than `late` after that time. False before any
     // picture was shown (no layout yet).
     bool showPicture(Vulkan::ImageHandle picture,std::chrono::steady_clock::duration after,
-                     std::chrono::steady_clock::duration late=std::chrono::steady_clock::duration::max());
+                     std::chrono::steady_clock::duration late=std::chrono::steady_clock::duration::max(),std::uint64_t tag=0);
+    // From any thread: `picture` presented at `at` (a fight's pictures drawn from its display lists read a frame early,
+    // ee/display_list_prediction.h); `main` for a picture of the game's own frame, which in-between pictures are timed from
+    // and which is never left out; another is left out when it would go out more than `late` after `at`.
+    bool showPictureAt(Vulkan::ImageHandle picture,std::chrono::steady_clock::time_point at,std::chrono::steady_clock::duration late,bool main,std::uint64_t tag);
+    // The window, placement and status line for pictures shown from other threads, without presenting one (the game's
+    // thread while those threads show every picture of a fight).
+    void setLayout(void* window,Rect at,unsigned client_width,unsigned client_height,bool smooth,const DisplayFrame& status,Rect status_at) override;
+    // The next main picture's tag (tagNext), written with each present to BT2_PRESENT_TIMES: which display list it shows.
+    void tagNext(std::uint64_t tag) override {std::lock_guard guard(lock_);next_tag_=tag;}
+    std::optional<std::chrono::steady_clock::time_point> scheduledMainDone(std::uint64_t tag) override {
+        std::lock_guard guard(lock_);
+        return scheduled_done_tag_==tag && tag?std::optional<std::chrono::steady_clock::time_point>(scheduled_done_):std::nullopt;
+    }
     unsigned droppedLate() const {return dropped_late_;} // In-between pictures left out as late.
     // When the last main picture (not an in-between one) was presented; any thread (the in-between pictures place theirs
     // after it).
@@ -84,6 +97,8 @@ private:
         std::optional<std::chrono::steady_clock::duration> after_last; // Presented this long after the last main picture (showPicture).
         std::chrono::steady_clock::duration late=std::chrono::steady_clock::duration::max(); // showPicture's.
         bool main=false; // A picture of the game's own (show), which the in-between pictures are timed from.
+        std::optional<std::chrono::steady_clock::time_point> at_time; // Presented at this time (showPictureAt).
+        std::uint64_t tag=0; // Written to BT2_PRESENT_TIMES (tagNext, showPicture, showPictureAt).
     };
     // BT2_LATENCY_LOG=<path>: <path>.presents gets each present (its DXGI present count, when it was handed
     // over, when presented and when its copy was done on the GPU) and each present the display has shown
@@ -106,7 +121,8 @@ private:
     // Pictures handed over and not yet taken: at most two (a picture and the one scheduled a field after
     // it); a further one replaces the newer.
     std::deque<Request> pending_;bool stop_=false;std::exception_ptr failure_;
-    std::optional<std::chrono::steady_clock::time_point> next_at_;bool free_run_=false;
+    std::optional<std::chrono::steady_clock::time_point> next_at_;bool free_run_=false;std::uint64_t next_tag_=0;
+    std::uint64_t scheduled_done_tag_=0;std::chrono::steady_clock::time_point scheduled_done_{}; // scheduledMainDone.
     std::optional<Request> layout_; // The last picture's window, placement and status line (show), for showPicture.
     std::optional<Request> last_shown_; // The last picture presented, for showAgain.
     std::shared_ptr<const DisplayFrame> panel_; // setPanel's, for every picture from then on.

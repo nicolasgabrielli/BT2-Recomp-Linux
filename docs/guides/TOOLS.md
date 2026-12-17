@@ -651,8 +651,9 @@ the first.
 
 **`BT2_PRESENT_TIMES=<file>`** writes a line per picture the window presents: its time, whether it was the game's own
 picture (1) or an in-between one (0), when the presenter took it, when its copy was done on the GPU, when it was due,
-how many waited behind it, and when its present began and was submitted (microseconds of the steady clock). Unlike the
-latency log's presents it needs no DXGI statistics, so it works on Linux.
+how many waited behind it, when its present began and was submitted (microseconds of the steady clock), and its tag: the
+field that sent the display list it shows (0: none; see `BT2_LATENCY_LOG`). Unlike the latency log's presents it needs no
+DXGI statistics, so it works on Linux.
 
 At the end of the run, a line reports how many in-between pictures were drawn and shown, the fight frames whose draw
 lists did not line up, how long the game's thread waited for the worker, and the worker's time per picture by step
@@ -811,13 +812,25 @@ and the [performance findings](../reference/PERFORMANCE_FINDINGS.md) for what wa
 ### Input lag and showing pictures
 
 - **`BT2_LATENCY_LOG=<file>`** (with the window) writes each shown flip's time and when it was handed over. The
-  presenter adds `<file>.presents` with each present and the refresh Windows reported for it.
+  presenter adds `<file>.presents` with each present and the refresh Windows reported for it, and the probe
+  `<file>.lists` with each display list the game sends: the field that sent it and when (microseconds of the steady
+  clock). With `BT2_PRESENT_TIMES`, whose last column tags each present with the field that sent the list it shows,
+  **`python tools/perf/list_latency.py <latency log> <present times>`** prints the time from each list sent to the first
+  picture showing it and to its own picture, and the gaps between presents, in any of the ways below.
   **`python tools/perf/latency_report.py <file>`** prints the time from the game's flip to the display by stage, and
   the rhythm a variable-refresh display shows.
 - **`BT2_LOW_INPUT_LAG=1`** (the setting "Low input lag", on by default for players) shows the picture after a flip
   at the end of that flip's field, instead of at the next flip (`host/early_picture.h`, responsiveness plan step 6).
   The end of the run prints how many pictures went out early. It is not used in fast forward, online, with
   `BT2_PICTURE_AT_DEADLINE`, or in 60 fps fights.
+- **Display lists read a frame early** (responsiveness plan step 7; with `BT2_LOW_INPUT_LAG=1` in fights with in-between
+  pictures, `BT2_EARLY_LISTS=0` turns it off): each fight frame's list is read at the end of the field that sent the one
+  before (`ee/display_list_prediction.h`), its in-between pictures drawn from it and every picture handed over for its time
+  (`host/early_list_timing.h`), checked when the game sends the list. The end of the run prints how many frames matched
+  and how many did not. **`BT2_LOWEST_INPUT_LAG=1`** (the setting "Lowest input lag") draws each frame's own picture from
+  the prediction too, on the second renderer. **`BT2_EARLY_LIST_SNAPSHOT=<flip>:<path>[;...]`** writes the own picture a
+  matched frame went out with, by the flip that shows it, to compare with `BT2_GPU_GS_SNAPSHOT`'s of the same flip (they
+  must be equal).
 - **`BT2_PICTURE_AT_DEADLINE=1`** shows every picture at its field's deadline instead of ahead of it
   (`FramePacer::waitToShow`).
 - **`BT2_VARIABLE_REFRESH=1`** (the setting "Variable refresh rate") shows each picture at once, with tearing allowed,

@@ -52,7 +52,11 @@ public:
     void showHeld(const GpuGsMirror* source,int slot) {gpu_.showHeld(source?&source->gpu_:nullptr,slot);}
     // From `source`'s thread, without pausing this renderer: GpuGsBackend::presentPictureOf.
     bool presentPictureOf(const GpuGsMirror& source,std::chrono::steady_clock::duration after,
-                          std::chrono::steady_clock::duration late=std::chrono::steady_clock::duration::max()) {return gpu_.presentPictureOf(source.gpu_,after,late);}
+                          std::chrono::steady_clock::duration late=std::chrono::steady_clock::duration::max(),std::uint64_t tag=0) {return gpu_.presentPictureOf(source.gpu_,after,late,tag);}
+    // GpuGsBackend::presentPictureAt.
+    bool presentPictureAt(const GpuGsMirror& source,std::chrono::steady_clock::time_point at,std::chrono::steady_clock::duration late,bool main,std::uint64_t tag,int held=-1) {
+        return gpu_.presentPictureAt(source.gpu_,at,late,main,tag,held);
+    }
     unsigned picturesDroppedLate() const {return gpu_.picturesDroppedLate();}
     std::chrono::steady_clock::time_point lastMainPresent() const {return gpu_.lastMainPresent();}
     double videoMemoryUse() const {return gpu_.videoMemoryUse();}
@@ -84,7 +88,7 @@ public:
     // The same scanout kept on the GPU (its size; {0, 0} when nothing is displayed), for the window
     // presenter; readback() copies it to the processor.
     std::pair<unsigned,unsigned> vsync(const std::array<std::uint64_t,15>& privileged,unsigned crt_mode,unsigned field);
-    DisplayFrame readback() {const auto hold=use();gpu_.awaitFrameChange();DisplayFrame frame;whileFollowersPaused([&]{frame=gpu_.readback();});return frame;}
+    DisplayFrame readback(int held=-1) {const auto hold=use();gpu_.awaitFrameChange();DisplayFrame frame;whileFollowersPaused([&]{frame=gpu_.readback(held);});return frame;}
     // Its pictures are shown on a thread of its own (gpu_window_presenter.h), each while this renderer's GS
     // thread and the second renderers' stand still with their work submitted (not drained: the main GS thread
     // may be well into the next frame).

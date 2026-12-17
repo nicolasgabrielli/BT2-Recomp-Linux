@@ -27,7 +27,20 @@
 // room for (docs/plans/graphics/SMOOTH_EVERYWHERE_PLAN.md, the user's request of 2026-12-06: "it runs at the frame rate
 // it gets"): each when the GPU has finished the last, at the t when it can be shown (drawn in about the time the last
 // took), never closer than 1/(pictures+1) to the one before, and handed over (on_picture) as soon as it is drawn.
+// Display lists read a frame early (ee/display_list_prediction.h, docs/plans/ee/RESPONSIVENESS_PLAN.md step 7): while
+// the game's fight frames follow the pattern, each frame is drawn from its list read at the end of the field that sent the
+// list before it, about 25 ms before the game sends it, together with the GS input that came before the list two frames
+// back (it alternates with the two buffers). Such a frame starts from the state the last flip kept (its VIF1/VU1 and the
+// main renderer's GS memory: the GS receives nothing from the flip to the list's field), and this renderer draws its
+// in-between pictures, each handed over for its time (host/early_list_timing.h). With own_pictures (the setting "Lowest
+// input lag", with as many samples per pixel as the main renderer) it also draws the frame's own picture, right after the
+// first in-between picture, and hands it over a step after the last in-between one: about 25 ms sooner than the main
+// renderer's, for a picture more a frame on the GPU. Otherwise the frame's own picture is the main renderer's, scanned out
+// when the game has sent the list and handed over for its time by the caller (predictedOwnAt). When the game sends the
+// list it is checked against the prediction (matchesPrediction); the flips then only start the next recording.
 #pragma once
+#include "ee/hud_packets.h"
+#include "host/early_list_timing.h"
 #include "gs/cpu/gs_command_sink.h"
 #include "gs/gpu/gpu_gs_mirror.h"
 #include "gs/textures/gs_texture_names.h"
@@ -90,6 +103,38 @@ public:
     bool skippedLast() const {return skipped_last_;} // Whether the frame started last had its picture skipped.
     static constexpr unsigned rest_flips=90;
     unsigned rests=0; // Heavy stretches rested.
+    // A frame drawn from its display list read a frame early (see the top): the list as it will be sent, its HUD blocks,
+    // the field that will send it (a tag for the presenter's timing log), the display registers that will show it, and the
+    // deadline of the field in which it was read (its pictures' anchor, EarlyListTiming).
+    struct Predicted {
+        std::vector<std::uint32_t> words;hud_packets::Words hud;std::uint64_t tag=0;
+        std::array<std::uint64_t,15> privileged{};unsigned crt_mode=0,shown_flip=0;
+        std::chrono::steady_clock::time_point anchor{};
+    };
+    // The game's thread, at the end of the field that sent the last list (after its flip): the next frame drawn from
+    // `predicted` with the GS input that preceded the list two frames back, from the state the last flip kept. Sets
+    // `predicting`; returns false (nothing drawn) when no such GS input is known yet.
+    bool predict(Predicted predicted);
+    // The game's thread, as the game sends a list while predicting: whether the frame recorded so far with that list is
+    // the one predicted (its GS input before the list, the list's words and its HUD blocks).
+    bool matchesPrediction(std::span<const std::uint32_t> words,const hud_packets::Words& hud) const;
+    // While predicting, a flip (start) hands no frame to the thread: its frame was drawn from the prediction. Cleared by
+    // the caller when a frame did not match, so the next flip replays the frame as the game sent it.
+    bool predicting=false;
+    // Called on the thread for each in-between picture of a predicted frame, to hand it over for its time: the job, the
+    // time, how late the presenter may show it (else it is left out), and the frame's tag. Returns whether it was handed over.
+    // `held`: the renderer's held picture to show (GpuGsBackend::holdPicture), -1 for its last one.
+    std::function<bool(std::uint64_t job,std::chrono::steady_clock::time_point at,std::chrono::steady_clock::duration late,bool own,std::uint64_t tag,int held)> on_predicted_picture;
+    // Predicted frames' own pictures drawn here too (the top): set by the caller while this renderer has the main one's
+    // samples per pixel. Each is held (GpuGsBackend::holdPicture) in slot ownSlot(job) until handed over.
+    std::atomic<bool> own_pictures{false};
+    // Four: the flip that shows a frame comes two frames after it was drawn, and BT2_EARLY_LIST_SNAPSHOT reads it there.
+    static unsigned ownSlot(std::uint64_t job) {return unsigned(job%GpuGsBackend::held_slots);}
+    // Any thread: when predicted frame `job`'s own picture goes out (a step after its last in-between picture's time), and
+    // when it was ready (done on the GPU), which places later frames' pictures so that it is ready by its time too.
+    std::chrono::steady_clock::time_point predictedOwnAt(std::uint64_t job);
+    void predictedOwnReady(std::uint64_t job,std::chrono::steady_clock::time_point ready);
+    unsigned predicted_frames=0; // Frames drawn from predictions.
     // Whether the last frame started has its (first) in-between picture ready, without waiting; the others may still
     // be drawn.
     bool ready();
@@ -173,7 +218,8 @@ private:
     std::vector<Frame> free_; // Frames the thread is done with, to record into again (under lock_).
     bool previous_fight_=false; // The game's thread's copy of the last finished frame's `fight`.
     // The thread's job at a flip: the finished frame and how to scan it out.
-    struct Job {Frame frame;std::array<std::uint64_t,15> privileged{};unsigned crt_mode=0,field=0;std::uint64_t id=0;std::chrono::steady_clock::time_point at{};};
+    struct Job {Frame frame;std::array<std::uint64_t,15> privileged{};unsigned crt_mode=0,field=0;std::uint64_t id=0;std::chrono::steady_clock::time_point at{};
+               bool predicted=false;std::chrono::steady_clock::time_point anchor{};std::uint64_t tag=0;unsigned count=0;};
     struct Held {std::uint64_t job=~0ull;bool ready=false;std::pair<unsigned,unsigned> size{};};
     std::array<Held,GpuGsBackend::held_slots> held_; // By job % held_slots (under lock_).
     // Jobs in order (the thread takes the front one with its task); `started` and `finished` count them.
@@ -187,6 +233,15 @@ private:
     std::mutex lock_;std::condition_variable done_;
     void run(); // The task: finishes job_.
     bool draw(Frame finished,const Job& job);
+    bool drawPredicted(Frame finished,const Job& job); // A predicted frame's pictures (the top); whether any came out.
+    bool drawOwn(const Frame& frame,const Job& job);   // The frame replayed as it is and scanned out.
+    // The GS input before the list of the last two frames (the older first), each event's output; and the prediction last
+    // handed over, to check against what the game sends (the game's thread).
+    std::array<std::vector<std::vector<std::uint8_t>>,2> pre_list_;unsigned pre_lists_seen_=0;
+    std::vector<std::vector<std::uint8_t>> expected_pre_;std::vector<std::uint32_t> expected_words_;hud_packets::Words expected_hud_;
+    EarlyListTiming early_timing_;std::mutex timing_lock_; // Predicted frames' pictures (the thread's and the caller's).
+    struct JobTiming {std::uint64_t job=~0ull;std::chrono::steady_clock::time_point anchor{};unsigned count=0;};
+    std::array<JobTiming,16> job_timing_{}; // The predicted jobs' anchors and in-between pictures (written by predict).
     // The frame being drawn as it comes (the thread's): the VIF1/VU1 copy it runs on, the older frame's VIF1
     // events in order and how many were used, whether the lists paired so far, the time spent.
     // `count`: the in-between pictures of this frame (pictures as it started); `pairings`: each VIF1 list's pairing with
@@ -196,7 +251,8 @@ private:
     Stream stream_;
     std::vector<std::uint32_t> blended_; // The VIF1 list being run, blended (the thread's; its storage reused).
     void hand(); // The game's thread: the recorded events not yet handed go to the thread.
-    void drawEvents(const std::vector<const Event*>& events,bool first,const Vif1* start,unsigned slot); // The thread: blends and runs them.
+    // The thread: blends and runs them. `count`: the frame's in-between pictures (0: `pictures` as the frame starts).
+    void drawEvents(const std::vector<const Event*>& events,bool first,const Vif1* start,unsigned slot,unsigned count=0);
     // The thread, after the first picture: the others between the two frames, each handed over when drawn or left out.
     void drawOthers(const Frame& frame,const Job& job,double first_seconds);
     bool drawAt(const Frame& frame,const Job& job,float t); // The whole frame again at t; whether a picture came out.

@@ -128,34 +128,18 @@ void EeRuntime::frameVif1Start(std::uint32_t value) {
     // microprograms run to their end and their XGKICK packets (PATH1) reach the GS between the
     // DIRECT data (PATH2).
     const auto chain=walkDmaSourceChain(std::span<const std::uint8_t>(memory_.data(),ram_size),v.tadr,"VIF1");
-    // The list's words and the first word index and address of each tag; the buffers are kept between lists.
-    auto& words=vif1_list_words_;auto& tags=vif1_list_tags_;words.clear();tags.clear();
-    const auto append=[&](const std::uint8_t* bytes,std::size_t count) {
-        const auto* from=reinterpret_cast<const std::uint32_t*>(bytes);words.insert(words.end(),from,from+count);
-    };
-    for(const auto& c:chain.segments) {
-        tags.emplace_back(words.size(),c.tag);
-        append(c.tag_words,2);append(c.data.data(),c.data.size()/4);
-    }
+    // The list's words, the first word index and address of each tag, and the HUD's packets in it (ee/hud_packets.h) as
+    // ranges of its words: their DIRECT blocks go on the HUD's route, here and in the 60 fps renderer's replays of the
+    // list. The buffers are kept between lists.
+    readVif1List(chain,memory_.data(),vif1_list_);
+    auto& words=vif1_list_.words;const auto& tags=vif1_list_.tags;const auto& hud=vif1_list_.hud;
     auto blocked=[&](std::uint32_t code,std::uint32_t tag) {
         v.blocked_code=code;v.blocked_tag=tag;v.blocked_tadr=v.tadr;++v.unsupported;
         throw UnsupportedGuestMemory(0x10009000,4); // Checked boundary at the channel start.
     };
     const auto codes=vif1.codes,directs=vif1.directs;const auto direct_qwords=vif1.direct_qwords;
     const Vu1::Kick to_gs=[this](std::span<const std::uint8_t> data) {FrameProfile::Scope timed(frame_profile.gs),of_vu1(frame_profile.vu1_gs);gs_sink.transferFrom(GsCommandSink::Route::kick,data);};
-    // The HUD's packets in this list (ee/hud_packets.h), as ranges of its words: their DIRECT blocks go on the HUD's
-    // route, here and in the 60 fps renderer's replays of the list.
-    // A tag the HUD's code wrote that refers to data elsewhere (REF: packets built once, as the combo counter's) makes
-    // that data the HUD's too.
-    hud_packets::Words hud;
-    for(std::size_t n=0;n<chain.segments.size();++n) {
-        const auto& segment=chain.segments[n];
-        if(segment.data.empty())continue;
-        const std::uint32_t from=std::uint32_t(segment.data.data()-memory_.data()),to=from+std::uint32_t(segment.data.size());
-        const std::size_t first=tags[n].first+2;
-        if(!hud_packets::within(segment.tag&0x1FFFFFF,(segment.tag&0x1FFFFFF)+16).empty()) {hud.emplace_back(first,first+segment.data.size()/4);continue;}
-        for(const auto& [a,b]:hud_packets::within(from,to))hud.emplace_back(first+(a-from)/4,first+(b-from+3)/4);
-    }
+    if(on_vif1_list)on_vif1_list(chain,vif1_list_);
     if(on_vif1_transfer)on_vif1_transfer(words);
     const std::span<const std::uint32_t> list=take_vif1_transfer?take_vif1_transfer(words,hud):std::span<const std::uint32_t>(words);
     const Vu1::Kick direct_to_gs=[&](std::span<const std::uint8_t> data) {
