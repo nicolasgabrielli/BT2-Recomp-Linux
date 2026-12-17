@@ -246,7 +246,7 @@ signature valid; installed on the user's PC (the installed programs equal the pa
 try with smoother fights (the tag on `448b8e1`, 2026-12-06: in-between pictures following the GPU, cheaper ink passes,
 8x video memory in bounds), then on `1527ed8` (the stage kept super-sampled), then on `648e3bb` (2026-12-15: the stage's
 depth kept super-sampled, replays not drawn, FSR 1 in the window; the notices carry FSR's MIT text), then on `fcce422`
-(the effects shaded per sample), then on `2dda961` (FSR 1 the default upscaler), then on `fe1f01a` (8x as 32 samples, fights at 60), then on `b20ab50` (8x up to 120), then on `b3e8d1f` (8x holds 120 through most of a fight), then on `d7f742b` (the setting "Lighter in-between pictures"), then on `de5a9b4` (the memory growth fixed, 8x lighter at 150), then on `6c5f766` (less video memory), then on `f29993f` (less video memory, part two): 39 of 39 tests, the
+(the effects shaded per sample), then on `2dda961` (FSR 1 the default upscaler), then on `fe1f01a` (8x as 32 samples, fights at 60), then on `b20ab50` (8x up to 120), then on `b3e8d1f` (8x holds 120 through most of a fight), then on `d7f742b` (the setting "Lighter in-between pictures"), then on `de5a9b4` (the memory growth fixed, 8x lighter at 150), then on `6c5f766` (less video memory), then on `f29993f` (less video memory, part two), then on `70fcb9c` (fights drawn from their display lists a frame early, the setting "Lowest input lag"; 41 tests): 39 of 39 tests, the
 battle run `aeff76be1011da3b`, the signature valid; installed (the installed programs equal the package's). Release notes:
 [RELEASE_NOTES_v0.3.2-linux.md](../../guides/release/RELEASE_NOTES_v0.3.2-linux.md). Publishing: the user's word.
 

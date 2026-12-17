@@ -12,8 +12,9 @@ registers) or, with the new setting "Lowest input lag", the second renderer's. M
 first picture, to its own; `tools/perf/list_latency.py`): 40.3 / 65.2 ms before, -5.7 to 5.7 / 18.8 to 30.4 by default
 (107 to 113 a second), -13.6 / 4.7 with Lowest input lag (87.5 a second). The own pictures equal the main renderer's of
 their flip and the check mode's, byte for byte, in both ways. Tried and left: the main renderer taking the second
-renderer's GS memory instead of drawing (GPU page faults after its passes were left out). Not yet in the installed
-package; not yet seen by the user in play. Next for lower latency: step 8 (run-ahead, a plan of its own); the default's
+renderer's GS memory instead of drawing (GPU page faults after its passes were left out). The package built on `70fcb9c`
+(41 of 41 tests, battle run `aeff76be1011da3b`, the signature valid) and installed (not published); not yet seen by the
+user in play. Next for lower latency: step 8 (run-ahead, a plan of its own); the default's
 own picture could come sooner if the main renderer's work at the list's field end did not share the GPU with the next
 predicted frame.
 
