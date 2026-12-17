@@ -12,7 +12,8 @@ game's second renderer draws it as a frame one further, its own picture too. The
 Low input lag; `BT2_RUN_AHEAD=1`). Measured at 8x and 120: first picture -27.5 to -33.5 ms from the list's sending (-11
 with Lowest input lag), own -5.5 to -10.8 (1.4 to 6.4), 88 to 92 pictures a second; about 42% of a core. In step over the
 gate's path and a played fight; every list handed over equaled the game's unless the input changed; own pictures equal the
-main renderer's. Not yet seen by the user in play; the package not yet built with it. Left: the second renderer's pictures
+main renderer's. The package built on `72177c5` (42 of 42 tests, battle run `aeff76be1011da3b`, the signature valid) and
+installed (not published); not yet seen by the user in play. Left: the second renderer's pictures
 share the GPU with the main renderer's frame (in-between pictures vary 64 to 92 a second run to run).
 
 Open (2026-12-17, the user: "work until it has a very low latency"): responsiveness step 7 built. Fight frames' display
