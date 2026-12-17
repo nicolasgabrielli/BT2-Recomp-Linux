@@ -49,7 +49,7 @@ Next, in order:
    scene, cheaper in-between pictures, more workers, cheaper native passes at 8x, 8 x 4 samples for ultrawide
    ([plan](../plans/graphics/SMOOTH_EVERYWHERE_PLAN.md)).
 1. **The user's open reports**, as detail comes: the destroyed Namek's flicker at 60 fps ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)); Frieza over the ocean and characters under water with HD ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md)). Stops in the user's play are mapped with `discovery_loop.py --player-stop`.
-2. **Picture and responsiveness:** an edge filter ([image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md)); 60 fps load work ([native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)); responsiveness step 8, run-ahead ([plan](../plans/ee/RESPONSIVENESS_PLAN.md); step 7 done 2026-12-17; waiting for the user's go).
+2. **Picture and responsiveness:** an edge filter ([image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md)); 60 fps load work ([native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)); responsiveness step 8, run-ahead ([plan](../plans/ee/RUN_AHEAD_PLAN.md), started 2026-12-17 at the user's word; step 7 done the same day).
 3. **Online, left for later** ([online plan](../plans/online/ONLINE_BATTLE_PLAN.md)): the Dragon Rush's prompts; lock-on in play.
 4. **Later features:** textures the HD pack lacks upscaled by the port ([plan](../plans/graphics/TEXTURE_UPSCALING_PLAN.md)); the exhaustive battle sweep.
 5. **The user's decisions:** a matchmaking server, rollback, publishing releases ([release plan](../plans/launcher/RELEASE_PLAN.md)).

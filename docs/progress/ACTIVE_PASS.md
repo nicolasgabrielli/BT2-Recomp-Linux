@@ -4,6 +4,14 @@ Updated: 2026-12-17. Finished work: [December history](2026-12.md).
 
 ## State
 
+Open (2026-12-17, later, the user: "y", "bien optimizado", yes to step 8): run-ahead started, [its plan](../plans/ee/RUN_AHEAD_PLAN.md)
+written with the evidence; no code kept yet. Save states cannot rewind the game (main runs on the program's own stack, whose
+contents change from frame to frame). A forked child that runs the game two fields ahead gives exactly the game's next list
+(2,386 of 2,392 frames; the rest read GS memory back), but a fork of the whole program each frame costs the game's thread
+20 ms or more a frame (fork, page faults, children outliving the frame): a prototype is in `work/run-ahead-prototype/`. The
+design now: a follower, a small second instance of the game's runtime in step with the real one (fed each field's input),
+which forks the run-ahead children. Next: the plan's step 1, the follower.
+
 Open (2026-12-17, the user: "work until it has a very low latency"): responsiveness step 7 built. Fight frames' display
 lists read at the end of the field that sent the list before (`ee/display_list_prediction.h`, `ee/vif1_list.*`), drawn by
 the second renderer (`InBetweenFrames::predict`), every picture handed over for its time (`host/early_list_timing.h`,
