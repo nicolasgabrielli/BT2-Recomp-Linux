@@ -49,7 +49,7 @@ bool EeRuntime::nativeCardCall(std::uint8_t* rdram,R5900Context* context,const S
         // File requests on the card folder (services/card_folder.h). Two parameter forms, as in the
         // public library: by descriptor (48 bytes: fd, port, slot, size, offset, origin, buffer, end
         // parameter) and by name (1,044 bytes: port, slot, flags, maximum entries, a pointer, the name).
-        if(!memory_card_)memory_card_.emplace(memory_card_folder);
+        if(!memory_card_) {memory_card_.emplace(memory_card_folder);if(card_clock)memory_card_->now=card_clock;}
         auto& card=*memory_card_;
         const auto name=[&] {
             if(r.send_size!=1044)throw std::runtime_error("Memory card request by name with an unexpected parameter size");

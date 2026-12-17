@@ -50,6 +50,10 @@ struct Settings {
     // early by the second renderer too (gs/gpu/in_between_frames.h), about 25 ms sooner after a button, for a picture more a
     // frame on the graphics card. At once.
     bool lowest_input_lag=false;
+    // With Low input lag and 60, 120 or 240 fps fights (Linux): each fight frame drawn from a copy of the game run a frame
+    // ahead with the input then (probe/run_ahead.h), its own picture too, about 20 ms sooner after a button than Lowest input
+    // lag; a processor core busy with the copy. From the next start.
+    bool run_ahead=false;
     unsigned master_volume=100,music_volume=100,voice_volume=100,effects_volume=100; // Percent.
     bool hd_textures=false;         // The texture pack in data/textures (host/game_folders.h), from the next start.
     unsigned super_sampling=1;      // Samples per pixel (1, 2, 4, 8, 16, 32, 64); 4 and more draw at twice the resolution, 16 at four times, 32 and 64 at eight.
@@ -101,7 +105,7 @@ struct Settings {
     std::string text() const {
         std::ostringstream out;
         out<<"disc = "<<disc<<"\nstick_sensitivity = "<<mapping.stick_sensitivity<<"\ninteger_scaling = "<<integer_scaling<<"\nfullscreen = "<<fullscreen<<"\nwindow_scale = "<<window_scale
-           <<"\nshow_frame_rate = "<<show_frame_rate<<"\nvariable_refresh = "<<variable_refresh<<"\nlow_input_lag = "<<low_input_lag<<"\nlowest_input_lag = "<<lowest_input_lag<<"\nmaster_volume = "<<master_volume<<"\nmusic_volume = "<<music_volume
+           <<"\nshow_frame_rate = "<<show_frame_rate<<"\nvariable_refresh = "<<variable_refresh<<"\nlow_input_lag = "<<low_input_lag<<"\nlowest_input_lag = "<<lowest_input_lag<<"\nrun_ahead = "<<run_ahead<<"\nmaster_volume = "<<master_volume<<"\nmusic_volume = "<<music_volume
            <<"\nvoice_volume = "<<voice_volume<<"\neffects_volume = "<<effects_volume<<"\nhd_textures = "<<hd_textures<<"\nsuper_sampling = "<<super_sampling<<"\naspect_ratio = "<<aspect_choices[aspect].name<<"\nframe_limit = "<<frame_limit<<"\nvsync = "<<vsync_modes[vsync]<<"\nupscaling = "<<upscalers[upscaling]<<"\noutline = "<<outline_choices[outline]<<"\nsmooth_2d = "<<smooth_2d<<"\ndistance_blur = "<<distance_blurs[distance_blur]<<"\nglare = "<<glare<<"\ndepth_tint = "<<depth_tint<<"\nbattle_fps = "<<battle_fps<<"\nlighter_in_between = "<<lighter_in_between<<"\nhud_proportional = "<<hud_in_proportion<<"\nmenus = "<<menu_shapes[menus]<<"\nplaystation_buttons = "<<playstation_buttons<<"\nfast_forward_key = "<<fast_forward_key
            <<"\nfast_forward_button = "<<buttonName(fast_forward_button)<<"\nfast_forward_toggle = "<<fast_forward_toggle<<"\nfast_loading = "<<fast_loading<<"\nquick_start = "<<quick_start<<"\ncheck_updates = "<<check_updates<<"\nstruggle_buttons = "<<struggle_buttons
            <<"\noverlay_start_select = "<<overlay_start_select<<"\nsecond_controller = "<<second_controller<<"\nmemory_card = "<<memory_card
@@ -147,6 +151,7 @@ struct Settings {
             else if(key=="variable_refresh")s.variable_refresh=number(0,1);
             else if(key=="low_input_lag")s.low_input_lag=number(0,1);
             else if(key=="lowest_input_lag")s.lowest_input_lag=number(0,1);
+            else if(key=="run_ahead")s.run_ahead=number(0,1);
             else if(key=="master_volume")s.master_volume=number(0,100);
             else if(key=="music_volume")s.music_volume=number(0,100);
             else if(key=="voice_volume")s.voice_volume=number(0,100);

@@ -563,6 +563,9 @@ public:
     // and the list read from it (ee/display_list_prediction.h checks its predictions here). Never changes guest state.
     std::function<void(const DmaChain&,const Vif1List&)> on_vif1_list;
     bool vif1_running=false; // While a VIF1 transfer runs: what reaches the GS sink is VU1's and VIF1's output.
+    // False in a run-ahead child (probe/run_ahead_children.h): display lists are neither read nor run (on_vif1_list gets
+    // their chain alone; VU1 and the GS receive nothing); the child only needs the game's next list.
+    bool run_display_lists=true;
     std::function<void()> on_field_end; // At each VBLANK, before anything of the next field runs (state hash); never changes guest state.
     std::function<PadInput()> on_pad_input; // Live controller input, asked once per field; unset for scripted runs.
     std::function<PadInput()> on_pad2_input; // Live input of a controller in port 2, asked before on_pad_input (none: port 2 empty, or BT2_PAD2_SCRIPT).
@@ -573,6 +576,18 @@ public:
     std::function<void(unsigned field,const PadInput& input)> on_pad2_change; // Port 2's live input that changed, as on_pad_change.
     bool padButtonsHeld() const; // A button of the controller in port 1 is held now (live or scripted).
     std::function<void(unsigned field,const PadInput& input)> on_pad_change; // Live input whose buttons or sticks changed, with the pad script's field number.
+    // Run-ahead's follower (probe/run_ahead.h): on_pad_field gets each field's input as the game reads it (after the
+    // controllers, scripts and presses); pad_field_source, when set, supplies it instead of them (a follower plays the
+    // followed game's input). pad2_connected: port 2 answered as connected without on_pad2_input or a script.
+    std::function<void(const PadField&)> on_pad_field;
+    // At each field's input, before the controllers are read: the host's changes to the game's memory while it runs (a
+    // patch changed by a tool run's BT2_SETTINGS_CHANGE) are made here, where the in-game menu makes them and where a
+    // follower takes them.
+    std::function<void()> on_field_input;
+    std::function<PadField()> pad_field_source;
+    bool pad2_connected=false;
+    // The memory card's time stamps (CardFolder::now) when set: a follower takes the followed game's.
+    std::function<CardFolder::Stamp()> card_clock;
     // Online sessions' drift check (host/net_lockstep.h): each native service request's server, function and sent
     // bytes, hashed in order; alike on two machines while their games go alike, whatever their settings and patches.
     bool hash_service_requests=false;std::uint64_t service_request_hash=0xCBF29CE484222325ull;

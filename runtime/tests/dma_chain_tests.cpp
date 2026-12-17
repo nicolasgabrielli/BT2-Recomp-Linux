@@ -1,5 +1,6 @@
 // EE DMA source-chain walking (synthetic tags; no game data).
 #include "ee/dma_chain.h"
+#include "ee/vif1_list.h"
 #include <cstring>
 #include <iostream>
 #include <stdexcept>
@@ -45,6 +46,14 @@ int main() {
     std::uint64_t codes;std::memcpy(&codes,building.segments[2].tag_words,8);
     check(building.segments.size()==3 && building.segments[2].tag==0x730 && building.segments[2].data.empty() && codes==0
         && building.next_tadr==0x740,"a list ended at a tag still being written");
+    // The list read into a vector and straight into memory of the caller's (a run-ahead child's hand-over): the same words.
+    {
+        Vif1List list;readVif1List(chain,ram.data(),list);
+        std::vector<std::uint32_t> out(vif1ListWords(chain),0xDEADBEEFu);hud_packets::Words hud;
+        readVif1List(chain,ram.data(),out.data(),hud,nullptr);
+        check(list.words.size()==24 && out==list.words && hud==list.hud && list.tags.size()==4 && list.tags[1].first==10 && list.tags[1].second==0x130,
+              "a list read into memory equals the vector's");
+    }
     check(throws([&]{walkDmaSourceChain(ram,0x108,"TEST");}),"unaligned TADR rejected");
     tag(ram,0x300,3,4,0xFF0);check(throws([&]{walkDmaSourceChain(ram,0x300,"TEST");}),"data outside RAM rejected");
     std::cout<<"DMA chain tests passed\n";

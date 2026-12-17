@@ -333,9 +333,14 @@ bt2_target_defaults(bt2-drawlist-bench)
 add_executable(bt2-menu-layout-tests runtime/tests/menu_layout_tests.cpp runtime/gs/cpu/menu_layout.cpp runtime/gs/textures/gs_texture_names.cpp runtime/gs/textures/texture_colours.cpp)
 bt2_target_defaults(bt2-menu-layout-tests)
 add_test(NAME menu-layout COMMAND bt2-menu-layout-tests)
-add_executable(bt2-dma-chain-tests runtime/tests/dma_chain_tests.cpp runtime/ee/dma_chain.cpp)
+add_executable(bt2-dma-chain-tests runtime/tests/dma_chain_tests.cpp runtime/ee/dma_chain.cpp runtime/ee/vif1_list.cpp)
 bt2_target_defaults(bt2-dma-chain-tests)
 add_test(NAME dma-chain COMMAND bt2-dma-chain-tests)
+if(NOT WIN32)
+    add_executable(bt2-follower-feed-tests runtime/tests/follower_feed_tests.cpp)
+    bt2_target_defaults(bt2-follower-feed-tests)
+    add_test(NAME follower-feed COMMAND bt2-follower-feed-tests)
+endif()
 add_executable(bt2-display-list-prediction-tests runtime/tests/display_list_prediction_tests.cpp)
 bt2_target_defaults(bt2-display-list-prediction-tests)
 add_test(NAME display-list-prediction COMMAND bt2-display-list-prediction-tests)
@@ -429,7 +434,7 @@ if(BT2_BUILD_GENERATED_PROBE)
         runtime/probe/probe_inputs.cpp runtime/probe/startup_bindings.cpp
         runtime/probe/selected_bindings.cpp runtime/probe/overlay_bindings.cpp
         runtime/probe/checkpoint_checks.cpp runtime/probe/probe_reports.cpp runtime/probe/game_starter.cpp runtime/probe/quick_start.cpp runtime/probe/call_replay.cpp runtime/probe/call_sums.cpp runtime/probe/call_ram.cpp runtime/probe/call_set.cpp runtime/probe/rpc_log.cpp
-        runtime/probe/online_session.cpp runtime/host/net_lockstep.cpp runtime/host/upnp_port.cpp
+        runtime/probe/online_session.cpp runtime/probe/run_ahead.cpp runtime/probe/run_ahead_children.cpp runtime/host/net_lockstep.cpp runtime/host/upnp_port.cpp
         "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_00100008_0x100008.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_00338520_0x338520.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_0033A238_0x33a238.cpp"

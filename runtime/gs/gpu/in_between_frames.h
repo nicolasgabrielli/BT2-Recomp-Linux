@@ -95,7 +95,12 @@ public:
     // game stops waiting, and the pictures resume after it. Once it rested on over half of the last 1,024 flips the
     // processor is too slow for them: it throws, and the caller turns them off. (Before 2026-11-10 17 waits in 64 flips
     // turned them off for the rest of the session: the user's online fight lost 60 fps after one such super attack.)
+    // While running ahead (frames predicted two lists before the game sends them) two frames behind is the thread's pace.
     void keepPace();
+    // The game's thread's: keepPace and predict allow the thread two frames; and a predicted frame's own picture is drawn
+    // after its in-between pictures (it goes out last, and the main renderer's frame then holds the GPU over the middle of
+    // the frame's pictures, which a picture with more time absorbs).
+    std::atomic<bool> running_ahead{false};
     // The next frame without an in-between picture (the game's thread, before start): it is only replayed, which draws
     // nothing (GpuGsMirror::skipDrawing). The battle frame rate's governor uses it at one picture a frame when the GPU is
     // behind, so the rate falls between 60 and 30 frame by frame instead of turning the pictures off.
@@ -106,18 +111,24 @@ public:
     // A frame drawn from its display list read a frame early (see the top): the list as it will be sent, its HUD blocks,
     // the field that will send it (a tag for the presenter's timing log), the display registers that will show it, and the
     // deadline of the field in which it was read (its pictures' anchor, EarlyListTiming).
+    // `further`: run ahead (probe/run_ahead.h), the list after the next one, read by a copy of the game run a frame ahead.
+    // `own_only`: a frame placed earlier than it could be read (the game's own read while running ahead keeps the times of
+    // the frames run ahead): only its own picture is drawn, as soon as it can be (its in-between pictures would come too
+    // late), and when it is ready does not teach the pictures' times (EarlyListTiming).
     struct Predicted {
         std::vector<std::uint32_t> words;hud_packets::Words hud;std::uint64_t tag=0;
         std::array<std::uint64_t,15> privileged{};unsigned crt_mode=0,shown_flip=0;
         std::chrono::steady_clock::time_point anchor{};
+        bool further=false,own_only=false;
     };
-    // The game's thread, at the end of the field that sent the last list (after its flip): the next frame drawn from
-    // `predicted` with the GS input that preceded the list two frames back, from the state the last flip kept. Sets
-    // `predicting`; returns false (nothing drawn) when no such GS input is known yet.
+    // The game's thread, after the field that sent the last list (after its flip): the next frame (or with `further` the
+    // one after it) drawn from `predicted` with the GS input that preceded the list two frames before it, from the state
+    // the last flip kept. Sets `predicting`; returns false (nothing drawn) when no such GS input is known yet.
     bool predict(Predicted predicted);
-    // The game's thread, as the game sends a list while predicting: whether the frame recorded so far with that list is
-    // the one predicted (its GS input before the list, the list's words and its HUD blocks).
-    bool matchesPrediction(std::span<const std::uint32_t> words,const hud_packets::Words& hud) const;
+    // The game's thread, as the game sends a list in field `field` while predicting: whether the frame recorded so far with
+    // that list is the one predicted for that field (its GS input before the list, the list's words and its HUD blocks).
+    // Predictions for that field and earlier ones are then forgotten.
+    bool matchesPrediction(std::span<const std::uint32_t> words,const hud_packets::Words& hud,std::uint64_t field);
     // While predicting, a flip (start) hands no frame to the thread: its frame was drawn from the prediction. Cleared by
     // the caller when a frame did not match, so the next flip replays the frame as the game sent it.
     bool predicting=false;
@@ -219,7 +230,7 @@ private:
     bool previous_fight_=false; // The game's thread's copy of the last finished frame's `fight`.
     // The thread's job at a flip: the finished frame and how to scan it out.
     struct Job {Frame frame;std::array<std::uint64_t,15> privileged{};unsigned crt_mode=0,field=0;std::uint64_t id=0;std::chrono::steady_clock::time_point at{};
-               bool predicted=false;std::chrono::steady_clock::time_point anchor{};std::uint64_t tag=0;unsigned count=0;};
+               bool predicted=false;std::chrono::steady_clock::time_point anchor{};std::uint64_t tag=0;unsigned count=0;bool learn=true;};
     struct Held {std::uint64_t job=~0ull;bool ready=false;std::pair<unsigned,unsigned> size{};};
     std::array<Held,GpuGsBackend::held_slots> held_; // By job % held_slots (under lock_).
     // Jobs in order (the thread takes the front one with its task); `started` and `finished` count them.
@@ -238,7 +249,8 @@ private:
     // The GS input before the list of the last two frames (the older first), each event's output; and the prediction last
     // handed over, to check against what the game sends (the game's thread).
     std::array<std::vector<std::vector<std::uint8_t>>,2> pre_list_;unsigned pre_lists_seen_=0;
-    std::vector<std::vector<std::uint8_t>> expected_pre_;std::vector<std::uint32_t> expected_words_;hud_packets::Words expected_hud_;
+    struct Expected {std::uint64_t field=0;std::vector<std::vector<std::uint8_t>> pre;std::vector<std::uint32_t> words;hud_packets::Words hud;};
+    std::deque<Expected> expected_; // The predictions not yet checked, by the field that will send them (at most two).
     EarlyListTiming early_timing_;std::mutex timing_lock_; // Predicted frames' pictures (the thread's and the caller's).
     struct JobTiming {std::uint64_t job=~0ull;std::chrono::steady_clock::time_point anchor{};unsigned count=0;};
     std::array<JobTiming,16> job_timing_{}; // The predicted jobs' anchors and in-between pictures (written by predict).

@@ -88,7 +88,7 @@ NativePadState& EeRuntime::nativePadState() {
         // Repeatable input (pad_script.h); live input takes its place.
         if(const char* script=std::getenv("BT2_PAD_SCRIPT");script && !on_pad_input)native_pad_->pad.script=PadScript::parse(script);
         if(const char* script=std::getenv("BT2_PAD2_SCRIPT");script && !on_pad2_input) {native_pad_->pad2.script=PadScript::parse(script);native_pad_->second=true;}
-        if(on_pad2_input)native_pad_->second=true;
+        if(on_pad2_input || pad2_connected)native_pad_->second=true;
     }
     return *native_pad_;
 }
@@ -98,22 +98,35 @@ bool EeRuntime::padButtonsHeld() const {
 }
 
 void EeRuntime::nativePadVblank(std::uint8_t* rdram) {
+    if(on_field_input)on_field_input();
     auto& state=nativePadState();
     state.pad.advanceField(); // Scripted input changes at field starts; fields count every VBlank.
-    if(state.second) {
-        state.pad2.advanceField();
-        if(on_pad2_input) {
+    if(state.second)state.pad2.advanceField();
+    std::optional<PadField> followed;
+    if(pad_field_source) { // A follower: the followed game's input in place of controllers, scripts and presses.
+        followed=pad_field_source();
+        state.pad.hold(followed->port1);
+        if(state.second)state.pad2.hold(followed->port2);
+    } else {
+        if(state.second && on_pad2_input) {
             const auto input=on_pad2_input();
             const PadInput before{std::uint16_t(~state.pad2.buttons),state.pad2.sticks};state.pad2.hold(input);
             if(on_pad2_change && input!=before)on_pad2_change(state.pad2.field,input);
         }
+        if(on_pad_input) {
+            const auto input=on_pad_input();
+            const PadInput before{std::uint16_t(~state.pad.buttons),state.pad.sticks};state.pad.hold(input);
+            if(on_pad_change && input!=before)on_pad_change(state.pad.field,input);
+        }
     }
-    if(on_pad_input) {
-        const auto input=on_pad_input();
-        const PadInput before{std::uint16_t(~state.pad.buttons),state.pad.sticks};state.pad.hold(input);
-        if(on_pad_change && input!=before)on_pad_change(state.pad.field,input);
-    }
-    if(!state.open || ++state.fields_open<pad_detection_fields)return;
+    // The field's input as the game reads it, for a follower; the presses are asked only once the pad is read.
+    const auto record=[&](std::uint16_t presses) {
+        if(!on_pad_field || followed)return;
+        PadField field{{std::uint16_t(~state.pad.buttons),state.pad.sticks},{},presses};
+        if(state.second)field.port2={std::uint16_t(~state.pad2.buttons),state.pad2.sticks};
+        on_pad_field(field);
+    };
+    if(!state.open || ++state.fields_open<pad_detection_fields) {record(0);return;}
     if(!state.transfers) {
         // Detection complete: the socket table reports the connected device.
         checkMemory(rdram,state.table,128);
@@ -123,7 +136,9 @@ void EeRuntime::nativePadVblank(std::uint8_t* rdram) {
     const auto buffer=state.buffers[state.transfers%2];checkMemory(rdram,buffer,128);
     // Presses made for the player go into what the game reads this field only (the buttons are active low).
     const std::uint16_t own=state.pad.buttons;
-    if(pad_presses)state.pad.buttons&=std::uint16_t(~pad_presses());
+    const std::uint16_t presses=followed?followed->presses:pad_presses?pad_presses():std::uint16_t(0);
+    record(presses);
+    state.pad.buttons&=std::uint16_t(~presses);
     const auto block=nativePadBlock(state.pad,state.transfers);
     state.pad.buttons=own;
     for(unsigned n=0;n<block.size();++n)write32(rdram,buffer+n*4,block[n]);

@@ -1,23 +1,31 @@
 #include "ee/vif1_list.h"
 
-void readVif1List(const DmaChain& chain,const std::uint8_t* ram,Vif1List& list) {
-    auto& words=list.words;auto& tags=list.tags;auto& hud=list.hud;
-    words.clear();tags.clear();hud.clear();
-    const auto append=[&](const std::uint8_t* bytes,std::size_t count) {
-        const auto* from=reinterpret_cast<const std::uint32_t*>(bytes);words.insert(words.end(),from,from+count);
-    };
+std::size_t vif1ListWords(const DmaChain& chain) {
+    std::size_t words=0;
+    for(const auto& c:chain.segments)words+=2+c.data.size()/4;
+    return words;
+}
+
+void readVif1List(const DmaChain& chain,const std::uint8_t* ram,std::uint32_t* out,hud_packets::Words& hud,std::vector<std::pair<std::size_t,std::uint32_t>>* tags) {
+    hud.clear();
+    if(tags)tags->clear();
+    std::size_t at=0;
     for(const auto& c:chain.segments) {
-        tags.emplace_back(words.size(),c.tag);
-        append(c.tag_words,2);append(c.data.data(),c.data.size()/4);
+        if(tags)tags->emplace_back(at,c.tag);
+        std::memcpy(out+at,c.tag_words,8);at+=2;
+        if(!c.data.empty())std::memcpy(out+at,c.data.data(),c.data.size());
+        // A tag the HUD's code wrote that refers to data elsewhere (REF: packets built once, as the combo counter's) makes
+        // that data the HUD's too.
+        if(!c.data.empty()) {
+            const std::uint32_t from=std::uint32_t(c.data.data()-ram),to=from+std::uint32_t(c.data.size());
+            if(!hud_packets::within(c.tag&0x1FFFFFF,(c.tag&0x1FFFFFF)+16).empty())hud.emplace_back(at,at+c.data.size()/4);
+            else for(const auto& [a,b]:hud_packets::within(from,to))hud.emplace_back(at+(a-from)/4,at+(b-from+3)/4);
+        }
+        at+=c.data.size()/4;
     }
-    // A tag the HUD's code wrote that refers to data elsewhere (REF: packets built once, as the combo counter's) makes
-    // that data the HUD's too.
-    for(std::size_t n=0;n<chain.segments.size();++n) {
-        const auto& segment=chain.segments[n];
-        if(segment.data.empty())continue;
-        const std::uint32_t from=std::uint32_t(segment.data.data()-ram),to=from+std::uint32_t(segment.data.size());
-        const std::size_t first=tags[n].first+2;
-        if(!hud_packets::within(segment.tag&0x1FFFFFF,(segment.tag&0x1FFFFFF)+16).empty()) {hud.emplace_back(first,first+segment.data.size()/4);continue;}
-        for(const auto& [a,b]:hud_packets::within(from,to))hud.emplace_back(first+(a-from)/4,first+(b-from+3)/4);
-    }
+}
+
+void readVif1List(const DmaChain& chain,const std::uint8_t* ram,Vif1List& list) {
+    list.words.resize(vif1ListWords(chain));
+    readVif1List(chain,ram,list.words.data(),list.hud,&list.tags);
 }

@@ -105,7 +105,8 @@ void InBetweenFrames::markReady(std::uint64_t job) {
 void InBetweenFrames::keepPace() {
     const auto begin=std::chrono::steady_clock::now();
     std::unique_lock<std::mutex> hold(lock_);
-    done_.wait(hold,[this]{return finished_+1>=started_ || failure_;});
+    const std::uint64_t depth=running_ahead.load()?2:1;
+    done_.wait(hold,[this,depth]{return finished_+depth>=started_ || failure_;});
     if(failure_) {auto failure=failure_;failure_=nullptr;std::rethrow_exception(failure);}
     const double waited=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
     waited_seconds+=waited;
@@ -348,7 +349,8 @@ bool InBetweenFrames::predict(Predicted p) {
     if(pre_lists_seen_<2)return false;
     {
         std::unique_lock<std::mutex> hold(lock_);
-        done_.wait(hold,[this]{return finished_+1>=started_ || failure_;});
+        const std::uint64_t depth=running_ahead.load()?2:1;
+        done_.wait(hold,[this,depth]{return finished_+depth>=started_ || failure_;});
     }
     Frame frame;
     {
@@ -356,17 +358,20 @@ bool InBetweenFrames::predict(Predicted p) {
         if(!free_.empty()) {frame=std::move(free_.back());free_.pop_back();}
     }
     frame.used=0;frame.handed=0;frame.fight=true;frame.streamed=false;
-    for(const auto& output:pre_list_[0]) {auto& e=frame.next(false);e.output=output;e.ends.push_back(output.size());}
+    const auto& pre=pre_list_[p.further?1:0]; // The GS input before the list two frames before this one.
+    for(const auto& output:pre) {auto& e=frame.next(false);e.output=output;e.ends.push_back(output.size());}
     auto& list=frame.next(true);
     list.words=p.words;list.hud=p.hud;
     frame.start=std::make_unique<Vif1>(*recording_.start);frame.slot=recording_.slot;
-    expected_pre_=pre_list_[0];expected_words_=std::move(p.words);expected_hud_=std::move(p.hud);
+    while(!expected_.empty() && expected_.front().field>=p.tag)expected_.pop_front(); // A field predicted again.
+    expected_.push_back(Expected{p.tag,pre,std::move(p.words),std::move(p.hud)});
+    while(expected_.size()>2)expected_.pop_front();
     skipped_last_=skip_next_ && !replay_only && !resting_;skipped+=skipped_last_;skip_next_=false;
-    const unsigned count=resting_ || skipped_last_?0u:std::min(pictures.load(),7u);
+    const unsigned count=resting_ || skipped_last_ || p.own_only?0u:std::min(pictures.load(),7u);
     {
         std::lock_guard<std::mutex> hold(lock_);
         job_timing_[started_%job_timing_.size()]=JobTiming{started_,p.anchor,count};
-        jobs_.push_back(Job{std::move(frame),p.privileged,p.crt_mode,p.shown_flip,started_,std::chrono::steady_clock::now(),true,p.anchor,p.tag,count});
+        jobs_.push_back(Job{std::move(frame),p.privileged,p.crt_mode,p.shown_flip,started_,std::chrono::steady_clock::now(),true,p.anchor,p.tag,count,!p.own_only});
         ++started_;
     }
     ++predicted_frames;predicting=true;previous_fight_=false;
@@ -374,10 +379,13 @@ bool InBetweenFrames::predict(Predicted p) {
     return true;
 }
 
-bool InBetweenFrames::matchesPrediction(std::span<const std::uint32_t> words,const hud_packets::Words& hud) const {
-    if(!std::equal(words.begin(),words.end(),expected_words_.begin(),expected_words_.end()) || hud!=expected_hud_)return false;
-    if(recording_.used!=expected_pre_.size())return false;
-    for(std::size_t n=0;n<recording_.used;++n)if(recording_.events[n].vif1 || recording_.events[n].output!=expected_pre_[n])return false;
+bool InBetweenFrames::matchesPrediction(std::span<const std::uint32_t> words,const hud_packets::Words& hud,std::uint64_t field) {
+    while(!expected_.empty() && expected_.front().field<field)expected_.pop_front();
+    if(expected_.empty() || expected_.front().field!=field)return false;
+    const Expected e=std::move(expected_.front());expected_.pop_front();
+    if(!std::equal(words.begin(),words.end(),e.words.begin(),e.words.end()) || hud!=e.hud)return false;
+    if(recording_.used!=e.pre.size())return false;
+    for(std::size_t n=0;n<recording_.used;++n)if(recording_.events[n].vif1 || recording_.events[n].output!=e.pre[n])return false;
     return true;
 }
 
@@ -444,7 +452,7 @@ bool InBetweenFrames::drawPredicted(Frame finished,const Job& job) {
         if(paired) {picture_=mirror_.vsync(job.privileged,job.crt_mode,job.field);paired=picture_.first!=0;}
         if(paired) {
             const auto ready=Clock::now();
-            {std::lock_guard<std::mutex> hold(timing_lock_);early_timing_.firstReady(job.anchor,ready);}
+            if(job.learn) {std::lock_guard<std::mutex> hold(timing_lock_);early_timing_.firstReady(job.anchor,ready);}
             first_picture_=picture_;markReady(job.id);mirror_.markGpuPoint();
             ++drawn;due+=count;
             const double took=std::chrono::duration<double>(ready-begin).count();
@@ -453,7 +461,7 @@ bool InBetweenFrames::drawPredicted(Frame finished,const Job& job) {
             split.processor+=threadProcessorSeconds()-begin_processor;
             if(other_seconds_==0)other_seconds_=took;
             if(on_predicted_picture && on_predicted_picture(job.id,at(1),step/2,false,job.tag,-1))++shown;
-            drawOwnHere();
+            if(!running_ahead.load())drawOwnHere();
             const auto idle=[this]{return mirror_.gpuPassedPointBefore() && primary_.gpuPassedPoint();};
             unsigned drawn_here=0;
             for(unsigned k=2;k<=count;++k) {
@@ -461,7 +469,8 @@ bool InBetweenFrames::drawPredicted(Frame finished,const Job& job) {
                 const auto latest=at(k)+step/2-span(other_seconds_);
                 bool gpu_idle=idle();
                 while(!gpu_idle && Clock::now()<latest) {std::this_thread::sleep_for(std::chrono::microseconds(500));gpu_idle=idle();}
-                if(!gpu_idle || Clock::now()>latest) {++others_left_out;if(!gpu_idle) {++others_gpu_busy;others_main_busy+=!primary_.gpuPassedPoint();}break;}
+                // Left out; a later one may still fit (the main renderer's frame may hold the GPU over this one's time only).
+                if(!gpu_idle || Clock::now()>latest) {++others_left_out;if(!gpu_idle) {++others_gpu_busy;others_main_busy+=!primary_.gpuPassedPoint();}continue;}
                 const auto from=Clock::now();
                 if(!drawAt(finished,job,float(double(k)/double(count+1))))break;
                 mirror_.markGpuPoint();
@@ -476,7 +485,7 @@ bool InBetweenFrames::drawPredicted(Frame finished,const Job& job) {
     drawOwnHere();
     if(own) {
         // It is ready by its time when the frame's first picture is: with it, the first picture's time covers both.
-        {std::lock_guard<std::mutex> hold(timing_lock_);early_timing_.firstReady(job.anchor,own_ready-step*int(count));}
+        if(job.learn) {std::lock_guard<std::mutex> hold(timing_lock_);early_timing_.firstReady(job.anchor,own_ready-step*int(count));}
         if(!paired) {markReady(job.id);first_picture_=picture_;}
         if(on_predicted_picture)on_predicted_picture(job.id,at(count+1),Clock::duration::max(),true,job.tag,int(ownSlot(job.id)));
     }

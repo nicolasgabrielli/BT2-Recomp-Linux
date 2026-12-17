@@ -831,6 +831,16 @@ and the [performance findings](../reference/PERFORMANCE_FINDINGS.md) for what wa
   the prediction too, on the second renderer. **`BT2_EARLY_LIST_SNAPSHOT=<flip>:<path>[;...]`** writes the own picture a
   matched frame went out with, by the flip that shows it, to compare with `BT2_GPU_GS_SNAPSHOT`'s of the same flip (they
   must be equal).
+- **Run-ahead (`BT2_RUN_AHEAD=1`, Linux; the setting "Run-ahead"; [plan](../plans/ee/RUN_AHEAD_PLAN.md))** starts a
+  follower, a second copy of the runtime program with no pictures or sound, fed each field's input, the GS memory read
+  back and the memory card's time (`probe/run_ahead.h`); at each fight frame's list it forks a child that runs the game two
+  fields ahead and hands the list after the next to the game, whose second renderer draws it (its own picture too). The end
+  of the run prints the children (forks, lists handed over, read-backs, ended early), how many lists equaled the game's,
+  how long before the game's own early read they were ready, and the follower's lag; the early lists' line counts the frames
+  drawn two frames early, matched or not (the input changed), and where they were taken. **`BT2_FOLLOWER_LOG=<path>`**: the
+  follower's log (its last line: the fields followed, its processor time and its children's). **`BT2_FOLLOWER_STATE_HASH=
+  <path>`**: the follower's state hash, as `BT2_STATE_HASH` writes it, to compare with the game's (`cmp`: equal on every
+  field the two wrote).
 - **`BT2_PICTURE_AT_DEADLINE=1`** shows every picture at its field's deadline instead of ahead of it
   (`FramePacer::waitToShow`).
 - **`BT2_VARIABLE_REFRESH=1`** (the setting "Variable refresh rate") shows each picture at once, with tearing allowed,

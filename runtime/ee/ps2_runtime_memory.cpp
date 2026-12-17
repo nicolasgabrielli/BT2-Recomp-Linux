@@ -131,7 +131,7 @@ void EeRuntime::frameVif1Start(std::uint32_t value) {
     // The list's words, the first word index and address of each tag, and the HUD's packets in it (ee/hud_packets.h) as
     // ranges of its words: their DIRECT blocks go on the HUD's route, here and in the 60 fps renderer's replays of the
     // list. The buffers are kept between lists.
-    readVif1List(chain,memory_.data(),vif1_list_);
+    if(run_display_lists)readVif1List(chain,memory_.data(),vif1_list_); // A run-ahead child needs only the chain.
     auto& words=vif1_list_.words;const auto& tags=vif1_list_.tags;const auto& hud=vif1_list_.hud;
     auto blocked=[&](std::uint32_t code,std::uint32_t tag) {
         v.blocked_code=code;v.blocked_tag=tag;v.blocked_tadr=v.tadr;++v.unsupported;
@@ -140,24 +140,26 @@ void EeRuntime::frameVif1Start(std::uint32_t value) {
     const auto codes=vif1.codes,directs=vif1.directs;const auto direct_qwords=vif1.direct_qwords;
     const Vu1::Kick to_gs=[this](std::span<const std::uint8_t> data) {FrameProfile::Scope timed(frame_profile.gs),of_vu1(frame_profile.vu1_gs);gs_sink.transferFrom(GsCommandSink::Route::kick,data);};
     if(on_vif1_list)on_vif1_list(chain,vif1_list_);
-    if(on_vif1_transfer)on_vif1_transfer(words);
-    const std::span<const std::uint32_t> list=take_vif1_transfer?take_vif1_transfer(words,hud):std::span<const std::uint32_t>(words);
-    const Vu1::Kick direct_to_gs=[&](std::span<const std::uint8_t> data) {
-        const auto* first=reinterpret_cast<const std::uint8_t*>(list.data());
-        const bool in_list=data.data()>=first && data.data()<first+list.size()*4;
-        if(directSources().wanted(gs_display_flips) && list.data()==words.data() && in_list)
-            {const auto [address,tag]=directAddress(chain,tags,std::size_t(data.data()-first)/4,memory_.data());directSources().write(gs_display_flips,address,tag,data);}
-        const bool is_hud=in_list && hud_packets::inWords(hud,std::size_t(data.data()-first)/4);
-        FrameProfile::Scope timed(frame_profile.gs);gs_sink.transferFrom(is_hud?GsCommandSink::Route::hud:GsCommandSink::Route::direct,data);
-    };
-    try {FrameProfile::Scope timed(frame_profile.vif1);vif1.check(list);vif1_running=true;struct Done {bool& flag;~Done(){flag=false;}} done{vif1_running};vif1.run(list,direct_to_gs,to_gs);}
-    catch(const Vif1Unsupported& u) {
-        std::uint32_t tag=v.tadr;
-        for(const auto& [first,address]:tags)if(first<=u.index)tag=address;
-        std::cerr<<u.what()<<'\n';blocked(u.code,tag);
-    } catch(const std::runtime_error& e) {
-        // The GS model refused a packet or a microprogram reached an instruction that is not modelled.
-        std::cerr<<"VIF1 display list stopped: "<<e.what()<<'\n';blocked(0x50000000,v.tadr);
+    if(run_display_lists) { // Not in a run-ahead child, which only reads the lists.
+        if(on_vif1_transfer)on_vif1_transfer(words);
+        const std::span<const std::uint32_t> list=take_vif1_transfer?take_vif1_transfer(words,hud):std::span<const std::uint32_t>(words);
+        const Vu1::Kick direct_to_gs=[&](std::span<const std::uint8_t> data) {
+            const auto* first=reinterpret_cast<const std::uint8_t*>(list.data());
+            const bool in_list=data.data()>=first && data.data()<first+list.size()*4;
+            if(directSources().wanted(gs_display_flips) && list.data()==words.data() && in_list)
+                {const auto [address,tag]=directAddress(chain,tags,std::size_t(data.data()-first)/4,memory_.data());directSources().write(gs_display_flips,address,tag,data);}
+            const bool is_hud=in_list && hud_packets::inWords(hud,std::size_t(data.data()-first)/4);
+            FrameProfile::Scope timed(frame_profile.gs);gs_sink.transferFrom(is_hud?GsCommandSink::Route::hud:GsCommandSink::Route::direct,data);
+        };
+        try {FrameProfile::Scope timed(frame_profile.vif1);vif1.check(list);vif1_running=true;struct Done {bool& flag;~Done(){flag=false;}} done{vif1_running};vif1.run(list,direct_to_gs,to_gs);}
+        catch(const Vif1Unsupported& u) {
+            std::uint32_t tag=v.tadr;
+            for(const auto& [first,address]:tags)if(first<=u.index)tag=address;
+            std::cerr<<u.what()<<'\n';blocked(u.code,tag);
+        } catch(const std::runtime_error& e) {
+            // The GS model refused a packet or a microprogram reached an instruction that is not modelled.
+            std::cerr<<"VIF1 display list stopped: "<<e.what()<<'\n';blocked(0x50000000,v.tadr);
+        }
     }
     // The HUD's packets this list sent are forgotten (the buffer is written again for a later frame).
     for(const auto& segment:chain.segments) {

@@ -4,13 +4,16 @@ Updated: 2026-12-17. Finished work: [December history](2026-12.md).
 
 ## State
 
-Open (2026-12-17, later, the user: "y", "bien optimizado", yes to step 8): run-ahead started, [its plan](../plans/ee/RUN_AHEAD_PLAN.md)
-written with the evidence; no code kept yet. Save states cannot rewind the game (main runs on the program's own stack, whose
-contents change from frame to frame). A forked child that runs the game two fields ahead gives exactly the game's next list
-(2,386 of 2,392 frames; the rest read GS memory back), but a fork of the whole program each frame costs the game's thread
-20 ms or more a frame (fork, page faults, children outliving the frame): a prototype is in `work/run-ahead-prototype/`. The
-design now: a follower, a small second instance of the game's runtime in step with the real one (fed each field's input),
-which forks the run-ahead children. Next: the plan's step 1, the follower.
+Open (2026-12-17, evening, the user: "Debe ser con menos input lag aun"): run-ahead built ([its plan](../plans/ee/RUN_AHEAD_PLAN.md)).
+The game starts a follower (`probe/run_ahead.*`, `host/linux/follower_feed.h`), a second copy of the runtime program fed
+each field's input, read-backs and card time on a socket; the follower forks at each fight frame's list a child that runs
+two fields ahead and writes the list after the next into memory shared with the game (`probe/run_ahead_children.*`); the
+game's second renderer draws it as a frame one further, its own picture too. The setting "Run-ahead" (Video, Linux, with
+Low input lag; `BT2_RUN_AHEAD=1`). Measured at 8x and 120: first picture -27.5 to -33.5 ms from the list's sending (-11
+with Lowest input lag), own -5.5 to -10.8 (1.4 to 6.4), 88 to 92 pictures a second; about 42% of a core. In step over the
+gate's path and a played fight; every list handed over equaled the game's unless the input changed; own pictures equal the
+main renderer's. Not yet seen by the user in play; the package not yet built with it. Left: the second renderer's pictures
+share the GPU with the main renderer's frame (in-between pictures vary 64 to 92 a second run to run).
 
 Open (2026-12-17, the user: "work until it has a very low latency"): responsiveness step 7 built. Fight frames' display
 lists read at the end of the field that sent the list before (`ee/display_list_prediction.h`, `ee/vif1_list.*`), drawn by

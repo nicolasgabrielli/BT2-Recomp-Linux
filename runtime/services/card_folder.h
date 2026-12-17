@@ -33,8 +33,10 @@ public:
     static constexpr std::uint32_t clusters=8000;
     using Stamp=std::array<std::uint8_t,8>;
     // The time written to entries: the card's form (0, second, minute, hour, day, month, year in two
-    // bytes) in Japanese time, as the console's clock keeps it. Replaceable for tests.
-    std::function<Stamp()> now=[] {
+    // bytes) in Japanese time, as the console's clock keeps it. Replaceable for tests and for a run-ahead follower.
+    std::function<Stamp()> now=hostNow;
+    // The PC's clock in that form.
+    static Stamp hostNow() {
         const auto t=std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now())+std::chrono::hours(9);
         const auto day=std::chrono::floor<std::chrono::days>(t);
         const std::chrono::year_month_day date(day);const std::chrono::hh_mm_ss time(t-day);

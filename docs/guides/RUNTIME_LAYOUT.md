@@ -68,7 +68,8 @@ identity.
   and the bit pointer), `ipu_vlc.*` (variable-length codes), `ipu_block.*` (macroblock decoding), `ipu_csc.*` (colour
   conversion).
 - `dma_chain.*`: walks the game's DMA source chains.
-- `vif1_list.*`: a VIF1 display list as the channel sends it from a chain (its words, tags and HUD blocks).
+- `vif1_list.*`: a VIF1 display list as the channel sends it from a chain (its words, tags and HUD blocks), into a
+  vector or into memory of the caller's.
 - `display_list_prediction.h`: the rule that reads a fight frame's display list a frame before the game sends it.
 - `vu0_macro.cpp`: VU0 used from the main processor (VU0 data memory instructions, status flags, VPU_STAT).
 - `stopped_dma_channels.h`: DMA channels the port does not model. Their registers are kept, but starting one is
@@ -211,6 +212,8 @@ same class and interface ([Linux port plan](../plans/linux/LINUX_PORT_PLAN.md)):
   every gamepad SDL3 knows.
 - `audio_device.h`: sound output to the default playback device.
 - `logo_image.h`: the launcher's logo.
+- `follower_feed.h`: the run-ahead follower's feed (Linux only): what the game read from outside its memory, sent on a
+  socket by a thread of its own and read back in order by the follower.
 - `font_rasterizer.h` and `gdi_drawing.h`: the menus' text (FreeType and fontconfig) and the GDI drawing calls of
   `menu_renderer.h`, done in software, so the renderer's source is the same on both systems.
 
@@ -238,6 +241,10 @@ Features used by the player's game:
 
 - `quick_start.*`: "Quick start", which reaches the main menu by the game's own skips (`BT2_QUICK_START`).
 - `online_session.*`: sets up an online battle (`BT2_NET`) and plays both controller ports from it.
+- `run_ahead.*`: "Run-ahead" (`BT2_RUN_AHEAD`, Linux): the game starts a follower, a second copy of itself fed each
+  field's input, and takes the display lists its run-ahead children read; in a follower (`BT2_FOLLOWER`), the feed
+  played. `run_ahead_children.*`: the follower's forks, each running the game two fields ahead, and the memory they hand
+  the lists over in.
 
 Tools for test runs only:
 

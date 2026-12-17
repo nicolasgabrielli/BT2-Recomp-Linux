@@ -71,6 +71,14 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-17 (evening): run-ahead.** A new setting, "Run-ahead" (Video, Linux, off by default), shows each fight frame
+  a frame before the game draws it. A second copy of the game runs beside it without pictures or sound, fed the same input
+  field by field, and at each fight frame it splits off a copy that runs two fields ahead with the input it had; the game
+  draws the display list that copy reads. At 8x and 120 (the scripted fight), the first picture showing a frame comes 28 to
+  34 ms before the game sends its list (11 ms before with "Lowest input lag") and the frame's own picture 6 to 11 ms before
+  (1 to 6 ms after), at 88 to 92 pictures a second. Every frame run ahead was the game's own when the input did not change,
+  its own pictures equal the original renderer's byte for byte, and the copy stays the same game over whole sessions. It
+  costs about 42% of one processor core ([run-ahead plan](plans/ee/RUN_AHEAD_PLAN.md)).
 - **2026-12-17: fights drawn from their display lists a frame early.** With Low input lag in fights above 30 fps, each
   fight frame's display list is read as soon as the game has built it, about 25 ms before it sends it, and its pictures
   between frames are drawn from it; each list is checked when the game sends it. At 8x and 120 (the scripted fight), the

@@ -45,7 +45,7 @@ int main() {
         s.disc="a disc = image.iso";s.integer_scaling=false;s.fullscreen=true;s.window_scale=3;s.show_frame_rate=true;
         s.master_volume=80;s.music_volume=0;s.voice_volume=35;s.effects_volume=55;s.fast_forward_key='F';s.fast_forward_button=GamepadState::RightTrigger;
         s.fast_forward_toggle=true;s.fast_loading=false;s.quick_start=true;s.struggle_buttons=false;s.overlay_start_select=true;s.memory_card="Card 1";s.mapping.keys[14]='K';s.mapping.buttons[14]=GamepadState::East;
-        s.mapping.stick_sensitivity=150;s.window_scale=9;s.hd_textures=true;s.super_sampling=16;s.aspect=3;s.frame_limit=144;s.vsync=2;s.upscaling=0;s.battle_fps=120;s.lighter_in_between=true;s.outline=3;s.smooth_2d=false;s.distance_blur=2;s.glare=false;s.depth_tint=false;s.variable_refresh=true;s.low_input_lag=false;s.lowest_input_lag=true;s.second_controller=true;
+        s.mapping.stick_sensitivity=150;s.window_scale=9;s.hd_textures=true;s.super_sampling=16;s.aspect=3;s.frame_limit=144;s.vsync=2;s.upscaling=0;s.battle_fps=120;s.lighter_in_between=true;s.outline=3;s.smooth_2d=false;s.distance_blur=2;s.glare=false;s.depth_tint=false;s.variable_refresh=true;s.low_input_lag=false;s.lowest_input_lag=true;s.run_ahead=true;s.second_controller=true;
         s.online_port=65000;s.online_address="my-host.example.net";s.online_delay=4;s.online_upnp=false;
         check(Settings::parse(s.text())==s,"changed settings read back");
         check(Settings{}.outline==0 && Settings::parse("hd_outline = 0\noutline_as_game = 1\n").outline==0,"the outline Fine by default; older files' outline keys left");
@@ -70,6 +70,8 @@ int main() {
         check(Settings{}.low_input_lag && Settings::parse("disc =\n").low_input_lag,"low input lag on by default, also in older files");
         check(!Settings{}.lowest_input_lag && !Settings::parse("disc =\n").lowest_input_lag && Settings::parse("lowest_input_lag = 1\n").lowest_input_lag,
               "lowest input lag off by default, also in older files");
+        check(!Settings{}.run_ahead && !Settings::parse("disc =\n").run_ahead && Settings::parse("run_ahead = 1\n").run_ahead,
+              "run-ahead off by default, also in older files");
         check(Settings{}.battle_fps==30 && Settings::parse("sixty_fps = 1\n").battle_fps==60 && Settings::parse("sixty_fps = 0\n").battle_fps==30,
               "fights at 30 by default; older files' 60 fps battles read as 60");
         {bool refused=false;try {Settings::parse("battle_fps = 90\n");} catch(const std::exception&) {refused=true;}check(refused,"a battle frame rate not offered is refused");}
@@ -83,8 +85,12 @@ int main() {
             const auto tab=[&](unsigned n){return menu_screens::settings(group_host,e,[]{},{},{},n);};
             const auto window=tab(0);
             check(window.tabs==std::vector<std::string>{"Video","Effects","Audio","Controls","UI","Misc"} && window.tab==0 && window.title=="Settings","the settings as six tabs");
-            check(labels(window)==std::vector<std::string>{"Fullscreen","Resolution","Aspect ratio","Battle frame rate","Lighter in-between pictures","Frame rate limit","VSync","Upscaling","Variable refresh rate",
-                  "Low input lag","Lowest input lag","Window size","Integer scaling","Frame rate display"},"video");
+            std::vector<std::string> video_labels{"Fullscreen","Resolution","Aspect ratio","Battle frame rate","Lighter in-between pictures","Frame rate limit","VSync","Upscaling","Variable refresh rate",
+                  "Low input lag","Lowest input lag","Window size","Integer scaling","Frame rate display"};
+#ifndef _WIN32
+            video_labels.insert(video_labels.begin()+11,"Run-ahead"); // Linux has fork(): probe/run_ahead.h.
+#endif
+            check(labels(window)==video_labels,"video");
             {
                 // Lighter in-between pictures: above 4x with pictures between the fight's frames.
                 auto video=tab(0);

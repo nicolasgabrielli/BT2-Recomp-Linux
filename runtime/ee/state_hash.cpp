@@ -47,7 +47,7 @@ std::uint64_t StateHashLog::field(unsigned field, unsigned flips, std::span<cons
     const auto hash = hashBytes({reinterpret_cast<const std::uint8_t*>(page_hashes_.data()), page_hashes_.size() * 8}, field);
     char line[96];
     std::snprintf(line, sizeof line, "%u %u %016llx\n", field, flips, static_cast<unsigned long long>(hash));
-    log_ << line;
+    log_ << line << std::flush; // Whole lines even when the run ends without its destructors (a run-ahead follower).
     if (pages_at_ && field == pages_at_) {
         std::ofstream pages(pages_path_);
         if (!pages) throw std::runtime_error("Cannot write the state hash pages " + pages_path_);

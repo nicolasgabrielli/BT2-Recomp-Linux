@@ -215,6 +215,9 @@ int runGame(const fs::path& root,const fs::path& settings_path,const Settings& s
     setSwitch("BT2_VARIABLE_REFRESH",settings.variable_refresh?"1":nullptr); // gs/gpu/gpu_window_presenter.cpp
     setSwitch("BT2_LOW_INPUT_LAG",settings.low_input_lag?"1":nullptr); // host/early_picture.h
     setSwitch("BT2_LOWEST_INPUT_LAG",settings.lowest_input_lag?"1":nullptr); // gs/gpu/in_between_frames.h
+#ifndef _WIN32
+    setSwitch("BT2_RUN_AHEAD",settings.run_ahead && settings.low_input_lag && online.empty()?"1":nullptr); // probe/run_ahead.h
+#endif
     setSwitch("BT2_STRUGGLE_BUTTONS",settings.struggle_buttons?"1":nullptr); // ee/struggle_buttons.h
     // Its prompt: the port's own art over the turning stick, in the chosen button style.
     const fs::path prompt=folders.assets/"struggle-buttons"/(settings.playstation_buttons?"playstation":"xbox");

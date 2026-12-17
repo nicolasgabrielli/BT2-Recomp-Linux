@@ -12,6 +12,7 @@
 #include "game_starter.h"
 #include "online_session.h"
 #include "quick_start.h"
+#include "run_ahead.h"
 #include "host/audio_device.h"
 #include "host/early_picture.h"
 #include "host/frame_pacer.h"
@@ -40,6 +41,7 @@
 #include <chrono>
 #include <deque>
 #include <functional>
+#include <map>
 #include <optional>
 #include <tuple>
 #include <cstring>
@@ -198,11 +200,22 @@ std::function<void()> field_end; // Called at each field's end, before sixty_fps
 std::function<void(std::uint64_t field)> sent; // A list sent in that field (tags and the latency log).
 std::function<void()> governor_restart; // The battle frame rate's count of pictures left out starts again (sixty_fps::missed).
 DisplayListPrediction rule;
-std::unique_ptr<Vif1> start_state; // VIF1/VU1 as the predicted list starts, checked when it is sent.
-bool pending = false;              // A predicted frame waits for its list.
-std::uint64_t pending_field = 0;   // The field expected to send it.
-std::uint64_t pending_job = ~0ull;
-std::atomic<std::uint64_t> refused_job{~0ull}; // A predicted frame that did not match: its pictures not yet shown are left out.
+// The predicted frames waiting for their lists, the earliest first (two while running ahead): the field expected to send
+// each, its job, VIF1/VU1 as it starts (checked when it is sent; unknown for a frame run ahead) and whether a run-ahead
+// child read it (probe/run_ahead.h).
+struct Pending {std::uint64_t field = 0, job = 0;std::unique_ptr<Vif1> start;bool ahead = false;};
+std::deque<Pending> pendings;
+inline bool pendingFor(std::uint64_t field) {
+    return std::any_of(pendings.begin(), pendings.end(), [field](const Pending& p) {return p.field == field;});
+}
+// Predicted frames that did not match, from the first to the last: their pictures not yet shown are left out.
+std::atomic<std::uint64_t> refused_first{~0ull}, refused_last{0};
+// The last field that sent a list, and its deadline: a frame run ahead is placed from there, as the game's own early read is.
+std::uint64_t list_field = 0;std::chrono::steady_clock::time_point list_anchor{};
+unsigned ahead_matched = 0, ahead_unmatched = 0; // Frames run ahead whose list the game then sent alike, or not.
+// Run-ahead's frames: taken at the end of the field that sent the last list, at the next field's end, or not there by then;
+// and the game's own reads made while running ahead (a frame without one run ahead).
+unsigned ahead_at_list = 0, ahead_after = 0, ahead_missing = 0, own_while_ahead = 0;
 bool sent_matching = false;        // The list sent since the last flip went out from its prediction.
 bool shown_matching = false;       // So did the one the next flip shows (sent before the last flip).
 bool frame_fight = false;          // The frame started at the last flip is a fight frame (InBetweenFrames::start's `fight`).
@@ -241,6 +254,7 @@ int main(int argc, char** argv) {
 #endif
     stopPowerThrottling();
     try {
+        const bool following = run_ahead::prepare(); // BT2_FOLLOWER: a run-ahead follower, started by the game.
         prepareOnlineSession(); // BT2_NET: before anything reads the switches a session sets.
         if (argc != probe_argument_count) throw std::runtime_error("Usage: bt2-entry-probe STOP_REPORT DISC_IMAGE");
         // The game's memory at its start, made from the player's disc image (ee/guest_image.h).
@@ -702,6 +716,8 @@ int main(int argc, char** argv) {
             runtime.gs_sink.texture_names = &texture_name_log.names;
         }
 #ifdef BT2_GPU_GS
+        // A run-ahead follower (probe/run_ahead.h) draws nothing: no renderer, window or pictures.
+        if (!following) {
         // paraLLEl-GS draws every picture; the GS command sink checks the packets and follows the registers.
         // BT2_GPU_GS, when set, must be "on" (the GPU renderer is the only one).
         static GpuGsMirror gpu_mirror;
@@ -756,7 +772,7 @@ int main(int argc, char** argv) {
             static const auto stop_in_between = [&runtime](const std::exception& e) {
                 std::cerr << "60 fps battles stopped at flip " << runtime.gs_display_flips << ": " << e.what() << std::endl;
                 runtime.take_vif1_transfer = nullptr;runtime.gs_sink.on_input = nullptr; // field_picture checks in_between.
-                in_between_started = false;in_between.reset();early_lists::pending = false;
+                in_between_started = false;in_between.reset();early_lists::pendings.clear();
             };
             // The second renderer's queue (GpuGsBackend::initShared): beside the main one on the compute queue, or after it on
             // the graphics queue with several pictures a frame below 4x, where the window's copies waited behind the compute
@@ -858,7 +874,8 @@ int main(int argc, char** argv) {
                 // time from the in-between thread, unless the frame did not match the list the game then sent.
                 in_between->on_predicted_picture = [self = in_between.get()](std::uint64_t job, std::chrono::steady_clock::time_point at,
                                                                              std::chrono::steady_clock::duration late, bool own, std::uint64_t tag, int held) {
-                    if (job == early_lists::refused_job.load() || (!own && std::int64_t(job) <= early_lists::own_handed.load())) return false;
+                    if ((job >= early_lists::refused_first.load() && job <= early_lists::refused_last.load())
+                        || (!own && std::int64_t(job) <= early_lists::own_handed.load())) return false;
                     const bool handed = gpu_mirror.presentPictureAt(self->renderer(), at, late, own, tag, held);
                     if (handed) ++early_lists::shown_count;
                     return handed;
@@ -876,7 +893,7 @@ int main(int argc, char** argv) {
                 if (!in_between) return;
                 runtime.take_vif1_transfer = nullptr;runtime.gs_sink.on_input = nullptr;
                 gpu_mirror.showPictureOf(nullptr); // The window no longer shows its pictures before they go.
-                in_between_started = false;delayed_main = {};in_between.reset();early_lists::pending = false;
+                in_between_started = false;delayed_main = {};in_between.reset();early_lists::pendings.clear();
                 gpu_mirror.dropKeptStates(); // No second renderer takes them now; the next start keeps states again.
                 std::cerr << "60 fps battles: off at flip " << runtime.gs_display_flips << std::endl;
             };
@@ -947,7 +964,7 @@ int main(int argc, char** argv) {
                     else if (in_between && !in_between->replay_only && !in_between->scan_replay && !delay_fights && !std::getenv("BT2_PICTURE_AT_DEADLINE"))
                         in_between->pictures = gpu_mirror.superSampling() >= 64 ? std::min(sixty_fps::pictures, 1u) : sixty_fps::pictures; // From the next frame (64 samples: from one, as at the start).
                     // "Lowest input lag": the predicted frames' own pictures from the second renderer, from the next frame.
-                    early_lists::own_second = s.lowest_input_lag;
+                    early_lists::own_second = s.lowest_input_lag || run_ahead::running(); // Run-ahead draws them there too.
                     if (in_between) in_between->own_pictures = early_lists::own_second && in_between->renderer().superSampling() == gpu_mirror.superSampling();
                     sixty_fps::gpu_behind = 0;sixty_fps::gpu_counted = 0;sixty_fps::gpu_clean = 0;sixty_fps::gpu_rest = 256;sixty_fps::restart_at = 0;
                     sixty_fps::missed.restart(gpu_mirror.picturesDroppedLate() + gpu_mirror.picturesReplaced());
@@ -962,10 +979,11 @@ int main(int argc, char** argv) {
                           << (early_lists::own_second ? ", lowest input lag" : "") << std::endl;
             };
             if (player && !std::getenv("BT2_NET")) player->on_picture_settings = apply_picture_settings;
-            // BT2_SETTINGS_CHANGE=<flip>:<key = value>[;<key = value>...][|<flip>:...] (tests): at those flips the picture
-            // settings change as the in-game menu changes them, each change over the one before (from the player's settings,
+            // BT2_SETTINGS_CHANGE=<flip>:<key = value>[;<key = value>...][|<flip>:...] (tests): after those flips (at the
+            // next field's input) the picture settings change as the in-game menu changes them, each change over the one before (from the player's settings,
             // or the defaults in a tool run).
             static std::map<unsigned, std::string> settings_changes;
+            static std::string settings_change_due; // A change whose flip came, made at the next field's input.
             if (const char* changes = std::getenv("BT2_SETTINGS_CHANGE")) {
                 const std::string all(changes);
                 for (std::size_t from = 0; from < all.size();) {
@@ -977,6 +995,12 @@ int main(int argc, char** argv) {
                     settings_changes[static_cast<unsigned>(std::stoul(text.substr(0, colon)))] = lines;
                     from = to + 1;
                 }
+                // Made at the next field's input, as the in-game menu makes its changes (a follower takes the patch there).
+                runtime.on_field_input = [] {
+                    if (settings_change_due.empty()) return;
+                    static std::string changed = (player ? player->settings : Settings{}).text();
+                    changed += settings_change_due;settings_change_due.clear();apply_picture_settings(Settings::parse(changed));
+                };
             }
             // BT2_LOW_INPUT_LAG=1 (the setting "Low input lag"; host/early_picture.h): at the end of a field that flipped,
             // the next picture (drawn by then) goes out, at the moment such pictures are usually ready, before the field's
@@ -1005,7 +1029,8 @@ int main(int argc, char** argv) {
                 } low_lag_summary;
                 std::cerr << "Low input lag: on" << std::endl;
                 early_lists::enabled = !(std::getenv("BT2_EARLY_LISTS") && std::string_view(std::getenv("BT2_EARLY_LISTS")) == "0");
-                early_lists::own_second = std::getenv("BT2_LOWEST_INPUT_LAG") && std::string_view(std::getenv("BT2_LOWEST_INPUT_LAG")) == "1";
+                early_lists::own_second = (std::getenv("BT2_LOWEST_INPUT_LAG") && std::string_view(std::getenv("BT2_LOWEST_INPUT_LAG")) == "1")
+                                          || (std::getenv("BT2_RUN_AHEAD") && std::string_view(std::getenv("BT2_RUN_AHEAD")) == "1");
             }
             early_lists::governor_restart = [] {
                 sixty_fps::missed.restart(gpu_mirror.picturesDroppedLate() + gpu_mirror.picturesReplaced());
@@ -1030,8 +1055,11 @@ int main(int argc, char** argv) {
                 // A predicted frame that did not match, or no list where one was due: the frame as the game sent it is replayed
                 // at the next flip (InBetweenFrames::start), and the main renderer's pictures are shown again.
                 static const auto stop_predicting = [&runtime](const char* why) {
-                    if (early_lists::pending) {early_lists::refused_job = early_lists::pending_job;early_lists::sent_matching = false;}
-                    early_lists::pending = false;early_lists::own_pending = false;
+                    if (!early_lists::pendings.empty()) {
+                        early_lists::refused_last = early_lists::pendings.back().job;early_lists::refused_first = early_lists::pendings.front().job;
+                        early_lists::sent_matching = false;
+                    }
+                    early_lists::pendings.clear();early_lists::own_pending = false;
                     if (in_between && in_between->predicting) {
                         in_between->predicting = false;++early_lists::unmatched;early_lists::governor_restart();
                         std::cerr << "Display lists read early: stopped at flip " << runtime.gs_display_flips << ": " << why << std::endl;
@@ -1041,14 +1069,21 @@ int main(int argc, char** argv) {
                     const auto field = runtime.vblank_deliveries;
                     early_lists::sent(field);
                     early_lists::rule.sent({chain.segments.front().tag, chain.segments.back().tag}, field);
-                    if (!early_lists::pending) return;
-                    if (!in_between || field != early_lists::pending_field || !in_between->matchesPrediction(list.words, list.hud)
-                        || !early_lists::sameStart(runtime.vif1, *early_lists::start_state)) {stop_predicting("the list sent was not the one read");return;}
-                    early_lists::pending = false;++early_lists::matched;
+                    if (early_lists::pendings.empty()) return;
+                    const auto& pending = early_lists::pendings.front();
+                    if (!in_between || field != pending.field) {stop_predicting("the list sent was not the one read");return;}
+                    const bool matches = in_between->matchesPrediction(list.words, list.hud, field) && (pending.ahead || early_lists::sameStart(runtime.vif1, *pending.start));
+                    // A frame run ahead stays as it was shown when the game's differs: its input changed meanwhile, as run-ahead
+                    // allows (the next frame run ahead has the new input).
+                    if (!matches && !pending.ahead) {stop_predicting("the list sent was not the one read");return;}
+                    const std::uint64_t job = pending.job;
+                    if (pending.ahead) ++(matches ? early_lists::ahead_matched : early_lists::ahead_unmatched);
+                    else ++early_lists::matched;
+                    early_lists::pendings.pop_front();
                     // Its own picture: from the in-between thread ("Lowest input lag"), or the main renderer's at the end of
                     // this field (field_end).
-                    if (in_between->own_pictures) {early_lists::sent_matching = true;early_lists::sent_job = early_lists::pending_job;}
-                    else {early_lists::own_pending = true;early_lists::own_job = early_lists::pending_job;early_lists::own_field = field;}
+                    if (in_between->own_pictures) {early_lists::sent_matching = true;early_lists::sent_job = job;}
+                    else {early_lists::own_pending = true;early_lists::own_job = job;early_lists::own_field = field;}
                 };
                 // BT2_EARLY_LIST_SNAPSHOT="<flip>:<path>;...": a matched frame's own picture as handed over, by the flip that
                 // shows it (to compare with BT2_GPU_GS_SNAPSHOT's of that flip).
@@ -1091,15 +1126,47 @@ int main(int argc, char** argv) {
                     }
                     std::uint32_t pointer;std::memcpy(&pointer, runtime.memory().data() + DisplayListPrediction::write_pointer, 4);
                     const auto next = early_lists::rule.fieldEnded(ended, pointer);
-                    if (early_lists::pending && ended >= early_lists::pending_field) stop_predicting("no list in the field that was to send it");
+                    if (!early_lists::pendings.empty() && ended >= early_lists::pendings.front().field) stop_predicting("no list in the field that was to send it");
+                    if (next && pacer) {early_lists::list_field = ended;early_lists::list_anchor = pacer->deadline();}
                     const auto& d = early_lists::displays;
                     // While the display alternates between two sets of registers (host/early_picture.h), the next frame shows
                     // with the ones the game wrote after its last flip, in use now.
                     const bool alternating = d[2] != d[1] && d[2] == d[0];
                     const bool allowed = in_between && !in_between->replay_only && !in_between->scan_replay && !delayed && !at_deadline
                                          && early_lists::frame_fight && pacer && !pacer->freeRun() && viewer.gpuPresented() && alternating;
-                    if (!next || !allowed) {
-                        if (in_between && in_between->predicting && !early_lists::pending) stop_predicting("the next list could not be read early");
+                    if (!allowed) {
+                        if (in_between && in_between->predicting && early_lists::pendings.empty()) stop_predicting("the next list could not be read early");
+                        return;
+                    }
+                    // Run-ahead (probe/run_ahead.h, with "Lowest input lag": the frames' own pictures are drawn here): the list
+                    // after the next, as a child of the follower read it, waited for at the end of the field that sent the last
+                    // list and at the next field's end, each until shortly before that field's deadline (the game's thread waits
+                    // for it then anyway). It needs the frame before it predicted too.
+                    const bool running_ahead = run_ahead::running() && in_between->own_pictures;
+                    in_between->running_ahead = running_ahead;
+                    const auto predict_ahead = [&runtime, running_ahead] {
+                        if (!running_ahead || !early_lists::list_field) return;
+                        const std::uint64_t ended = runtime.vblank_deliveries - 1, target = early_lists::list_field + 4;
+                        if (ended > early_lists::list_field + 1 || early_lists::pendingFor(target) || !early_lists::pendingFor(target - 2)) return;
+                        const auto field = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(FramePacer::field_seconds));
+                        const auto until = early_lists::list_anchor + field * int(ended - early_lists::list_field) - std::chrono::milliseconds(1);
+                        const auto child = run_ahead::listFor(target, until);
+                        if (!child) {if (ended > early_lists::list_field) ++early_lists::ahead_missing;return;}
+                        ++(ended == early_lists::list_field ? early_lists::ahead_at_list : early_lists::ahead_after);
+                        InBetweenFrames::Predicted ahead;
+                        ahead.words = child->words;ahead.hud = child->hud;ahead.tag = target;ahead.further = true;
+                        // The display alternates between two sets of registers: this frame shows with those the last flip had.
+                        ahead.privileged = early_lists::displays[2];ahead.crt_mode = runtime.gs_crt_request[1];
+                        ahead.shown_flip = runtime.gs_display_flips + 3;ahead.anchor = early_lists::list_anchor;
+                        try {
+                            if (!in_between->predict(std::move(ahead))) return;
+                        } catch (const std::exception& e) {std::cerr << "Run-ahead: " << e.what() << std::endl;return;}
+                        early_lists::pendings.push_back({target, in_between->lastJob(), nullptr, true});
+                    };
+                    // The game's own early read (step 7), unless a frame run ahead already has that list.
+                    if (!next || early_lists::pendingFor(ended + 2)) {
+                        predict_ahead();
+                        if (!next && in_between->predicting && early_lists::pendings.empty()) stop_predicting("the next list could not be read early");
                         return;
                     }
                     InBetweenFrames::Predicted predicted;
@@ -1114,7 +1181,14 @@ int main(int argc, char** argv) {
                     }
                     predicted.tag = ended + 2;predicted.privileged = runtime.gs_privileged;predicted.crt_mode = runtime.gs_crt_request[1];
                     predicted.shown_flip = runtime.gs_display_flips + 2;predicted.anchor = pacer->deadline();
-                    early_lists::start_state = std::make_unique<Vif1>(runtime.vif1);
+                    // While running ahead this frame keeps the times a frame run ahead would have had (a frame sooner): only its
+                    // own picture is drawn, which goes out as soon as it is, and the frames run ahead after it keep their place
+                    // (none is shown before the one before it).
+                    if (running_ahead) {
+                        ++early_lists::own_while_ahead;predicted.own_only = true;
+                        predicted.anchor -= std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(2 * FramePacer::field_seconds));
+                    }
+                    auto start_state = std::make_unique<Vif1>(runtime.vif1);
                     const bool starting = !in_between->predicting;
                     try {
                         if (!in_between->predict(std::move(predicted))) return;
@@ -1122,13 +1196,18 @@ int main(int argc, char** argv) {
                     // Pictures left out where the two ways of showing them meet are not the graphics card's lack of room: the
                     // battle frame rate's governor counts from here.
                     if (starting) early_lists::governor_restart();
-                    early_lists::pending = true;early_lists::pending_field = ended + 2;early_lists::pending_job = in_between->lastJob();
+                    early_lists::pendings.push_back({ended + 2, in_between->lastJob(), std::move(start_state), false});
+                    predict_ahead();
                 };
                 static struct Summary {
                     ~Summary() {
-                        if (early_lists::matched + early_lists::unmatched)
+                        if (early_lists::matched + early_lists::unmatched + early_lists::ahead_matched + early_lists::ahead_unmatched)
                             std::cerr << std::dec << "Display lists read early: " << early_lists::matched << " fight frames drawn a frame early and matched, "
-                                      << early_lists::unmatched << " that did not match; " << early_lists::flips_shown << " flips left to them" << std::endl;
+                                      << early_lists::unmatched << " that did not match; " << early_lists::ahead_matched << " drawn two frames early from a run-ahead child and matched, "
+                                      << early_lists::ahead_unmatched << " that did not (the input changed); " << early_lists::flips_shown << " flips left to them" << std::endl;
+                        if (early_lists::ahead_at_list + early_lists::ahead_after + early_lists::ahead_missing)
+                            std::cerr << "Run-ahead's frames: " << early_lists::ahead_at_list << " taken at the end of the field that sent the last list, " << early_lists::ahead_after
+                                      << " at the next field's end, " << early_lists::ahead_missing << " not there by then; " << early_lists::own_while_ahead << " frames read by the game itself meanwhile" << std::endl;
                     }
                 } summary;
             }
@@ -1192,10 +1271,7 @@ int main(int argc, char** argv) {
                         std::cerr << "Picture shape at flip " << flip << ": " << (game_shape ? "the game's (no 3D scene)" : "wide") << std::endl;
                     }
                 }
-                if (const auto change = settings_changes.find(flip); change != settings_changes.end()) {
-                    static std::string changed = (player ? player->settings : Settings{}).text();
-                    changed += change->second;apply_picture_settings(Settings::parse(changed));
-                }
+                if (const auto change = settings_changes.find(flip); change != settings_changes.end()) settings_change_due = change->second;
                 // Low input lag: whether the picture after this flip may go out at the end of its field (not in fast
                 // forward, not in a fight with 60 fps, whose in-between picture needs that time), and whether this
                 // flip's own picture already went out so (host/early_picture.h).
@@ -1535,6 +1611,7 @@ int main(int argc, char** argv) {
                 if (viewer.closed()) {std::cerr << "Viewer closed; ending the run." << std::endl; std::exit(0);}
             };
         }
+        } // Not in a follower.
 #else
         if (std::getenv("BT2_GPU_GS")) throw std::runtime_error("BT2_GPU_GS needs a probe built with -DBT2_GPU_GS=ON");
         // Without the GPU renderer the run is headless: nothing draws its pictures.
@@ -1699,6 +1776,14 @@ int main(int argc, char** argv) {
             if (mode != "off") runtime.setInterpreterHandlers({ee_interpreter_handler_parts, ee_interpreter_handler_part_count});
             runtime.interpret_all = mode == "all";
         }
+        // BT2_RUN_AHEAD=1: the follower started and fed from here on; in a follower, the game's feed played (probe/run_ahead.h).
+        run_ahead::start(runtime, argv, game_patches, {
+            [] {return applied_aspect ? std::pair{applied_aspect->aspect_width, applied_aspect->aspect_height} : std::pair{0u, 0u};},
+            [&runtime](unsigned width, unsigned height) {
+                if (applied_aspect) revertGamePatch(runtime.memory(), *applied_aspect);
+                applied_aspect = width ? aspectPatch(width, height) : nullptr;
+                if (applied_aspect) applyGamePatch(runtime.memory(), *applied_aspect);
+            }});
         bool stopped = false,execution_budget_exhausted=false;
         std::uint32_t stop_address = 0;
         std::size_t stop_size = 0;

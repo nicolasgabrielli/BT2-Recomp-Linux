@@ -308,6 +308,10 @@ inline MenuScreen video(MenuHost& host,Settings& s,std::function<void()> changed
     screen.entries.push_back(toggle("Low input lag",s.low_input_lag,changed,"Each picture shown as soon as the game has drawn it, a frame sooner after a button; in fights above 30 fps drawn from the game's commands read a frame early. From the next start."));
     screen.entries.push_back(toggle("Lowest input lag",s.lowest_input_lag,changed,"With Low input lag in fights above 30 fps: each fight frame's own picture drawn early too, about 25 ms sooner after a button, but the graphics card draws it twice (fewer pictures a second at 8x). Applies at once."));
     screen.entries.back().available=[&s]{return s.low_input_lag;};
+#ifndef _WIN32
+    screen.entries.push_back(toggle("Run-ahead",s.run_ahead,changed,"With Low input lag in fights above 30 fps: each fight frame drawn from a copy of the game run a frame ahead, its own picture too, about 20 ms sooner after a button than Lowest input lag. Uses a processor core more; at 8x the graphics card fits fewer pictures between frames. From the next start."));
+    screen.entries.back().available=[&s]{return s.low_input_lag;};
+#endif
     const unsigned largest=std::min(host.window().largestScale(),Settings::max_window_scale);
     if(s.window_scale>largest)s.window_scale=largest;
     // Integer scaling and the window's size apply to a window; the whole screen is always filled.
